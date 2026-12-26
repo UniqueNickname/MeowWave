@@ -6,14 +6,14 @@
   "type": "erd",
   "quality": "standard",
   "specification": {
-    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\03-erd-baza-dannyh.json",
-    "sha256": "b23e9daed6c44faf9926e3726859839e3378b8e817c7c3dee494e05f6b84a0fc",
-    "bytes": 19582
+    "path": "/tmp/mw-archify-final/03-erd-baza-dannyh.json",
+    "sha256": "36cd89f8ef4eecf964ae857a660e6afdf16b40f12286b085ed31e16c87667033",
+    "bytes": 34406
   },
   "artifact": {
-    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\03-erd-baza-dannyh.html",
-    "sha256": "9155f9cb999dcc2d3ad783766bf434f075b1b83ffcc544e2e209a7fde50ed132",
-    "bytes": 1339721
+    "path": "/tmp/mw-archify-final/03-erd-baza-dannyh.html",
+    "sha256": "31a85893cda9507ab36f8f4784b0d8bd003c97bcc038a6e7228a74b596b45ad4",
+    "bytes": 1378678
   },
   "gates": {
     "validate": "pass",
@@ -28,27 +28,17 @@
     "truncated": false
   },
   "evidence": {
-    "receipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\03-erd-baza-dannyh.finalize.json",
-    "summaryReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\03-erd-baza-dannyh.finalize-summary.json",
-    "browserCheckReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\03-erd-baza-dannyh.browser-check.json"
+    "receipt": "/tmp/mw-archify-final/03-erd-baza-dannyh.finalize.json",
+    "summaryReceipt": "/tmp/mw-archify-final/03-erd-baza-dannyh.finalize-summary.json",
+    "browserCheckReceipt": "/tmp/mw-archify-final/03-erd-baza-dannyh.browser-check.json"
   },
   "repositoryReferences": {
     "status": "verified",
-    "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e",
-    "count": 21
-  },
-  "update": {
-    "status": "current",
-    "installedVersion": "3.4.0",
-    "availableVersion": "3.4.0",
-    "releaseNotes": null,
-    "checkedAt": "2026-12-24T18:19:27.506Z",
-    "source": "cache",
-    "noticeRequired": false,
-    "noticeText": null
+    "revision": "8af59f10dcffedcfde637c4baa015609471b5a50",
+    "count": 28
   },
   "visualReview": "not-requested",
-  "durationMs": 2676,
+  "durationMs": 5916,
   "browserCheck": {
     "requested": true,
     "ran": true
@@ -56,12 +46,71 @@
   "visualReviewRecommendation": {
     "action": "inspect-route-readability",
     "signals": {
-      "routesOverSuggestedBends": 1
+      "routesOverSuggestedBends": 4,
+      "routesOverSuggestedStretch": 1
     },
     "reason": "Automated gates passed, but crossings or detours still need perceptual review before claiming visual quality.",
     "affectedRoutes": {
       "crossings": [],
       "detours": [
+        {
+          "relationship": {
+            "id": "playlists_users",
+            "from": "playlists",
+            "to": "users",
+            "label": "владелец",
+            "collectionIndex": 4,
+            "artifactIndex": 5
+          },
+          "bends": 4,
+          "stretch": 1.36,
+          "directCorridorBlockers": [
+            {
+              "id": "devices",
+              "label": "devices",
+              "box": [
+                32,
+                394,
+                240,
+                156
+              ]
+            },
+            {
+              "id": "sessions",
+              "label": "sessions",
+              "box": [
+                32,
+                708,
+                240,
+                216
+              ]
+            }
+          ]
+        },
+        {
+          "relationship": {
+            "id": "objects_nodes",
+            "from": "storage_objects",
+            "to": "storage_nodes",
+            "label": "объект узла",
+            "collectionIndex": 9,
+            "artifactIndex": 10
+          },
+          "bends": 3,
+          "stretch": 1.091,
+          "directCorridorBlockers": [
+            {
+              "id": "audio_assets",
+              "label": "audio_assets",
+              "box": [
+                751,
+                394,
+                240,
+                276
+              ]
+            }
+          ]
+        },
         {
           "relationship": {
             "id": "managed_recordings",
@@ -72,7 +121,19 @@
             "artifactIndex": 13
           },
           "bends": 4,
-          "stretch": 1.064
+          "stretch": 1.054
+        },
+        {
+          "relationship": {
+            "id": "ops_recordings",
+            "from": "storage_download_operations",
+            "to": "recordings",
+            "label": "запрос",
+            "collectionIndex": 19,
+            "artifactIndex": 20
+          },
+          "bends": 3,
+          "stretch": 1.04
         }
       ],
       "truncated": false

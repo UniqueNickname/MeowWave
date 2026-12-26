@@ -10,140 +10,399 @@
     "repository": {
       "url": "https://github.com/UniqueNickname/MeowWave.git",
       "provider": "github",
-      "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e"
+      "revision": "8af59f10dcffedcfde637c4baa015609471b5a50"
     }
   },
   "participants": [
     {
       "id": "user",
       "type": "external",
-      "label": "Пользователь",
-      "sublabel": "поиск и загрузка"
+      "label": "Пользователь"
     },
     {
-      "id": "vue",
+      "id": "client",
       "type": "frontend",
-      "label": "Vue-интерфейс",
-      "sublabel": "discover-music",
-      "sources": [{ "path": "apps/client/src/features/discover-music/model/searchQueue.ts", "line": 9 }]
-    },
-    {
-      "id": "tauri",
-      "type": "backend",
-      "label": "Ядро Tauri",
-      "sublabel": "IPC-команды",
+      "label": "Клиент",
+      "sublabel": "Vue · Tauri / Android",
       "sources": [
-        { "path": "apps/client/src-tauri/src/lib.rs", "line": 290 },
-        { "path": "apps/client/src-tauri/src/downloads.rs", "line": 36 }
+        {
+          "path": "apps/client/src-tauri/src/library/storage_audio_sync.rs",
+          "line": 5
+        },
+        {
+          "path": "apps/client/src-tauri/src/downloads/windows/storage_wait.rs",
+          "line": 65
+        }
       ]
-    },
-    {
-      "id": "native",
-      "type": "backend",
-      "label": "native-music",
-      "sublabel": "адаптеры источников",
-      "sources": [{ "path": "packages/native-music/src/lib.rs", "line": 94 }]
-    },
-    {
-      "id": "ext",
-      "type": "external",
-      "label": "Источники",
-      "sublabel": "провайдеры аудио",
-      "sources": [{ "path": "packages/native-music/src/provider_registry/central.rs", "line": 10 }]
     },
     {
       "id": "server",
       "type": "backend",
-      "label": "Сервер",
-      "sublabel": "каталог · Storage",
-      "sources": [{ "path": "apps/server/src/catalog.rs", "line": 200 }]
+      "label": "Server",
+      "sublabel": "каталог · очередь",
+      "sources": [
+        {
+          "path": "apps/server/src/storage_coordination/download.rs",
+          "line": 66
+        },
+        {
+          "path": "apps/server/src/sync/push.rs",
+          "line": 264
+        }
+      ]
+    },
+    {
+      "id": "worker",
+      "type": "backend",
+      "label": "Download Worker",
+      "sublabel": "SearchPlan",
+      "sources": [
+        {
+          "path": "apps/storage/src/worker/external.rs",
+          "line": 162
+        },
+        {
+          "path": "apps/storage/src/worker/sources/audio.rs",
+          "line": 247
+        }
+      ]
+    },
+    {
+      "id": "ext",
+      "type": "external",
+      "label": "Источник",
+      "sources": [
+        {
+          "path": "packages/native-music/src/lib.rs",
+          "line": 37
+        }
+      ]
     },
     {
       "id": "storage",
       "type": "backend",
       "label": "Storage",
-      "sublabel": "приём файлов",
-      "sources": [{ "path": "apps/storage/src/delivery.rs", "line": 396 }]
+      "sublabel": "владелец · FFprobe",
+      "sources": [
+        {
+          "path": "apps/storage/src/worker/external.rs",
+          "line": 272
+        },
+        {
+          "path": "apps/storage/src/online_cache.rs",
+          "line": 150
+        }
+      ]
     },
     {
-      "id": "cdb",
+      "id": "local",
       "type": "database",
-      "label": "SQLite клиента",
-      "sublabel": "managed_audio",
-      "sources": [{ "path": "apps/client/src-tauri/migrations/0020_managed_audio.sql", "line": 1 }]
+      "label": "Локальный профиль",
+      "sublabel": "outbox · файл",
+      "sources": [
+        {
+          "path": "apps/client/src-tauri/src/downloads/windows/storage_wait.rs",
+          "line": 23
+        }
+      ]
     }
   ],
   "segments": [
-    { "from": 150, "to": 460, "label": "Поиск" },
-    { "from": 470, "to": 800, "label": "Загрузка" }
+    {
+      "from": 150,
+      "to": 298,
+      "label": "Поиск записи"
+    },
+    {
+      "from": 302,
+      "to": 450,
+      "label": "Durable запрос"
+    },
+    {
+      "from": 456,
+      "to": 874,
+      "label": "Worker → Storage"
+    },
+    {
+      "from": 878,
+      "to": 1125,
+      "label": "Готовая копия клиенту"
+    }
   ],
   "messages": [
-    { "id": "m1", "from": "user", "to": "vue", "y": 180, "label": "Найти трек", "variant": "default" },
-    { "id": "m2", "from": "vue", "to": "tauri", "y": 210, "label": "search_music", "variant": "emphasis" },
-    { "id": "m3", "from": "tauri", "to": "native", "y": 240, "label": "Поиск по источникам", "variant": "default" },
-    { "id": "m4", "from": "native", "to": "ext", "y": 268, "label": "запрос к провайдеру", "variant": "default" },
-    { "id": "m5", "from": "ext", "to": "native", "y": 296, "label": "ExternalTrack", "variant": "return" },
-    { "id": "m6", "from": "tauri", "to": "server", "y": 330, "label": "Поиск каталога · метаданные", "variant": "default" },
-    { "id": "m7", "from": "server", "to": "tauri", "y": 358, "label": "результаты каталога", "variant": "return" },
-    { "id": "m8", "from": "native", "to": "tauri", "y": 386, "label": "готовые источники", "variant": "return" },
-    { "id": "m9", "from": "tauri", "to": "vue", "y": 414, "label": "результаты поиска", "variant": "return" },
-    { "id": "m10", "from": "vue", "to": "user", "y": 442, "label": "список треков", "variant": "return" },
-    { "id": "m11", "from": "user", "to": "vue", "y": 500, "label": "Скачать трек", "variant": "default" },
-    { "id": "m12", "from": "vue", "to": "tauri", "y": 530, "label": "download_start", "variant": "emphasis" },
-    { "id": "m13", "from": "tauri", "to": "ext", "y": 560, "label": "скачивание аудио", "variant": "default" },
-    { "id": "m14", "from": "ext", "to": "tauri", "y": 590, "label": "байты аудио", "variant": "return" },
     {
-      "id": "m15",
-      "from": "tauri",
-      "to": "storage",
-      "y": 622,
-      "label": "PUT /v1/objects/audio (fallback)",
+      "id": "m1",
+      "from": "user",
+      "to": "client",
+      "y": 180,
+      "label": "Найти запись",
+      "variant": "default"
+    },
+    {
+      "id": "m2",
+      "from": "client",
+      "to": "server",
+      "y": 222,
+      "label": "Поиск каталога · метаданные",
+      "variant": "default",
+      "citations": [
+        {
+          "path": "apps/server/src/catalog.rs",
+          "line": 200
+        }
+      ]
+    },
+    {
+      "id": "m3",
+      "from": "server",
+      "to": "client",
+      "y": 264,
+      "label": "Каноническая запись",
+      "variant": "return"
+    },
+    {
+      "id": "m4",
+      "from": "user",
+      "to": "client",
+      "y": 306,
+      "label": "Скачать трек",
+      "variant": "default"
+    },
+    {
+      "id": "m5",
+      "from": "client",
+      "to": "local",
+      "y": 348,
+      "label": "outbox · op_id",
+      "variant": "default",
+      "citations": [
+        {
+          "path": "apps/client/src-tauri/src/library/storage_audio_sync.rs",
+          "line": 5
+        }
+      ]
+    },
+    {
+      "id": "m6",
+      "from": "client",
+      "to": "server",
+      "y": 390,
+      "label": "storage_audio · sync push",
       "variant": "emphasis",
-      "citations": [{ "path": "apps/storage/src/delivery.rs", "line": 398 }]
+      "citations": [
+        {
+          "path": "apps/server/src/sync/push.rs",
+          "line": 264
+        }
+      ]
+    },
+    {
+      "id": "m7",
+      "from": "server",
+      "to": "client",
+      "y": 432,
+      "label": "Принято · ожидание",
+      "variant": "return"
+    },
+    {
+      "id": "m8",
+      "from": "worker",
+      "to": "server",
+      "y": 474,
+      "label": "download/claim",
+      "variant": "emphasis",
+      "citations": [
+        {
+          "path": "apps/server/src/storage_coordination/download.rs",
+          "line": 66
+        }
+      ]
+    },
+    {
+      "id": "m9",
+      "from": "server",
+      "to": "worker",
+      "y": 516,
+      "label": "Lease · target · ticket",
+      "variant": "return",
+      "citations": [
+        {
+          "path": "apps/server/src/storage_coordination/download.rs",
+          "line": 66
+        }
+      ]
+    },
+    {
+      "id": "m10",
+      "from": "worker",
+      "to": "ext",
+      "y": 558,
+      "label": "SearchPlan · получить аудио",
+      "variant": "default",
+      "citations": [
+        {
+          "path": "apps/storage/src/worker/sources/audio.rs",
+          "line": 247
+        }
+      ]
+    },
+    {
+      "id": "m11",
+      "from": "ext",
+      "to": "worker",
+      "y": 600,
+      "label": "Кандидат · байты",
+      "variant": "return"
+    },
+    {
+      "id": "m12",
+      "from": "worker",
+      "to": "storage",
+      "y": 642,
+      "label": "PUT download · digest",
+      "variant": "emphasis",
+      "citations": [
+        {
+          "path": "apps/storage/src/worker/external.rs",
+          "line": 120
+        }
+      ]
+    },
+    {
+      "id": "m13",
+      "from": "storage",
+      "to": "server",
+      "y": 684,
+      "label": "download/receive · новый fence",
+      "variant": "default",
+      "citations": [
+        {
+          "path": "apps/server/src/storage_coordination/download.rs",
+          "line": 145
+        }
+      ]
+    },
+    {
+      "id": "m14",
+      "from": "server",
+      "to": "storage",
+      "y": 726,
+      "label": "Аренда владельца",
+      "variant": "return"
     },
     {
       "id": "m16",
-      "from": "tauri",
+      "from": "storage",
       "to": "server",
-      "y": 654,
-      "label": "регистрация audio_asset · sha256",
-      "variant": "default",
-      "citations": [{ "path": "apps/server/migrations/0051_shared_storage.sql", "line": 31 }]
+      "y": 810,
+      "label": "FFprobe → complete · asset",
+      "variant": "emphasis",
+      "citations": [
+        {
+          "path": "apps/storage/src/worker/external.rs",
+          "line": 473
+        }
+      ]
     },
-    { "id": "m17", "from": "server", "to": "tauri", "y": 682, "label": "asset_id", "variant": "return" },
-    { "id": "m18", "from": "tauri", "to": "cdb", "y": 714, "label": "managed_audio · sha256", "variant": "default" },
-    { "id": "m19", "from": "tauri", "to": "vue", "y": 744, "label": "загрузка завершена", "variant": "return" },
-    { "id": "m20", "from": "vue", "to": "user", "y": 772, "label": "трек доступен офлайн", "variant": "return" }
+    {
+      "id": "m17",
+      "from": "storage",
+      "to": "worker",
+      "y": 852,
+      "label": "204 / отказ",
+      "variant": "return"
+    },
+    {
+      "id": "m18",
+      "from": "client",
+      "to": "server",
+      "y": 894,
+      "label": "Scoped status / read ticket",
+      "variant": "default",
+      "citations": [
+        {
+          "path": "apps/client/src-tauri/src/downloads/windows/storage_wait.rs",
+          "line": 65
+        }
+      ]
+    },
+    {
+      "id": "m19",
+      "from": "server",
+      "to": "client",
+      "y": 936,
+      "label": "Готовая копия · grant",
+      "variant": "return"
+    },
+    {
+      "id": "m20",
+      "from": "client",
+      "to": "storage",
+      "y": 978,
+      "label": "GET · Range",
+      "variant": "emphasis",
+      "citations": [
+        {
+          "path": "apps/client/src-tauri/src/library/catalog/storage/transfer.rs",
+          "line": 48
+        }
+      ]
+    },
+    {
+      "id": "m21",
+      "from": "storage",
+      "to": "client",
+      "y": 1020,
+      "label": "Точные байты",
+      "variant": "return"
+    },
+    {
+      "id": "m22",
+      "from": "client",
+      "to": "local",
+      "y": 1062,
+      "label": "Проверка · managed_audio",
+      "variant": "default",
+      "citations": [
+        {
+          "path": "apps/client/src-tauri/src/downloads/windows/storage_wait.rs",
+          "line": 23
+        }
+      ]
+    },
+    {
+      "id": "m23",
+      "from": "client",
+      "to": "user",
+      "y": 1104,
+      "label": "Офлайн-копия готова",
+      "variant": "return"
+    }
   ],
-  "activations": [
-    { "participant": "vue", "from": 178, "to": 448, "type": "frontend" },
-    { "participant": "tauri", "from": 208, "to": 750, "type": "backend" },
-    { "participant": "native", "from": 238, "to": 392, "type": "backend" },
-    { "participant": "ext", "from": 266, "to": 300, "type": "external" },
-    { "participant": "server", "from": 328, "to": 364, "type": "backend" },
-    { "participant": "vue", "from": 498, "to": 778, "type": "frontend" },
-    { "participant": "ext", "from": 558, "to": 596, "type": "external" },
-    { "participant": "storage", "from": 620, "to": 650, "type": "backend" },
-    { "participant": "server", "from": 652, "to": 688, "type": "backend" },
-    { "participant": "cdb", "from": 712, "to": 740, "type": "database" }
-  ],
+  "activations": [],
   "cards": [
     {
       "dot": "cyan",
-      "title": "Поиск",
+      "title": "Кто скачивает",
       "items": [
-        "Клиент ищет по внешним источникам напрямую; сервер даёт метаданные каталога.",
-        "Сервер не проксирует аудио: ответ с идентификатором источника подтверждает лишь разрешение ссылки.",
-        "Очередь поиска и проверка источников — features/discover-music."
+        "Клиент получает метаданные, ставит durable storage_audio запрос; Worker ищет аудио сам, даже без дескриптора. Встроенный Storage может выполнять ту же роль.",
+        "Получатель повторно проверяет digest, длительность и FFprobe. Только он завершает fenced job. Отклонённый или отозванный билет не публикует файл."
       ]
     },
     {
       "dot": "emerald",
-      "title": "Загрузка",
+      "title": "Кеш и исключения",
       "items": [
-        "Аудио скачивается источником на устройство и загружается в Storage (fallback PUT).",
-        "Сервер хранит только реестр: sha256, размер, состояние проверки.",
-        "Активна одна отменяемая загрузка на профиль; Storage пополняет диск по сохранённым дескрипторам."
+        "Онлайн: playback-ticket и отдельный TTL/LRU кеш; постоянный запрос переиспользует проверенный digest без повторного extractor.",
+        "Улучшение качества публикует измеримо лучший файл, сохраняя прежний. VK — ручная ссылка; Monochrome — интерактивная авторизация."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Ожидание и ошибки",
+      "items": [
+        "Временный pending не означает отсутствия источника; UI ждёт и опрашивает scoped status, серверная задача переживает timeout.",
+        "Нативный Windows Range-resume действует в рамках активного transfer; физическая приёмка ещё открыта."
       ]
     }
   ]

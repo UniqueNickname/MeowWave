@@ -5,16 +5,16 @@
   "status": "pass",
   "type": "sequence",
   "quality": "showcase",
-  "startedAt": "2026-12-24T18:24:40.102Z",
+  "startedAt": "2026-12-26T00:05:18.476Z",
   "specification": {
-    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\05-poisk-i-zagruzka.json",
-    "sha256": "94ac1ea58d35308789f199b3f6054e32c82d69ceaf77a4e85ab6f4b1ea99d360",
-    "bytes": 7064
+    "path": "/tmp/mw-archify-final-05-repair/05-poisk-i-zagruzka.json",
+    "sha256": "430ef3e9037c49009a871109b2a0b80d0dab940f71d44d09a8839744023c65ca",
+    "bytes": 10044
   },
   "artifact": {
-    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\05-poisk-i-zagruzka.html",
-    "sha256": "dee50b583877f351d400aa6680b07605e2b34bcfd24fbe82ddc07145071e3c6a",
-    "bytes": 1240542
+    "path": "/tmp/mw-archify-final-05-repair/05-poisk-i-zagruzka.html",
+    "sha256": "fbb016c3e36687a5467f154e873e9a124bee11ed7007236ce0de7f9c5f1eb05a",
+    "bytes": 1243202
   },
   "stages": {
     "validate": {
@@ -23,16 +23,16 @@
       "durationMs": null,
       "execution": "embedded-in-deliver",
       "command": [
-        "C:\\nvm4w\\nodejs\\node.exe",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\.agents\\skills\\archify\\bin\\archify.mjs",
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/tmp/mw-archify/.agents/skills/archify/bin/archify.mjs",
         "deliver",
         "sequence",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\05-poisk-i-zagruzka.json",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\05-poisk-i-zagruzka.html",
+        "/tmp/mw-archify-final-05-repair/05-poisk-i-zagruzka.json",
+        "/tmp/mw-archify-final-05-repair/05-poisk-i-zagruzka.html",
         "--quality",
         "showcase",
         "--repo-root",
-        "C:\\Users\\Ivan\\projects\\MeowWave",
+        "/tmp/mw-archify",
         "--json"
       ],
       "receipt": {
@@ -40,8 +40,8 @@
         "ok": true,
         "command": "validate",
         "specification": {
-          "sha256": "94ac1ea58d35308789f199b3f6054e32c82d69ceaf77a4e85ab6f4b1ea99d360",
-          "bytes": 7064
+          "sha256": "430ef3e9037c49009a871109b2a0b80d0dab940f71d44d09a8839744023c65ca",
+          "bytes": 10044
         },
         "validation": {
           "checksPassed": 9,
@@ -56,35 +56,35 @@
     "deliver": {
       "status": "pass",
       "exitCode": 0,
-      "durationMs": 452,
+      "durationMs": 770,
       "command": [
-        "C:\\nvm4w\\nodejs\\node.exe",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\.agents\\skills\\archify\\bin\\archify.mjs",
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/tmp/mw-archify/.agents/skills/archify/bin/archify.mjs",
         "deliver",
         "sequence",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\05-poisk-i-zagruzka.json",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\05-poisk-i-zagruzka.html",
+        "/tmp/mw-archify-final-05-repair/05-poisk-i-zagruzka.json",
+        "/tmp/mw-archify-final-05-repair/05-poisk-i-zagruzka.html",
         "--quality",
         "showcase",
         "--repo-root",
-        "C:\\Users\\Ivan\\projects\\MeowWave",
+        "/tmp/mw-archify",
         "--json"
       ],
       "receipt": {
         "schemaVersion": 1,
-        "receiptId": "71f6b71b-9f3b-450d-9edf-bfb389166e4e",
+        "receiptId": "1748c5f1-cef7-4a28-821e-59ed3c2a9748",
         "ok": true,
         "command": "deliver",
         "type": "sequence",
-        "input": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\05-poisk-i-zagruzka.json",
-        "output": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\05-poisk-i-zagruzka.html",
+        "input": "/tmp/mw-archify-final-05-repair/05-poisk-i-zagruzka.json",
+        "output": "/tmp/mw-archify-final-05-repair/05-poisk-i-zagruzka.html",
         "specification": {
-          "sha256": "94ac1ea58d35308789f199b3f6054e32c82d69ceaf77a4e85ab6f4b1ea99d360",
-          "bytes": 7064
+          "sha256": "430ef3e9037c49009a871109b2a0b80d0dab940f71d44d09a8839744023c65ca",
+          "bytes": 10044
         },
         "artifact": {
-          "sha256": "dee50b583877f351d400aa6680b07605e2b34bcfd24fbe82ddc07145071e3c6a",
-          "bytes": 1240542
+          "sha256": "fbb016c3e36687a5467f154e873e9a124bee11ed7007236ce0de7f9c5f1eb05a",
+          "bytes": 1243202
         },
         "validation": {
           "checksPassed": 9,
@@ -97,8 +97,8 @@
         "evidence": {
           "verified": true,
           "repository": "https://github.com/UniqueNickname/MeowWave",
-          "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e",
-          "references": 10
+          "revision": "8af59f10dcffedcfde637c4baa015609471b5a50",
+          "references": 22
         },
         "update": {
           "status": "unavailable",
@@ -116,20 +116,20 @@
     "check": {
       "status": "pass",
       "exitCode": 0,
-      "durationMs": 152,
+      "durationMs": 512,
       "command": [
-        "C:\\nvm4w\\nodejs\\node.exe",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\.agents\\skills\\archify\\bin\\archify.mjs",
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/tmp/mw-archify/.agents/skills/archify/bin/archify.mjs",
         "check",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\05-poisk-i-zagruzka.html",
+        "/tmp/mw-archify-final-05-repair/05-poisk-i-zagruzka.html",
         "--require-provenance"
       ],
       "receipt": {
         "ok": true,
-        "file": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\05-poisk-i-zagruzka.html",
+        "file": "/tmp/mw-archify-final-05-repair/05-poisk-i-zagruzka.html",
         "artifact": {
-          "sha256": "dee50b583877f351d400aa6680b07605e2b34bcfd24fbe82ddc07145071e3c6a",
-          "bytes": 1240542
+          "sha256": "fbb016c3e36687a5467f154e873e9a124bee11ed7007236ce0de7f9c5f1eb05a",
+          "bytes": 1243202
         },
         "checks": [
           {
@@ -196,15 +196,15 @@
             "containerBorderRuns": 0,
             "labelRouteClearanceIssues": 0,
             "labelCanvasOverflowIssues": 0,
-            "minLabelRouteClearance": 8,
+            "minLabelRouteClearance": 22,
             "desktopReadabilityIssues": 0,
             "viewportHeightIssues": 0,
-            "minProjectedNodeTextPx": 6.361271676300578,
+            "minProjectedNodeTextPx": 7.059981255857544,
             "maxBends": 0,
             "routesOverSuggestedBends": 0,
             "maxStretch": 1,
             "routesOverSuggestedStretch": 0,
-            "minSegmentPx": 106.9,
+            "minSegmentPx": 128.3,
             "minInteriorSegmentPx": null,
             "shortSegmentCount": 0,
             "shortEndpointSegmentCount": 0,
@@ -228,13 +228,13 @@
           "sequenceColumnSpace": {
             "measured": true,
             "columnFit": "spread",
-            "participantCount": 8,
-            "occupiedRight": 1035.2,
+            "participantCount": 7,
+            "occupiedRight": 1118.6,
             "viewBoxLeft": 0,
-            "canvasWidth": 1038,
-            "emptyRightPx": 2.8,
-            "emptyRightRatio": 0.003,
-            "typicalParticipantWidth": 90,
+            "canvasWidth": 1067,
+            "emptyRightPx": 0,
+            "emptyRightRatio": 0,
+            "typicalParticipantWidth": 111,
             "reviewSuggested": false
           },
           "desktopReadability": {
@@ -249,27 +249,27 @@
             "hardFloorMet": true,
             "minimumOwner": {
               "kind": "node",
-              "id": "native"
+              "id": "client"
             },
-            "minimumSourceTextPx": 7.1,
-            "minimumProjectedTextPx": 6.361271676300578,
-            "semanticTextCount": 36
+            "minimumSourceTextPx": 8.1,
+            "minimumProjectedTextPx": 7.059981255857544,
+            "semanticTextCount": 34
           },
           "issues": []
         },
         "provenance": "current",
-        "deliveryReceiptId": "71f6b71b-9f3b-450d-9edf-bfb389166e4e"
+        "deliveryReceiptId": "1748c5f1-cef7-4a28-821e-59ed3c2a9748"
       }
     },
     "browser-check": {
       "status": "pass",
       "exitCode": 0,
-      "durationMs": 1448,
+      "durationMs": 2761,
       "command": [
-        "C:\\nvm4w\\nodejs\\node.exe",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\.agents\\skills\\archify\\bin\\archify.mjs",
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/tmp/mw-archify/.agents/skills/archify/bin/archify.mjs",
         "browser-check",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\05-poisk-i-zagruzka.html",
+        "/tmp/mw-archify-final-05-repair/05-poisk-i-zagruzka.html",
         "--json",
         "--require-provenance"
       ],
@@ -282,11 +282,11 @@
         "status": "pass",
         "visualReview": "not-requested",
         "provenance": "current",
-        "deliveryReceiptId": "71f6b71b-9f3b-450d-9edf-bfb389166e4e",
+        "deliveryReceiptId": "1748c5f1-cef7-4a28-821e-59ed3c2a9748",
         "artifact": {
-          "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\05-poisk-i-zagruzka.html",
-          "sha256": "dee50b583877f351d400aa6680b07605e2b34bcfd24fbe82ddc07145071e3c6a",
-          "bytes": 1240542
+          "path": "/tmp/mw-archify-final-05-repair/05-poisk-i-zagruzka.html",
+          "sha256": "fbb016c3e36687a5467f154e873e9a124bee11ed7007236ce0de7f9c5f1eb05a",
+          "bytes": 1243202
         },
         "state": {
           "detail": "read",
@@ -294,7 +294,7 @@
         },
         "chrome": {
           "status": "available",
-          "executable": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
+          "executable": "/tmp/chromium"
         },
         "diagnostics": [],
         "containment": {
@@ -308,7 +308,7 @@
               "innerWidth": 1440,
               "innerHeight": 900,
               "scrollWidth": 1440,
-              "scrollHeight": 1358,
+              "scrollHeight": 1736,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -327,19 +327,19 @@
                 "bodyPaddingPx": 12,
                 "headerPx": 103,
                 "diagramChromePx": 78,
-                "svgPx": 1164,
+                "svgPx": 1543,
                 "cardsPx": 0,
-                "viewBoxHeight": 898
+                "viewBoxHeight": 1223
               },
-              "viewBoxWidth": 1038,
-              "minimumProjectedNodeTextPx": 7.1,
-              "minimumProjectedNonEdgeTextPx": 7.1,
+              "viewBoxWidth": 1067,
+              "minimumProjectedNodeTextPx": 8.1,
+              "minimumProjectedNonEdgeTextPx": 8.1,
               "minimumProjectedEdgeTextPx": 11,
-              "minimumProjectedNodeText": "адаптеры источников",
+              "minimumProjectedNodeText": "Vue · Tauri / Android",
               "minimumProjectedNodeTextDetail": "context",
               "minimumProjectedNodeTextOwner": {
                 "kind": "node",
-                "id": "native"
+                "id": "client"
               },
               "minimumRequiredNodeTextPx": 6,
               "readabilityOk": true,
@@ -362,7 +362,7 @@
               "innerWidth": 1600,
               "innerHeight": 1000,
               "scrollWidth": 1600,
-              "scrollHeight": 1562,
+              "scrollHeight": 1986,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -381,19 +381,19 @@
                 "bodyPaddingPx": 64,
                 "headerPx": 111,
                 "diagramChromePx": 84,
-                "svgPx": 1303,
+                "svgPx": 1726,
                 "cardsPx": 0,
-                "viewBoxHeight": 898
+                "viewBoxHeight": 1223
               },
-              "viewBoxWidth": 1038,
-              "minimumProjectedNodeTextPx": 7.1,
-              "minimumProjectedNonEdgeTextPx": 7.1,
+              "viewBoxWidth": 1067,
+              "minimumProjectedNodeTextPx": 8.1,
+              "minimumProjectedNonEdgeTextPx": 8.1,
               "minimumProjectedEdgeTextPx": 11,
-              "minimumProjectedNodeText": "адаптеры источников",
+              "minimumProjectedNodeText": "Vue · Tauri / Android",
               "minimumProjectedNodeTextDetail": "context",
               "minimumProjectedNodeTextOwner": {
                 "kind": "node",
-                "id": "native"
+                "id": "client"
               },
               "minimumRequiredNodeTextPx": 6,
               "readabilityOk": true,
@@ -416,7 +416,7 @@
               "innerWidth": 1920,
               "innerHeight": 1080,
               "scrollWidth": 1920,
-              "scrollHeight": 1223,
+              "scrollHeight": 2094,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -430,24 +430,24 @@
               "primaryLabelCheckStatus": "checked",
               "ok": true,
               "readerWidth": 1856,
-              "diagramWidth": 1114,
+              "diagramWidth": 1600.5,
               "pageComposition": {
                 "bodyPaddingPx": 64,
                 "headerPx": 111,
                 "diagramChromePx": 84,
-                "svgPx": 964,
+                "svgPx": 1835,
                 "cardsPx": 0,
-                "viewBoxHeight": 898
+                "viewBoxHeight": 1223
               },
-              "viewBoxWidth": 1038,
-              "minimumProjectedNodeTextPx": 7.1,
-              "minimumProjectedNonEdgeTextPx": 7.1,
+              "viewBoxWidth": 1067,
+              "minimumProjectedNodeTextPx": 8.1,
+              "minimumProjectedNonEdgeTextPx": 8.1,
               "minimumProjectedEdgeTextPx": 11,
-              "minimumProjectedNodeText": "адаптеры источников",
+              "minimumProjectedNodeText": "Vue · Tauri / Android",
               "minimumProjectedNodeTextDetail": "context",
               "minimumProjectedNodeTextOwner": {
                 "kind": "node",
-                "id": "native"
+                "id": "client"
               },
               "minimumRequiredNodeTextPx": 6,
               "readabilityOk": true,
@@ -470,38 +470,38 @@
               "innerWidth": 2048,
               "innerHeight": 1320,
               "scrollWidth": 2048,
-              "scrollHeight": 1320,
+              "scrollHeight": 2112,
               "overflowX": false,
-              "overflowY": false,
-              "verticalScrollAccepted": false,
-              "overflowDisposition": "contained",
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
               "readerLayout": "adaptive",
-              "readerOverflow": null,
+              "readerOverflow": "authored",
               "readerFit": "width-first",
               "diagramType": "sequence",
               "qualityProfile": "showcase",
               "primaryLabelCollisions": [],
               "primaryLabelCheckStatus": "checked",
               "ok": true,
-              "readerWidth": 1242,
-              "diagramWidth": 1192,
+              "readerWidth": 1920,
+              "diagramWidth": 1600.5,
               "pageComposition": {
                 "bodyPaddingPx": 64,
                 "headerPx": 119,
                 "diagramChromePx": 94,
-                "svgPx": 1031,
+                "svgPx": 1835,
                 "cardsPx": 0,
-                "viewBoxHeight": 898
+                "viewBoxHeight": 1223
               },
-              "viewBoxWidth": 1038,
-              "minimumProjectedNodeTextPx": 7.1,
-              "minimumProjectedNonEdgeTextPx": 7.1,
+              "viewBoxWidth": 1067,
+              "minimumProjectedNodeTextPx": 8.1,
+              "minimumProjectedNonEdgeTextPx": 8.1,
               "minimumProjectedEdgeTextPx": 11,
-              "minimumProjectedNodeText": "адаптеры источников",
+              "minimumProjectedNodeText": "Vue · Tauri / Android",
               "minimumProjectedNodeTextDetail": "context",
               "minimumProjectedNodeTextOwner": {
                 "kind": "node",
-                "id": "native"
+                "id": "client"
               },
               "minimumRequiredNodeTextPx": 6,
               "readabilityOk": true,
@@ -577,7 +577,7 @@
               "innerWidth": 1440,
               "innerHeight": 900,
               "scrollWidth": 1440,
-              "scrollHeight": 1358,
+              "scrollHeight": 1736,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -596,19 +596,19 @@
                 "bodyPaddingPx": 12,
                 "headerPx": 103,
                 "diagramChromePx": 78,
-                "svgPx": 1164,
+                "svgPx": 1543,
                 "cardsPx": 0,
-                "viewBoxHeight": 898
+                "viewBoxHeight": 1223
               },
-              "viewBoxWidth": 1038,
-              "minimumProjectedNodeTextPx": 7.1,
-              "minimumProjectedNonEdgeTextPx": 7.1,
+              "viewBoxWidth": 1067,
+              "minimumProjectedNodeTextPx": 8.1,
+              "minimumProjectedNonEdgeTextPx": 8.1,
               "minimumProjectedEdgeTextPx": 11,
-              "minimumProjectedNodeText": "адаптеры источников",
+              "minimumProjectedNodeText": "Vue · Tauri / Android",
               "minimumProjectedNodeTextDetail": "context",
               "minimumProjectedNodeTextOwner": {
                 "kind": "node",
-                "id": "native"
+                "id": "client"
               },
               "minimumRequiredNodeTextPx": 6,
               "readabilityOk": true,
@@ -631,7 +631,7 @@
               "innerWidth": 1600,
               "innerHeight": 1000,
               "scrollWidth": 1600,
-              "scrollHeight": 1562,
+              "scrollHeight": 1986,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -650,19 +650,19 @@
                 "bodyPaddingPx": 64,
                 "headerPx": 111,
                 "diagramChromePx": 84,
-                "svgPx": 1303,
+                "svgPx": 1726,
                 "cardsPx": 0,
-                "viewBoxHeight": 898
+                "viewBoxHeight": 1223
               },
-              "viewBoxWidth": 1038,
-              "minimumProjectedNodeTextPx": 7.1,
-              "minimumProjectedNonEdgeTextPx": 7.1,
+              "viewBoxWidth": 1067,
+              "minimumProjectedNodeTextPx": 8.1,
+              "minimumProjectedNonEdgeTextPx": 8.1,
               "minimumProjectedEdgeTextPx": 11,
-              "minimumProjectedNodeText": "адаптеры источников",
+              "minimumProjectedNodeText": "Vue · Tauri / Android",
               "minimumProjectedNodeTextDetail": "context",
               "minimumProjectedNodeTextOwner": {
                 "kind": "node",
-                "id": "native"
+                "id": "client"
               },
               "minimumRequiredNodeTextPx": 6,
               "readabilityOk": true,
@@ -685,7 +685,7 @@
               "innerWidth": 1920,
               "innerHeight": 1080,
               "scrollWidth": 1920,
-              "scrollHeight": 1223,
+              "scrollHeight": 2094,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -699,24 +699,24 @@
               "primaryLabelCheckStatus": "checked",
               "ok": true,
               "readerWidth": 1856,
-              "diagramWidth": 1114,
+              "diagramWidth": 1600.5,
               "pageComposition": {
                 "bodyPaddingPx": 64,
                 "headerPx": 111,
                 "diagramChromePx": 84,
-                "svgPx": 964,
+                "svgPx": 1835,
                 "cardsPx": 0,
-                "viewBoxHeight": 898
+                "viewBoxHeight": 1223
               },
-              "viewBoxWidth": 1038,
-              "minimumProjectedNodeTextPx": 7.1,
-              "minimumProjectedNonEdgeTextPx": 7.1,
+              "viewBoxWidth": 1067,
+              "minimumProjectedNodeTextPx": 8.1,
+              "minimumProjectedNonEdgeTextPx": 8.1,
               "minimumProjectedEdgeTextPx": 11,
-              "minimumProjectedNodeText": "адаптеры источников",
+              "minimumProjectedNodeText": "Vue · Tauri / Android",
               "minimumProjectedNodeTextDetail": "context",
               "minimumProjectedNodeTextOwner": {
                 "kind": "node",
-                "id": "native"
+                "id": "client"
               },
               "minimumRequiredNodeTextPx": 6,
               "readabilityOk": true,
@@ -739,38 +739,38 @@
               "innerWidth": 2048,
               "innerHeight": 1320,
               "scrollWidth": 2048,
-              "scrollHeight": 1320,
+              "scrollHeight": 2112,
               "overflowX": false,
-              "overflowY": false,
-              "verticalScrollAccepted": false,
-              "overflowDisposition": "contained",
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
               "readerLayout": "adaptive",
-              "readerOverflow": null,
+              "readerOverflow": "authored",
               "readerFit": "width-first",
               "diagramType": "sequence",
               "qualityProfile": "showcase",
               "primaryLabelCollisions": [],
               "primaryLabelCheckStatus": "checked",
               "ok": true,
-              "readerWidth": 1242,
-              "diagramWidth": 1192,
+              "readerWidth": 1920,
+              "diagramWidth": 1600.5,
               "pageComposition": {
                 "bodyPaddingPx": 64,
                 "headerPx": 119,
                 "diagramChromePx": 94,
-                "svgPx": 1031,
+                "svgPx": 1835,
                 "cardsPx": 0,
-                "viewBoxHeight": 898
+                "viewBoxHeight": 1223
               },
-              "viewBoxWidth": 1038,
-              "minimumProjectedNodeTextPx": 7.1,
-              "minimumProjectedNonEdgeTextPx": 7.1,
+              "viewBoxWidth": 1067,
+              "minimumProjectedNodeTextPx": 8.1,
+              "minimumProjectedNonEdgeTextPx": 8.1,
               "minimumProjectedEdgeTextPx": 11,
-              "minimumProjectedNodeText": "адаптеры источников",
+              "minimumProjectedNodeText": "Vue · Tauri / Android",
               "minimumProjectedNodeTextDetail": "context",
               "minimumProjectedNodeTextOwner": {
                 "kind": "node",
-                "id": "native"
+                "id": "client"
               },
               "minimumRequiredNodeTextPx": 6,
               "readabilityOk": true,
@@ -798,7 +798,7 @@
               "innerWidth": 1440,
               "innerHeight": 900,
               "scrollWidth": 1440,
-              "scrollHeight": 1358,
+              "scrollHeight": 1736,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -817,19 +817,19 @@
                 "bodyPaddingPx": 12,
                 "headerPx": 103,
                 "diagramChromePx": 78,
-                "svgPx": 1164,
+                "svgPx": 1543,
                 "cardsPx": 0,
-                "viewBoxHeight": 898
+                "viewBoxHeight": 1223
               },
-              "viewBoxWidth": 1038,
-              "minimumProjectedNodeTextPx": 7.1,
-              "minimumProjectedNonEdgeTextPx": 7.1,
+              "viewBoxWidth": 1067,
+              "minimumProjectedNodeTextPx": 8.1,
+              "minimumProjectedNonEdgeTextPx": 8.1,
               "minimumProjectedEdgeTextPx": 11,
-              "minimumProjectedNodeText": "адаптеры источников",
+              "minimumProjectedNodeText": "Vue · Tauri / Android",
               "minimumProjectedNodeTextDetail": "context",
               "minimumProjectedNodeTextOwner": {
                 "kind": "node",
-                "id": "native"
+                "id": "client"
               },
               "minimumRequiredNodeTextPx": 6,
               "readabilityOk": true,
@@ -852,7 +852,7 @@
               "innerWidth": 1600,
               "innerHeight": 1000,
               "scrollWidth": 1600,
-              "scrollHeight": 1562,
+              "scrollHeight": 1986,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -871,19 +871,19 @@
                 "bodyPaddingPx": 64,
                 "headerPx": 111,
                 "diagramChromePx": 84,
-                "svgPx": 1303,
+                "svgPx": 1726,
                 "cardsPx": 0,
-                "viewBoxHeight": 898
+                "viewBoxHeight": 1223
               },
-              "viewBoxWidth": 1038,
-              "minimumProjectedNodeTextPx": 7.1,
-              "minimumProjectedNonEdgeTextPx": 7.1,
+              "viewBoxWidth": 1067,
+              "minimumProjectedNodeTextPx": 8.1,
+              "minimumProjectedNonEdgeTextPx": 8.1,
               "minimumProjectedEdgeTextPx": 11,
-              "minimumProjectedNodeText": "адаптеры источников",
+              "minimumProjectedNodeText": "Vue · Tauri / Android",
               "minimumProjectedNodeTextDetail": "context",
               "minimumProjectedNodeTextOwner": {
                 "kind": "node",
-                "id": "native"
+                "id": "client"
               },
               "minimumRequiredNodeTextPx": 6,
               "readabilityOk": true,
@@ -906,7 +906,7 @@
               "innerWidth": 1920,
               "innerHeight": 1080,
               "scrollWidth": 1920,
-              "scrollHeight": 1223,
+              "scrollHeight": 2094,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -920,24 +920,24 @@
               "primaryLabelCheckStatus": "checked",
               "ok": true,
               "readerWidth": 1856,
-              "diagramWidth": 1114,
+              "diagramWidth": 1600.5,
               "pageComposition": {
                 "bodyPaddingPx": 64,
                 "headerPx": 111,
                 "diagramChromePx": 84,
-                "svgPx": 964,
+                "svgPx": 1835,
                 "cardsPx": 0,
-                "viewBoxHeight": 898
+                "viewBoxHeight": 1223
               },
-              "viewBoxWidth": 1038,
-              "minimumProjectedNodeTextPx": 7.1,
-              "minimumProjectedNonEdgeTextPx": 7.1,
+              "viewBoxWidth": 1067,
+              "minimumProjectedNodeTextPx": 8.1,
+              "minimumProjectedNonEdgeTextPx": 8.1,
               "minimumProjectedEdgeTextPx": 11,
-              "minimumProjectedNodeText": "адаптеры источников",
+              "minimumProjectedNodeText": "Vue · Tauri / Android",
               "minimumProjectedNodeTextDetail": "context",
               "minimumProjectedNodeTextOwner": {
                 "kind": "node",
-                "id": "native"
+                "id": "client"
               },
               "minimumRequiredNodeTextPx": 6,
               "readabilityOk": true,
@@ -960,38 +960,38 @@
               "innerWidth": 2048,
               "innerHeight": 1320,
               "scrollWidth": 2048,
-              "scrollHeight": 1320,
+              "scrollHeight": 2112,
               "overflowX": false,
-              "overflowY": false,
-              "verticalScrollAccepted": false,
-              "overflowDisposition": "contained",
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
               "readerLayout": "adaptive",
-              "readerOverflow": null,
+              "readerOverflow": "authored",
               "readerFit": "width-first",
               "diagramType": "sequence",
               "qualityProfile": "showcase",
               "primaryLabelCollisions": [],
               "primaryLabelCheckStatus": "checked",
               "ok": true,
-              "readerWidth": 1242,
-              "diagramWidth": 1192,
+              "readerWidth": 1920,
+              "diagramWidth": 1600.5,
               "pageComposition": {
                 "bodyPaddingPx": 64,
                 "headerPx": 119,
                 "diagramChromePx": 94,
-                "svgPx": 1031,
+                "svgPx": 1835,
                 "cardsPx": 0,
-                "viewBoxHeight": 898
+                "viewBoxHeight": 1223
               },
-              "viewBoxWidth": 1038,
-              "minimumProjectedNodeTextPx": 7.1,
-              "minimumProjectedNonEdgeTextPx": 7.1,
+              "viewBoxWidth": 1067,
+              "minimumProjectedNodeTextPx": 8.1,
+              "minimumProjectedNonEdgeTextPx": 8.1,
               "minimumProjectedEdgeTextPx": 11,
-              "minimumProjectedNodeText": "адаптеры источников",
+              "minimumProjectedNodeText": "Vue · Tauri / Android",
               "minimumProjectedNodeTextDetail": "context",
               "minimumProjectedNodeTextOwner": {
                 "kind": "node",
-                "id": "native"
+                "id": "client"
               },
               "minimumRequiredNodeTextPx": 6,
               "readabilityOk": true,
@@ -1027,26 +1027,27 @@
   },
   "diagnostics": [],
   "evidence": {
-    "receipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\05-poisk-i-zagruzka.finalize.json",
-    "summaryReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\05-poisk-i-zagruzka.finalize-summary.json",
-    "browserCheckReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\05-poisk-i-zagruzka.browser-check.json"
+    "receipt": "/tmp/mw-archify-final-05-repair/05-poisk-i-zagruzka.finalize.json",
+    "summaryReceipt": "/tmp/mw-archify-final-05-repair/05-poisk-i-zagruzka.finalize-summary.json",
+    "browserCheckReceipt": "/tmp/mw-archify-final-05-repair/05-poisk-i-zagruzka.browser-check.json"
   },
   "visualReview": "not-requested",
   "repositoryReferences": {
     "status": "verified",
-    "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e",
-    "count": 10
+    "revision": "8af59f10dcffedcfde637c4baa015609471b5a50",
+    "count": 22
   },
-  "finishedAt": "2026-12-24T18:24:42.524Z",
-  "durationMs": 2421,
+  "finishedAt": "2026-12-26T00:05:22.663Z",
+  "durationMs": 4187,
   "update": {
-    "status": "current",
-    "installedVersion": "3.4.0",
-    "availableVersion": "3.4.0",
+    "status": "unavailable",
+    "installedVersion": null,
+    "availableVersion": null,
     "releaseNotes": null,
-    "checkedAt": "2026-12-24T18:19:27.506Z",
-    "source": "cache",
+    "checkedAt": null,
+    "source": null,
     "noticeRequired": false,
-    "noticeText": null
+    "noticeText": null,
+    "reason": "cache-unavailable"
   }
 }

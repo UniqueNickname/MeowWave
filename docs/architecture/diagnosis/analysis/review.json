@@ -3444,6 +3444,9 @@
     "COMP-19e4ac463ed9": {
       "status": "open"
     },
+    "COMP-f75338a2e607": {
+      "status": "open"
+    },
     "COMP-51d43c2baa4d": {
       "status": "open"
     },
@@ -3492,6 +3495,9 @@
     "COMP-920f82524bf9": {
       "status": "open"
     },
+    "COMP-938820c9c7d3": {
+      "status": "open"
+    },
     "COMP-c66449d1bf58": {
       "status": "open"
     },
@@ -3528,6 +3534,9 @@
     "COMP-71a5bda533a4": {
       "status": "open"
     },
+    "COMP-d5b9536464fb": {
+      "status": "open"
+    },
     "COMP-518acdd9a533": {
       "status": "open"
     },
@@ -3552,7 +3561,13 @@
     "COMP-31c3e04e0771": {
       "status": "open"
     },
+    "COMP-a357031aab2d": {
+      "status": "open"
+    },
     "COMP-2aa94e3a88d6": {
+      "status": "open"
+    },
+    "COMP-737c55c86127": {
       "status": "open"
     },
     "COMP-d9be160f7525": {
@@ -3766,5 +3781,5 @@
       "status": "open"
     }
   },
-  "findingsSha256": "f65b90734fd51a1b6afd9b32ce2e36f1b01dc0c29820b03163db65c02b5b5c04"
+  "findingsSha256": "89ff71996154ba0a8d367add823b3b441a5c83c4fffa855e2fd8c734cbff5bfb"
 }

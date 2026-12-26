@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "receiptId": "7047f84d-824c-4c35-ac7d-79b9157945a9",
+  "receiptId": "1630144a-78c9-4748-9d4d-a1fe26717a43",
   "status": "current",
   "command": "deliver",
   "type": "architecture",
-  "input": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\01-obschaya-arhitektura.json",
-  "output": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\01-obschaya-arhitektura.html",
+  "input": "/tmp/mw-archify-final/01-obschaya-arhitektura.json",
+  "output": "/tmp/mw-archify-final/01-obschaya-arhitektura.html",
   "specification": {
-    "sha256": "5a706a064cf52ed9249ce69178490fa68d93c4521aa7ad6c49464935ee0fc816",
-    "bytes": 7259
+    "sha256": "9ebc3b1082a2e3b33961acbcb744ebd06438822ef663eb6841bda5943a162f13",
+    "bytes": 10978
   },
   "artifact": {
-    "sha256": "18d1206e28baab439bfdd7aec05ee8b1013cabea39a6a9e0f6f09561245f1d0d",
-    "bytes": 1262975
+    "sha256": "ac641c0d2883ceeb00583f3da4802c31cbf3ccd16f8d7668a63c7676fc6046fb",
+    "bytes": 1273063
   }
 }

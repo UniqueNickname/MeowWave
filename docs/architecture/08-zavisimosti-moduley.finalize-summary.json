@@ -6,14 +6,14 @@
   "type": "architecture",
   "quality": "showcase",
   "specification": {
-    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\08-zavisimosti-moduley.json",
-    "sha256": "d97fa3e6c28fe71488dd30fd635b8d656fc318b2eb049399dee23ca7da6e75af",
-    "bytes": 8280
+    "path": "/tmp/mw-archify-final/08-zavisimosti-moduley.json",
+    "sha256": "48f5c79aa501e7b02153eabefa7eda03e88a9860a5909a0c313c9aab4906a333",
+    "bytes": 10908
   },
   "artifact": {
-    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\08-zavisimosti-moduley.html",
-    "sha256": "3c1f104e6cc35ea4c75bc262a686709d127832a60f01b5d0b423d09f2cc8ab2d",
-    "bytes": 1282379
+    "path": "/tmp/mw-archify-final/08-zavisimosti-moduley.html",
+    "sha256": "c59f03ea05ed387035b8623a0e3eb34a9f9ae71d407bf008c6c7c023694648a2",
+    "bytes": 1285866
   },
   "gates": {
     "validate": "pass",
@@ -21,119 +21,46 @@
     "check": "pass",
     "browser-check": "pass"
   },
-  "diagnostics": [
-    {
-      "code": "repository-evidence/comment-only-citation",
-      "severity": "warning",
-      "message": "/components/5/sources/0 cites only comments or blank lines (apps/server/src/ai.rs:1); cite executable code or a live call site for behavior claims.",
-      "subject": {
-        "surface": "repository-evidence",
-        "path": "/components/5/sources/0",
-        "diagramType": "architecture",
-        "collection": "components",
-        "nodeId": "ai",
-        "componentId": "ai"
-      },
-      "evidence": {
-        "sourcePath": "apps/server/src/ai.rs",
-        "line": 1,
-        "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e"
-      },
-      "supportedFixes": [
-        "expand or move the cited range to include executable code or the live call site"
-      ]
-    },
-    {
-      "code": "repository-evidence/comment-only-citation",
-      "severity": "warning",
-      "message": "/components/12/sources/0 cites only comments or blank lines (apps/server/src/restore.rs:1); cite executable code or a live call site for behavior claims.",
-      "subject": {
-        "surface": "repository-evidence",
-        "path": "/components/12/sources/0",
-        "diagramType": "architecture",
-        "collection": "components",
-        "nodeId": "restore",
-        "componentId": "restore"
-      },
-      "evidence": {
-        "sourcePath": "apps/server/src/restore.rs",
-        "line": 1,
-        "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e"
-      },
-      "supportedFixes": [
-        "expand or move the cited range to include executable code or the live call site"
-      ]
-    },
-    {
-      "code": "repository-evidence/comment-only-citation",
-      "severity": "warning",
-      "message": "/components/13/sources/0 cites only comments or blank lines (apps/server/src/operations.rs:15); cite executable code or a live call site for behavior claims.",
-      "subject": {
-        "surface": "repository-evidence",
-        "path": "/components/13/sources/0",
-        "diagramType": "architecture",
-        "collection": "components",
-        "nodeId": "operations",
-        "componentId": "operations"
-      },
-      "evidence": {
-        "sourcePath": "apps/server/src/operations.rs",
-        "line": 15,
-        "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e"
-      },
-      "supportedFixes": [
-        "expand or move the cited range to include executable code or the live call site"
-      ]
-    },
-    {
-      "code": "repository-evidence/comment-only-citation",
-      "severity": "warning",
-      "message": "/components/15/sources/0 cites only comments or blank lines (apps/server/src/ai/openai.rs:1); cite executable code or a live call site for behavior claims.",
-      "subject": {
-        "surface": "repository-evidence",
-        "path": "/components/15/sources/0",
-        "diagramType": "architecture",
-        "collection": "components",
-        "nodeId": "llm",
-        "componentId": "llm"
-      },
-      "evidence": {
-        "sourcePath": "apps/server/src/ai/openai.rs",
-        "line": 1,
-        "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e"
-      },
-      "supportedFixes": [
-        "expand or move the cited range to include executable code or the live call site"
-      ]
-    }
-  ],
+  "diagnostics": [],
   "diagnosticSummary": {
-    "total": 4,
-    "shown": 4,
+    "total": 0,
+    "shown": 0,
     "truncated": false
   },
   "evidence": {
-    "receipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\08-zavisimosti-moduley.finalize.json",
-    "summaryReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\08-zavisimosti-moduley.finalize-summary.json",
-    "browserCheckReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\08-zavisimosti-moduley.browser-check.json"
+    "receipt": "/tmp/mw-archify-final/08-zavisimosti-moduley.finalize.json",
+    "summaryReceipt": "/tmp/mw-archify-final/08-zavisimosti-moduley.finalize-summary.json",
+    "browserCheckReceipt": "/tmp/mw-archify-final/08-zavisimosti-moduley.browser-check.json"
   },
   "repositoryReferences": {
     "status": "verified",
-    "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e",
-    "count": 17
+    "revision": "8af59f10dcffedcfde637c4baa015609471b5a50",
+    "count": 20
   },
-  "update": {
-    "status": "current",
-    "installedVersion": "3.4.0",
-    "availableVersion": "3.4.0",
-    "releaseNotes": null,
-    "checkedAt": "2026-12-24T18:19:27.506Z",
-    "source": "cache",
-    "noticeRequired": false,
-    "noticeText": null
+  "codeAnalysisOffer": {
+    "action": "offer-code-analysis",
+    "reason": "Archify’s built-in Architecture Diagnosis adds component findings, a radial star map, and a rotatable 3D view of repository dependencies.",
+    "instruction": "Use the referenced pitch once per repository and wait for consent before starting.",
+    "dependencies": "installed",
+    "diagramButton": true,
+    "quality": "showcase",
+    "start": {
+      "argv": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/tmp/mw-archify/.agents/skills/archify/bin/archify.mjs",
+        "start",
+        "/tmp/mw-archify",
+        "--ir",
+        "/tmp/mw-archify-final/08-zavisimosti-moduley.json",
+        "--quality",
+        "showcase"
+      ]
+    },
+    "linkedDiagrams": true,
+    "reference": "references/delivery-contract.md#architecture-diagnosis-offer"
   },
   "visualReview": "not-requested",
-  "durationMs": 5307,
+  "durationMs": 12607,
   "browserCheck": {
     "requested": true,
     "ran": true
@@ -142,7 +69,7 @@
     "action": "inspect-route-readability",
     "signals": {
       "resolvedCrossovers": 5,
-      "routesOverSuggestedBends": 4,
+      "routesOverSuggestedBends": 5,
       "routesOverSuggestedStretch": 1
     },
     "reason": "Automated gates passed, but crossings or detours still need perceptual review before claiming visual quality.",
@@ -332,7 +259,7 @@
             "artifactIndex": 20
           },
           "bends": 3,
-          "stretch": 1.071,
+          "stretch": 1.142,
           "directCorridorBlockers": [
             {
               "id": "storage_coordination",
@@ -344,6 +271,30 @@
                 92
               ]
             },
+            {
+              "id": "operations",
+              "label": "operations",
+              "box": [
+                1165,
+                643,
+                202,
+                66
+              ]
+            }
+          ]
+        },
+        {
+          "relationship": {
+            "id": "sync-storage",
+            "from": "sync",
+            "to": "storage_coordination",
+            "label": "storage_audio · durable intent",
+            "collectionIndex": 21,
+            "artifactIndex": 22
+          },
+          "bends": 3,
+          "stretch": 1.103,
+          "directCorridorBlockers": [
             {
               "id": "operations",
               "label": "operations",

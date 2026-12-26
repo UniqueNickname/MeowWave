@@ -6,11 +6,11 @@
   "status": "pass",
   "visualReview": "not-requested",
   "provenance": "current",
-  "deliveryReceiptId": "4cdb7e23-12e8-4cc4-96f5-1ad27b783b23",
+  "deliveryReceiptId": "04f704cf-1196-4061-a7a7-84f06c5f5a05",
   "artifact": {
-    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\08-zavisimosti-moduley.html",
-    "sha256": "3c1f104e6cc35ea4c75bc262a686709d127832a60f01b5d0b423d09f2cc8ab2d",
-    "bytes": 1282379
+    "path": "/tmp/mw-archify-final/08-zavisimosti-moduley.html",
+    "sha256": "c59f03ea05ed387035b8623a0e3eb34a9f9ae71d407bf008c6c7c023694648a2",
+    "bytes": 1285866
   },
   "state": {
     "detail": "read",
@@ -18,7 +18,7 @@
   },
   "chrome": {
     "status": "available",
-    "executable": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
+    "executable": "/tmp/chromium"
   },
   "diagnostics": [],
   "containment": {
@@ -45,8 +45,8 @@
         "primaryLabelCollisions": [],
         "primaryLabelCheckStatus": "checked",
         "ok": true,
-        "readerWidth": 1361,
-        "diagramWidth": 1331,
+        "readerWidth": 1370,
+        "diagramWidth": 1340,
         "pageComposition": {
           "bodyPaddingPx": 12,
           "headerPx": 103,
@@ -55,10 +55,10 @@
           "cardsPx": 0,
           "viewBoxHeight": 1129
         },
-        "viewBoxWidth": 1437,
-        "minimumProjectedNodeTextPx": 10.003340292275574,
-        "minimumProjectedNonEdgeTextPx": 10.003340292275574,
-        "minimumProjectedEdgeTextPx": 10.18858733472512,
+        "viewBoxWidth": 1447,
+        "minimumProjectedNodeTextPx": 10.001382170006911,
+        "minimumProjectedNonEdgeTextPx": 10.001382170006911,
+        "minimumProjectedEdgeTextPx": 10.186592950932964,
         "minimumProjectedNodeText": "Вход в HTTP",
         "minimumProjectedNodeTextDetail": "boundary",
         "minimumProjectedNodeTextOwner": {
@@ -99,8 +99,8 @@
         "primaryLabelCollisions": [],
         "primaryLabelCheckStatus": "checked",
         "ok": true,
-        "readerWidth": 1361,
-        "diagramWidth": 1331,
+        "readerWidth": 1370,
+        "diagramWidth": 1340,
         "pageComposition": {
           "bodyPaddingPx": 64,
           "headerPx": 111,
@@ -109,10 +109,10 @@
           "cardsPx": 0,
           "viewBoxHeight": 1129
         },
-        "viewBoxWidth": 1437,
-        "minimumProjectedNodeTextPx": 10.003340292275574,
-        "minimumProjectedNonEdgeTextPx": 10.003340292275574,
-        "minimumProjectedEdgeTextPx": 10.18858733472512,
+        "viewBoxWidth": 1447,
+        "minimumProjectedNodeTextPx": 10.001382170006911,
+        "minimumProjectedNonEdgeTextPx": 10.001382170006911,
+        "minimumProjectedEdgeTextPx": 10.186592950932964,
         "minimumProjectedNodeText": "Вход в HTTP",
         "minimumProjectedNodeTextDetail": "boundary",
         "minimumProjectedNodeTextOwner": {
@@ -153,8 +153,8 @@
         "primaryLabelCollisions": [],
         "primaryLabelCheckStatus": "checked",
         "ok": true,
-        "readerWidth": 1361,
-        "diagramWidth": 1331,
+        "readerWidth": 1370,
+        "diagramWidth": 1340,
         "pageComposition": {
           "bodyPaddingPx": 64,
           "headerPx": 111,
@@ -163,10 +163,10 @@
           "cardsPx": 0,
           "viewBoxHeight": 1129
         },
-        "viewBoxWidth": 1437,
-        "minimumProjectedNodeTextPx": 10.003340292275574,
-        "minimumProjectedNonEdgeTextPx": 10.003340292275574,
-        "minimumProjectedEdgeTextPx": 10.18858733472512,
+        "viewBoxWidth": 1447,
+        "minimumProjectedNodeTextPx": 10.001382170006911,
+        "minimumProjectedNonEdgeTextPx": 10.001382170006911,
+        "minimumProjectedEdgeTextPx": 10.186592950932964,
         "minimumProjectedNodeText": "Вход в HTTP",
         "minimumProjectedNodeTextDetail": "boundary",
         "minimumProjectedNodeTextOwner": {
@@ -194,7 +194,7 @@
         "innerWidth": 2048,
         "innerHeight": 1320,
         "scrollWidth": 2048,
-        "scrollHeight": 1324,
+        "scrollHeight": 1323,
         "overflowX": false,
         "overflowY": true,
         "verticalScrollAccepted": true,
@@ -207,8 +207,8 @@
         "primaryLabelCollisions": [],
         "primaryLabelCheckStatus": "checked",
         "ok": true,
-        "readerWidth": 1381,
-        "diagramWidth": 1331,
+        "readerWidth": 1390,
+        "diagramWidth": 1340,
         "pageComposition": {
           "bodyPaddingPx": 64,
           "headerPx": 119,
@@ -217,10 +217,10 @@
           "cardsPx": 0,
           "viewBoxHeight": 1129
         },
-        "viewBoxWidth": 1437,
-        "minimumProjectedNodeTextPx": 10.003340292275574,
-        "minimumProjectedNonEdgeTextPx": 10.003340292275574,
-        "minimumProjectedEdgeTextPx": 10.18858733472512,
+        "viewBoxWidth": 1447,
+        "minimumProjectedNodeTextPx": 10.001382170006911,
+        "minimumProjectedNonEdgeTextPx": 10.001382170006911,
+        "minimumProjectedEdgeTextPx": 10.186592950932964,
         "minimumProjectedNodeText": "Вход в HTTP",
         "minimumProjectedNodeTextDetail": "boundary",
         "minimumProjectedNodeTextOwner": {
@@ -314,8 +314,8 @@
         "primaryLabelCollisions": [],
         "primaryLabelCheckStatus": "checked",
         "ok": true,
-        "readerWidth": 1361,
-        "diagramWidth": 1331,
+        "readerWidth": 1370,
+        "diagramWidth": 1340,
         "pageComposition": {
           "bodyPaddingPx": 12,
           "headerPx": 103,
@@ -324,10 +324,10 @@
           "cardsPx": 0,
           "viewBoxHeight": 1129
         },
-        "viewBoxWidth": 1437,
-        "minimumProjectedNodeTextPx": 10.003340292275574,
-        "minimumProjectedNonEdgeTextPx": 10.003340292275574,
-        "minimumProjectedEdgeTextPx": 10.18858733472512,
+        "viewBoxWidth": 1447,
+        "minimumProjectedNodeTextPx": 10.001382170006911,
+        "minimumProjectedNonEdgeTextPx": 10.001382170006911,
+        "minimumProjectedEdgeTextPx": 10.186592950932964,
         "minimumProjectedNodeText": "Вход в HTTP",
         "minimumProjectedNodeTextDetail": "boundary",
         "minimumProjectedNodeTextOwner": {
@@ -368,8 +368,8 @@
         "primaryLabelCollisions": [],
         "primaryLabelCheckStatus": "checked",
         "ok": true,
-        "readerWidth": 1361,
-        "diagramWidth": 1331,
+        "readerWidth": 1370,
+        "diagramWidth": 1340,
         "pageComposition": {
           "bodyPaddingPx": 64,
           "headerPx": 111,
@@ -378,10 +378,10 @@
           "cardsPx": 0,
           "viewBoxHeight": 1129
         },
-        "viewBoxWidth": 1437,
-        "minimumProjectedNodeTextPx": 10.003340292275574,
-        "minimumProjectedNonEdgeTextPx": 10.003340292275574,
-        "minimumProjectedEdgeTextPx": 10.18858733472512,
+        "viewBoxWidth": 1447,
+        "minimumProjectedNodeTextPx": 10.001382170006911,
+        "minimumProjectedNonEdgeTextPx": 10.001382170006911,
+        "minimumProjectedEdgeTextPx": 10.186592950932964,
         "minimumProjectedNodeText": "Вход в HTTP",
         "minimumProjectedNodeTextDetail": "boundary",
         "minimumProjectedNodeTextOwner": {
@@ -422,8 +422,8 @@
         "primaryLabelCollisions": [],
         "primaryLabelCheckStatus": "checked",
         "ok": true,
-        "readerWidth": 1361,
-        "diagramWidth": 1331,
+        "readerWidth": 1370,
+        "diagramWidth": 1340,
         "pageComposition": {
           "bodyPaddingPx": 64,
           "headerPx": 111,
@@ -432,10 +432,10 @@
           "cardsPx": 0,
           "viewBoxHeight": 1129
         },
-        "viewBoxWidth": 1437,
-        "minimumProjectedNodeTextPx": 10.003340292275574,
-        "minimumProjectedNonEdgeTextPx": 10.003340292275574,
-        "minimumProjectedEdgeTextPx": 10.18858733472512,
+        "viewBoxWidth": 1447,
+        "minimumProjectedNodeTextPx": 10.001382170006911,
+        "minimumProjectedNonEdgeTextPx": 10.001382170006911,
+        "minimumProjectedEdgeTextPx": 10.186592950932964,
         "minimumProjectedNodeText": "Вход в HTTP",
         "minimumProjectedNodeTextDetail": "boundary",
         "minimumProjectedNodeTextOwner": {
@@ -463,7 +463,7 @@
         "innerWidth": 2048,
         "innerHeight": 1320,
         "scrollWidth": 2048,
-        "scrollHeight": 1324,
+        "scrollHeight": 1323,
         "overflowX": false,
         "overflowY": true,
         "verticalScrollAccepted": true,
@@ -476,8 +476,8 @@
         "primaryLabelCollisions": [],
         "primaryLabelCheckStatus": "checked",
         "ok": true,
-        "readerWidth": 1381,
-        "diagramWidth": 1331,
+        "readerWidth": 1390,
+        "diagramWidth": 1340,
         "pageComposition": {
           "bodyPaddingPx": 64,
           "headerPx": 119,
@@ -486,10 +486,10 @@
           "cardsPx": 0,
           "viewBoxHeight": 1129
         },
-        "viewBoxWidth": 1437,
-        "minimumProjectedNodeTextPx": 10.003340292275574,
-        "minimumProjectedNonEdgeTextPx": 10.003340292275574,
-        "minimumProjectedEdgeTextPx": 10.18858733472512,
+        "viewBoxWidth": 1447,
+        "minimumProjectedNodeTextPx": 10.001382170006911,
+        "minimumProjectedNonEdgeTextPx": 10.001382170006911,
+        "minimumProjectedEdgeTextPx": 10.186592950932964,
         "minimumProjectedNodeText": "Вход в HTTP",
         "minimumProjectedNodeTextDetail": "boundary",
         "minimumProjectedNodeTextOwner": {
@@ -535,8 +535,8 @@
         "primaryLabelCollisions": [],
         "primaryLabelCheckStatus": "checked",
         "ok": true,
-        "readerWidth": 1361,
-        "diagramWidth": 1331,
+        "readerWidth": 1370,
+        "diagramWidth": 1340,
         "pageComposition": {
           "bodyPaddingPx": 12,
           "headerPx": 103,
@@ -545,10 +545,10 @@
           "cardsPx": 0,
           "viewBoxHeight": 1129
         },
-        "viewBoxWidth": 1437,
-        "minimumProjectedNodeTextPx": 10.003340292275574,
-        "minimumProjectedNonEdgeTextPx": 10.003340292275574,
-        "minimumProjectedEdgeTextPx": 10.18858733472512,
+        "viewBoxWidth": 1447,
+        "minimumProjectedNodeTextPx": 10.001382170006911,
+        "minimumProjectedNonEdgeTextPx": 10.001382170006911,
+        "minimumProjectedEdgeTextPx": 10.186592950932964,
         "minimumProjectedNodeText": "Вход в HTTP",
         "minimumProjectedNodeTextDetail": "boundary",
         "minimumProjectedNodeTextOwner": {
@@ -589,8 +589,8 @@
         "primaryLabelCollisions": [],
         "primaryLabelCheckStatus": "checked",
         "ok": true,
-        "readerWidth": 1361,
-        "diagramWidth": 1331,
+        "readerWidth": 1370,
+        "diagramWidth": 1340,
         "pageComposition": {
           "bodyPaddingPx": 64,
           "headerPx": 111,
@@ -599,10 +599,10 @@
           "cardsPx": 0,
           "viewBoxHeight": 1129
         },
-        "viewBoxWidth": 1437,
-        "minimumProjectedNodeTextPx": 10.003340292275574,
-        "minimumProjectedNonEdgeTextPx": 10.003340292275574,
-        "minimumProjectedEdgeTextPx": 10.18858733472512,
+        "viewBoxWidth": 1447,
+        "minimumProjectedNodeTextPx": 10.001382170006911,
+        "minimumProjectedNonEdgeTextPx": 10.001382170006911,
+        "minimumProjectedEdgeTextPx": 10.186592950932964,
         "minimumProjectedNodeText": "Вход в HTTP",
         "minimumProjectedNodeTextDetail": "boundary",
         "minimumProjectedNodeTextOwner": {
@@ -643,8 +643,8 @@
         "primaryLabelCollisions": [],
         "primaryLabelCheckStatus": "checked",
         "ok": true,
-        "readerWidth": 1361,
-        "diagramWidth": 1331,
+        "readerWidth": 1370,
+        "diagramWidth": 1340,
         "pageComposition": {
           "bodyPaddingPx": 64,
           "headerPx": 111,
@@ -653,10 +653,10 @@
           "cardsPx": 0,
           "viewBoxHeight": 1129
         },
-        "viewBoxWidth": 1437,
-        "minimumProjectedNodeTextPx": 10.003340292275574,
-        "minimumProjectedNonEdgeTextPx": 10.003340292275574,
-        "minimumProjectedEdgeTextPx": 10.18858733472512,
+        "viewBoxWidth": 1447,
+        "minimumProjectedNodeTextPx": 10.001382170006911,
+        "minimumProjectedNonEdgeTextPx": 10.001382170006911,
+        "minimumProjectedEdgeTextPx": 10.186592950932964,
         "minimumProjectedNodeText": "Вход в HTTP",
         "minimumProjectedNodeTextDetail": "boundary",
         "minimumProjectedNodeTextOwner": {
@@ -684,7 +684,7 @@
         "innerWidth": 2048,
         "innerHeight": 1320,
         "scrollWidth": 2048,
-        "scrollHeight": 1324,
+        "scrollHeight": 1323,
         "overflowX": false,
         "overflowY": true,
         "verticalScrollAccepted": true,
@@ -697,8 +697,8 @@
         "primaryLabelCollisions": [],
         "primaryLabelCheckStatus": "checked",
         "ok": true,
-        "readerWidth": 1381,
-        "diagramWidth": 1331,
+        "readerWidth": 1390,
+        "diagramWidth": 1340,
         "pageComposition": {
           "bodyPaddingPx": 64,
           "headerPx": 119,
@@ -707,10 +707,10 @@
           "cardsPx": 0,
           "viewBoxHeight": 1129
         },
-        "viewBoxWidth": 1437,
-        "minimumProjectedNodeTextPx": 10.003340292275574,
-        "minimumProjectedNonEdgeTextPx": 10.003340292275574,
-        "minimumProjectedEdgeTextPx": 10.18858733472512,
+        "viewBoxWidth": 1447,
+        "minimumProjectedNodeTextPx": 10.001382170006911,
+        "minimumProjectedNonEdgeTextPx": 10.001382170006911,
+        "minimumProjectedEdgeTextPx": 10.186592950932964,
         "minimumProjectedNodeText": "Вход в HTTP",
         "minimumProjectedNodeTextDetail": "boundary",
         "minimumProjectedNodeTextOwner": {

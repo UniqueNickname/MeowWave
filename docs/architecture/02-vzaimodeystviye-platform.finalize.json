@@ -5,16 +5,16 @@
   "status": "pass",
   "type": "architecture",
   "quality": "showcase",
-  "startedAt": "2026-12-24T18:20:12.703Z",
+  "startedAt": "2026-12-26T00:04:24.535Z",
   "specification": {
-    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\02-vzaimodeystviye-platform.json",
-    "sha256": "0a3e66be0c26b194756eec3224cd2e028b62c4699246d571d1acf9ad6bfb0039",
-    "bytes": 6294
+    "path": "/tmp/mw-archify-final/02-vzaimodeystviye-platform.json",
+    "sha256": "d9fad6a068c53a90040bd74bc6f50f00dc33c913fb46e882688ebfe4b5456e13",
+    "bytes": 10069
   },
   "artifact": {
-    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\02-vzaimodeystviye-platform.html",
-    "sha256": "002b118a3af2819dece3326dfaf9c3394a2073d8b7d0786b60a8aa80f1355888",
-    "bytes": 1256221
+    "path": "/tmp/mw-archify-final/02-vzaimodeystviye-platform.html",
+    "sha256": "310ef8862820872a00f48d6fbc17989a40cc8b251a5bcb5ba7eaa52ba6a48bec",
+    "bytes": 1267465
   },
   "stages": {
     "validate": {
@@ -23,16 +23,16 @@
       "durationMs": null,
       "execution": "embedded-in-deliver",
       "command": [
-        "C:\\nvm4w\\nodejs\\node.exe",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\.agents\\skills\\archify\\bin\\archify.mjs",
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/tmp/mw-archify/.agents/skills/archify/bin/archify.mjs",
         "deliver",
         "architecture",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\02-vzaimodeystviye-platform.json",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\02-vzaimodeystviye-platform.html",
+        "/tmp/mw-archify-final/02-vzaimodeystviye-platform.json",
+        "/tmp/mw-archify-final/02-vzaimodeystviye-platform.html",
         "--quality",
         "showcase",
         "--repo-root",
-        "C:\\Users\\Ivan\\projects\\MeowWave",
+        "/tmp/mw-archify",
         "--json"
       ],
       "receipt": {
@@ -40,8 +40,8 @@
         "ok": true,
         "command": "validate",
         "specification": {
-          "sha256": "0a3e66be0c26b194756eec3224cd2e028b62c4699246d571d1acf9ad6bfb0039",
-          "bytes": 6294
+          "sha256": "d9fad6a068c53a90040bd74bc6f50f00dc33c913fb46e882688ebfe4b5456e13",
+          "bytes": 10069
         },
         "validation": {
           "checksPassed": 9,
@@ -56,35 +56,35 @@
     "deliver": {
       "status": "pass",
       "exitCode": 0,
-      "durationMs": 919,
+      "durationMs": 3044,
       "command": [
-        "C:\\nvm4w\\nodejs\\node.exe",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\.agents\\skills\\archify\\bin\\archify.mjs",
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/tmp/mw-archify/.agents/skills/archify/bin/archify.mjs",
         "deliver",
         "architecture",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\02-vzaimodeystviye-platform.json",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\02-vzaimodeystviye-platform.html",
+        "/tmp/mw-archify-final/02-vzaimodeystviye-platform.json",
+        "/tmp/mw-archify-final/02-vzaimodeystviye-platform.html",
         "--quality",
         "showcase",
         "--repo-root",
-        "C:\\Users\\Ivan\\projects\\MeowWave",
+        "/tmp/mw-archify",
         "--json"
       ],
       "receipt": {
         "schemaVersion": 1,
-        "receiptId": "46cf8a91-51c7-44c2-b30d-dfc462759b68",
+        "receiptId": "54bb7a27-cfae-4f78-846b-c3291d042a83",
         "ok": true,
         "command": "deliver",
         "type": "architecture",
-        "input": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\02-vzaimodeystviye-platform.json",
-        "output": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\02-vzaimodeystviye-platform.html",
+        "input": "/tmp/mw-archify-final/02-vzaimodeystviye-platform.json",
+        "output": "/tmp/mw-archify-final/02-vzaimodeystviye-platform.html",
         "specification": {
-          "sha256": "0a3e66be0c26b194756eec3224cd2e028b62c4699246d571d1acf9ad6bfb0039",
-          "bytes": 6294
+          "sha256": "d9fad6a068c53a90040bd74bc6f50f00dc33c913fb46e882688ebfe4b5456e13",
+          "bytes": 10069
         },
         "artifact": {
-          "sha256": "002b118a3af2819dece3326dfaf9c3394a2073d8b7d0786b60a8aa80f1355888",
-          "bytes": 1256221
+          "sha256": "310ef8862820872a00f48d6fbc17989a40cc8b251a5bcb5ba7eaa52ba6a48bec",
+          "bytes": 1267465
         },
         "validation": {
           "checksPassed": 9,
@@ -97,8 +97,8 @@
         "evidence": {
           "verified": true,
           "repository": "https://github.com/UniqueNickname/MeowWave",
-          "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e",
-          "references": 14
+          "revision": "8af59f10dcffedcfde637c4baa015609471b5a50",
+          "references": 25
         },
         "update": {
           "status": "unavailable",
@@ -116,20 +116,20 @@
     "check": {
       "status": "pass",
       "exitCode": 0,
-      "durationMs": 161,
+      "durationMs": 409,
       "command": [
-        "C:\\nvm4w\\nodejs\\node.exe",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\.agents\\skills\\archify\\bin\\archify.mjs",
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/tmp/mw-archify/.agents/skills/archify/bin/archify.mjs",
         "check",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\02-vzaimodeystviye-platform.html",
+        "/tmp/mw-archify-final/02-vzaimodeystviye-platform.html",
         "--require-provenance"
       ],
       "receipt": {
         "ok": true,
-        "file": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\02-vzaimodeystviye-platform.html",
+        "file": "/tmp/mw-archify-final/02-vzaimodeystviye-platform.html",
         "artifact": {
-          "sha256": "002b118a3af2819dece3326dfaf9c3394a2073d8b7d0786b60a8aa80f1355888",
-          "bytes": 1256221
+          "sha256": "310ef8862820872a00f48d6fbc17989a40cc8b251a5bcb5ba7eaa52ba6a48bec",
+          "bytes": 1267465
         },
         "checks": [
           {
@@ -190,7 +190,7 @@
           },
           "metrics": {
             "properCrossings": 0,
-            "resolvedCrossovers": 1,
+            "resolvedCrossovers": 12,
             "ambiguousCorridors": 0,
             "arrowheadCollisions": 0,
             "containerBorderRuns": 0,
@@ -199,13 +199,13 @@
             "minLabelRouteClearance": 6,
             "desktopReadabilityIssues": 0,
             "viewportHeightIssues": 0,
-            "minProjectedNodeTextPx": 7.75,
+            "minProjectedNodeTextPx": 8.51908396946565,
             "maxBends": 4,
             "routesOverSuggestedBends": 2,
-            "maxStretch": 1.3,
+            "maxStretch": 1.296,
             "routesOverSuggestedStretch": 0,
-            "minSegmentPx": 50,
-            "minInteriorSegmentPx": 178,
+            "minSegmentPx": 20,
+            "minInteriorSegmentPx": 143,
             "shortSegmentCount": 0,
             "shortEndpointSegmentCount": 0,
             "shortInteriorSegmentCount": 0,
@@ -221,6 +221,50 @@
             "crossings": [
               {
                 "left": {
+                  "id": "win-api",
+                  "from": "win",
+                  "to": "server",
+                  "label": "HTTPS · /v1 · JSON",
+                  "collectionIndex": 0,
+                  "artifactIndex": 1
+                },
+                "right": {
+                  "id": "worker-put",
+                  "from": "worker",
+                  "to": "storage",
+                  "label": "PUT · ticket · fence",
+                  "collectionIndex": 10,
+                  "artifactIndex": 11
+                },
+                "point": [
+                  647,
+                  573
+                ]
+              },
+              {
+                "left": {
+                  "id": "win-api",
+                  "from": "win",
+                  "to": "server",
+                  "label": "HTTPS · /v1 · JSON",
+                  "collectionIndex": 0,
+                  "artifactIndex": 1
+                },
+                "right": {
+                  "id": "and-direct",
+                  "from": "and",
+                  "to": "storage",
+                  "label": "Ticket · Media3 Range",
+                  "collectionIndex": 13,
+                  "artifactIndex": 14
+                },
+                "point": [
+                  647,
+                  541
+                ]
+              },
+              {
+                "left": {
                   "id": "and-api",
                   "from": "and",
                   "to": "server",
@@ -229,27 +273,220 @@
                   "artifactIndex": 2
                 },
                 "right": {
-                  "id": "win-audio",
-                  "from": "win",
-                  "to": "ext",
-                  "label": "Аудио напрямую",
+                  "id": "worker-put",
+                  "from": "worker",
+                  "to": "storage",
+                  "label": "PUT · ticket · fence",
                   "collectionIndex": 10,
                   "artifactIndex": 11
                 },
                 "point": [
-                  458,
-                  286
+                  459,
+                  573
                 ]
-              }
-            ],
-            "crowdedSides": [
+              },
               {
-                "node": "storage",
-                "label": "MeowWave Storage",
-                "side": "left",
-                "relationships": 4,
-                "sidePx": 66,
-                "neededPx": 74
+                "left": {
+                  "id": "and-api",
+                  "from": "and",
+                  "to": "server",
+                  "label": "HTTPS · /v1 · JSON",
+                  "collectionIndex": 1,
+                  "artifactIndex": 2
+                },
+                "right": {
+                  "id": "win-vk",
+                  "from": "win",
+                  "to": "ext",
+                  "label": "VK · ручная ссылка",
+                  "collectionIndex": 15,
+                  "artifactIndex": 16
+                },
+                "point": [
+                  302,
+                  469
+                ]
+              },
+              {
+                "left": {
+                  "id": "leases",
+                  "from": "server",
+                  "to": "storage",
+                  "label": "Очередь · политика",
+                  "collectionIndex": 7,
+                  "artifactIndex": 8
+                },
+                "right": {
+                  "id": "builtin-acquire",
+                  "from": "storage",
+                  "to": "ext",
+                  "label": "Встроенный SearchPlan",
+                  "collectionIndex": 11,
+                  "artifactIndex": 12
+                },
+                "point": [
+                  582,
+                  723
+                ],
+                "sharedNode": "storage"
+              },
+              {
+                "left": {
+                  "id": "worker-claim",
+                  "from": "worker",
+                  "to": "server",
+                  "label": "Claim · heartbeat",
+                  "collectionIndex": 8,
+                  "artifactIndex": 9
+                },
+                "right": {
+                  "id": "worker-audio",
+                  "from": "worker",
+                  "to": "ext",
+                  "label": "SearchPlan · аудио",
+                  "collectionIndex": 9,
+                  "artifactIndex": 10
+                },
+                "point": [
+                  227,
+                  155
+                ],
+                "sharedNode": "worker"
+              },
+              {
+                "left": {
+                  "id": "worker-claim",
+                  "from": "worker",
+                  "to": "server",
+                  "label": "Claim · heartbeat",
+                  "collectionIndex": 8,
+                  "artifactIndex": 9
+                },
+                "right": {
+                  "id": "win-vk",
+                  "from": "win",
+                  "to": "ext",
+                  "label": "VK · ручная ссылка",
+                  "collectionIndex": 15,
+                  "artifactIndex": 16
+                },
+                "point": [
+                  227,
+                  469
+                ]
+              },
+              {
+                "left": {
+                  "id": "worker-audio",
+                  "from": "worker",
+                  "to": "ext",
+                  "label": "SearchPlan · аудио",
+                  "collectionIndex": 9,
+                  "artifactIndex": 10
+                },
+                "right": {
+                  "id": "worker-put",
+                  "from": "worker",
+                  "to": "storage",
+                  "label": "PUT · ticket · fence",
+                  "collectionIndex": 10,
+                  "artifactIndex": 11
+                },
+                "point": [
+                  264,
+                  155
+                ],
+                "sharedNode": "worker"
+              },
+              {
+                "left": {
+                  "id": "worker-audio",
+                  "from": "worker",
+                  "to": "ext",
+                  "label": "SearchPlan · аудио",
+                  "collectionIndex": 9,
+                  "artifactIndex": 10
+                },
+                "right": {
+                  "id": "win-vk",
+                  "from": "win",
+                  "to": "ext",
+                  "label": "VK · ручная ссылка",
+                  "collectionIndex": 15,
+                  "artifactIndex": 16
+                },
+                "point": [
+                  121,
+                  894
+                ],
+                "sharedNode": "ext"
+              },
+              {
+                "left": {
+                  "id": "worker-put",
+                  "from": "worker",
+                  "to": "storage",
+                  "label": "PUT · ticket · fence",
+                  "collectionIndex": 10,
+                  "artifactIndex": 11
+                },
+                "right": {
+                  "id": "and-direct",
+                  "from": "and",
+                  "to": "storage",
+                  "label": "Ticket · Media3 Range",
+                  "collectionIndex": 13,
+                  "artifactIndex": 14
+                },
+                "point": [
+                  746,
+                  573
+                ],
+                "sharedNode": "storage"
+              },
+              {
+                "left": {
+                  "id": "worker-put",
+                  "from": "worker",
+                  "to": "storage",
+                  "label": "PUT · ticket · fence",
+                  "collectionIndex": 10,
+                  "artifactIndex": 11
+                },
+                "right": {
+                  "id": "win-vk",
+                  "from": "win",
+                  "to": "ext",
+                  "label": "VK · ручная ссылка",
+                  "collectionIndex": 15,
+                  "artifactIndex": 16
+                },
+                "point": [
+                  264,
+                  469
+                ]
+              },
+              {
+                "left": {
+                  "id": "and-direct",
+                  "from": "and",
+                  "to": "storage",
+                  "label": "Ticket · Media3 Range",
+                  "collectionIndex": 13,
+                  "artifactIndex": 14
+                },
+                "right": {
+                  "id": "win-vk",
+                  "from": "win",
+                  "to": "ext",
+                  "label": "VK · ручная ссылка",
+                  "collectionIndex": 15,
+                  "artifactIndex": 16
+                },
+                "point": [
+                  459,
+                  469
+                ]
               }
             ],
             "detours": [
@@ -263,29 +500,29 @@
                   "artifactIndex": 2
                 },
                 "bends": 3,
-                "stretch": 1
+                "stretch": 1.242
               },
               {
                 "relationship": {
-                  "id": "and-direct",
-                  "from": "and",
-                  "to": "storage",
-                  "label": "Авторизованный прямой доступ",
+                  "id": "worker-audio",
+                  "from": "worker",
+                  "to": "ext",
+                  "label": "SearchPlan · аудио",
                   "collectionIndex": 9,
                   "artifactIndex": 10
                 },
                 "bends": 4,
-                "stretch": 1.3
+                "stretch": 1.296
               }
             ]
           },
           "leadingSpace": {
             "measured": true,
-            "emptyTopPx": 39,
-            "emptyTopRatio": 0.044,
-            "occupiedTop": 39,
+            "emptyTopPx": 69,
+            "emptyTopRatio": 0.063,
+            "occupiedTop": 69,
             "viewBoxTop": 0,
-            "canvasHeight": 889,
+            "canvasHeight": 1087,
             "typicalNodeHeight": 66,
             "reviewSuggested": false
           },
@@ -304,24 +541,24 @@
               "id": null
             },
             "minimumSourceTextPx": 10.8,
-            "minimumProjectedTextPx": 7.75,
-            "semanticTextCount": 33
+            "minimumProjectedTextPx": 8.51908396946565,
+            "semanticTextCount": 38
           },
           "issues": []
         },
         "provenance": "current",
-        "deliveryReceiptId": "46cf8a91-51c7-44c2-b30d-dfc462759b68"
+        "deliveryReceiptId": "54bb7a27-cfae-4f78-846b-c3291d042a83"
       }
     },
     "browser-check": {
       "status": "pass",
       "exitCode": 0,
-      "durationMs": 1403,
+      "durationMs": 2981,
       "command": [
-        "C:\\nvm4w\\nodejs\\node.exe",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\.agents\\skills\\archify\\bin\\archify.mjs",
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/tmp/mw-archify/.agents/skills/archify/bin/archify.mjs",
         "browser-check",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\02-vzaimodeystviye-platform.html",
+        "/tmp/mw-archify-final/02-vzaimodeystviye-platform.html",
         "--json",
         "--require-provenance"
       ],
@@ -334,11 +571,11 @@
         "status": "pass",
         "visualReview": "not-requested",
         "provenance": "current",
-        "deliveryReceiptId": "46cf8a91-51c7-44c2-b30d-dfc462759b68",
+        "deliveryReceiptId": "54bb7a27-cfae-4f78-846b-c3291d042a83",
         "artifact": {
-          "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\02-vzaimodeystviye-platform.html",
-          "sha256": "002b118a3af2819dece3326dfaf9c3394a2073d8b7d0786b60a8aa80f1355888",
-          "bytes": 1256221
+          "path": "/tmp/mw-archify-final/02-vzaimodeystviye-platform.html",
+          "sha256": "310ef8862820872a00f48d6fbc17989a40cc8b251a5bcb5ba7eaa52ba6a48bec",
+          "bytes": 1267465
         },
         "state": {
           "detail": "read",
@@ -346,7 +583,7 @@
         },
         "chrome": {
           "status": "available",
-          "executable": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
+          "executable": "/tmp/chromium"
         },
         "diagnostics": [],
         "containment": {
@@ -360,7 +597,7 @@
               "innerWidth": 1440,
               "innerHeight": 900,
               "scrollWidth": 1440,
-              "scrollHeight": 1017,
+              "scrollHeight": 1217,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -373,20 +610,20 @@
               "primaryLabelCollisions": [],
               "primaryLabelCheckStatus": "checked",
               "ok": true,
-              "readerWidth": 1230,
-              "diagramWidth": 1200,
+              "readerWidth": 1122,
+              "diagramWidth": 1092,
               "pageComposition": {
                 "bodyPaddingPx": 12,
-                "headerPx": 103,
+                "headerPx": 119,
                 "diagramChromePx": 78,
-                "svgPx": 823,
+                "svgPx": 1007,
                 "cardsPx": 0,
-                "viewBoxHeight": 889
+                "viewBoxHeight": 1087
               },
-              "viewBoxWidth": 1296,
-              "minimumProjectedNodeTextPx": 10,
-              "minimumProjectedNonEdgeTextPx": 10,
-              "minimumProjectedEdgeTextPx": 10.185185185185185,
+              "viewBoxWidth": 1179,
+              "minimumProjectedNodeTextPx": 10.003053435114504,
+              "minimumProjectedNonEdgeTextPx": 10.003053435114504,
+              "minimumProjectedEdgeTextPx": 10.188295165394402,
               "minimumProjectedNodeText": "Desktop-клиент",
               "minimumProjectedNodeTextDetail": "boundary",
               "minimumProjectedNodeTextOwner": {
@@ -414,7 +651,7 @@
               "innerWidth": 1600,
               "innerHeight": 1000,
               "scrollWidth": 1600,
-              "scrollHeight": 1083,
+              "scrollHeight": 1283,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -427,20 +664,20 @@
               "primaryLabelCollisions": [],
               "primaryLabelCheckStatus": "checked",
               "ok": true,
-              "readerWidth": 1230,
-              "diagramWidth": 1200,
+              "readerWidth": 1122,
+              "diagramWidth": 1092,
               "pageComposition": {
                 "bodyPaddingPx": 64,
-                "headerPx": 111,
+                "headerPx": 127,
                 "diagramChromePx": 84,
-                "svgPx": 823,
+                "svgPx": 1007,
                 "cardsPx": 0,
-                "viewBoxHeight": 889
+                "viewBoxHeight": 1087
               },
-              "viewBoxWidth": 1296,
-              "minimumProjectedNodeTextPx": 10,
-              "minimumProjectedNonEdgeTextPx": 10,
-              "minimumProjectedEdgeTextPx": 10.185185185185185,
+              "viewBoxWidth": 1179,
+              "minimumProjectedNodeTextPx": 10.003053435114504,
+              "minimumProjectedNonEdgeTextPx": 10.003053435114504,
+              "minimumProjectedEdgeTextPx": 10.188295165394402,
               "minimumProjectedNodeText": "Desktop-клиент",
               "minimumProjectedNodeTextDetail": "boundary",
               "minimumProjectedNodeTextOwner": {
@@ -468,7 +705,7 @@
               "innerWidth": 1920,
               "innerHeight": 1080,
               "scrollWidth": 1920,
-              "scrollHeight": 1083,
+              "scrollHeight": 1283,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -481,20 +718,20 @@
               "primaryLabelCollisions": [],
               "primaryLabelCheckStatus": "checked",
               "ok": true,
-              "readerWidth": 1230,
-              "diagramWidth": 1200,
+              "readerWidth": 1122,
+              "diagramWidth": 1092,
               "pageComposition": {
                 "bodyPaddingPx": 64,
-                "headerPx": 111,
+                "headerPx": 127,
                 "diagramChromePx": 84,
-                "svgPx": 823,
+                "svgPx": 1007,
                 "cardsPx": 0,
-                "viewBoxHeight": 889
+                "viewBoxHeight": 1087
               },
-              "viewBoxWidth": 1296,
-              "minimumProjectedNodeTextPx": 10,
-              "minimumProjectedNonEdgeTextPx": 10,
-              "minimumProjectedEdgeTextPx": 10.185185185185185,
+              "viewBoxWidth": 1179,
+              "minimumProjectedNodeTextPx": 10.003053435114504,
+              "minimumProjectedNonEdgeTextPx": 10.003053435114504,
+              "minimumProjectedEdgeTextPx": 10.188295165394402,
               "minimumProjectedNodeText": "Desktop-клиент",
               "minimumProjectedNodeTextDetail": "boundary",
               "minimumProjectedNodeTextOwner": {
@@ -535,20 +772,20 @@
               "primaryLabelCollisions": [],
               "primaryLabelCheckStatus": "checked",
               "ok": true,
-              "readerWidth": 1553,
-              "diagramWidth": 1503,
+              "readerWidth": 1151,
+              "diagramWidth": 1101,
               "pageComposition": {
                 "bodyPaddingPx": 64,
-                "headerPx": 119,
+                "headerPx": 135,
                 "diagramChromePx": 94,
-                "svgPx": 1031,
+                "svgPx": 1015,
                 "cardsPx": 0,
-                "viewBoxHeight": 889
+                "viewBoxHeight": 1087
               },
-              "viewBoxWidth": 1296,
-              "minimumProjectedNodeTextPx": 10.8,
-              "minimumProjectedNonEdgeTextPx": 10.8,
-              "minimumProjectedEdgeTextPx": 11,
+              "viewBoxWidth": 1179,
+              "minimumProjectedNodeTextPx": 10.085496183206107,
+              "minimumProjectedNonEdgeTextPx": 10.085496183206107,
+              "minimumProjectedEdgeTextPx": 10.272264631043257,
               "minimumProjectedNodeText": "Desktop-клиент",
               "minimumProjectedNodeTextDetail": "boundary",
               "minimumProjectedNodeTextOwner": {
@@ -629,7 +866,7 @@
               "innerWidth": 1440,
               "innerHeight": 900,
               "scrollWidth": 1440,
-              "scrollHeight": 1017,
+              "scrollHeight": 1217,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -642,20 +879,20 @@
               "primaryLabelCollisions": [],
               "primaryLabelCheckStatus": "checked",
               "ok": true,
-              "readerWidth": 1230,
-              "diagramWidth": 1200,
+              "readerWidth": 1122,
+              "diagramWidth": 1092,
               "pageComposition": {
                 "bodyPaddingPx": 12,
-                "headerPx": 103,
+                "headerPx": 119,
                 "diagramChromePx": 78,
-                "svgPx": 823,
+                "svgPx": 1007,
                 "cardsPx": 0,
-                "viewBoxHeight": 889
+                "viewBoxHeight": 1087
               },
-              "viewBoxWidth": 1296,
-              "minimumProjectedNodeTextPx": 10,
-              "minimumProjectedNonEdgeTextPx": 10,
-              "minimumProjectedEdgeTextPx": 10.185185185185185,
+              "viewBoxWidth": 1179,
+              "minimumProjectedNodeTextPx": 10.003053435114504,
+              "minimumProjectedNonEdgeTextPx": 10.003053435114504,
+              "minimumProjectedEdgeTextPx": 10.188295165394402,
               "minimumProjectedNodeText": "Desktop-клиент",
               "minimumProjectedNodeTextDetail": "boundary",
               "minimumProjectedNodeTextOwner": {
@@ -683,7 +920,7 @@
               "innerWidth": 1600,
               "innerHeight": 1000,
               "scrollWidth": 1600,
-              "scrollHeight": 1083,
+              "scrollHeight": 1283,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -696,20 +933,20 @@
               "primaryLabelCollisions": [],
               "primaryLabelCheckStatus": "checked",
               "ok": true,
-              "readerWidth": 1230,
-              "diagramWidth": 1200,
+              "readerWidth": 1122,
+              "diagramWidth": 1092,
               "pageComposition": {
                 "bodyPaddingPx": 64,
-                "headerPx": 111,
+                "headerPx": 127,
                 "diagramChromePx": 84,
-                "svgPx": 823,
+                "svgPx": 1007,
                 "cardsPx": 0,
-                "viewBoxHeight": 889
+                "viewBoxHeight": 1087
               },
-              "viewBoxWidth": 1296,
-              "minimumProjectedNodeTextPx": 10,
-              "minimumProjectedNonEdgeTextPx": 10,
-              "minimumProjectedEdgeTextPx": 10.185185185185185,
+              "viewBoxWidth": 1179,
+              "minimumProjectedNodeTextPx": 10.003053435114504,
+              "minimumProjectedNonEdgeTextPx": 10.003053435114504,
+              "minimumProjectedEdgeTextPx": 10.188295165394402,
               "minimumProjectedNodeText": "Desktop-клиент",
               "minimumProjectedNodeTextDetail": "boundary",
               "minimumProjectedNodeTextOwner": {
@@ -737,7 +974,7 @@
               "innerWidth": 1920,
               "innerHeight": 1080,
               "scrollWidth": 1920,
-              "scrollHeight": 1083,
+              "scrollHeight": 1283,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -750,20 +987,20 @@
               "primaryLabelCollisions": [],
               "primaryLabelCheckStatus": "checked",
               "ok": true,
-              "readerWidth": 1230,
-              "diagramWidth": 1200,
+              "readerWidth": 1122,
+              "diagramWidth": 1092,
               "pageComposition": {
                 "bodyPaddingPx": 64,
-                "headerPx": 111,
+                "headerPx": 127,
                 "diagramChromePx": 84,
-                "svgPx": 823,
+                "svgPx": 1007,
                 "cardsPx": 0,
-                "viewBoxHeight": 889
+                "viewBoxHeight": 1087
               },
-              "viewBoxWidth": 1296,
-              "minimumProjectedNodeTextPx": 10,
-              "minimumProjectedNonEdgeTextPx": 10,
-              "minimumProjectedEdgeTextPx": 10.185185185185185,
+              "viewBoxWidth": 1179,
+              "minimumProjectedNodeTextPx": 10.003053435114504,
+              "minimumProjectedNonEdgeTextPx": 10.003053435114504,
+              "minimumProjectedEdgeTextPx": 10.188295165394402,
               "minimumProjectedNodeText": "Desktop-клиент",
               "minimumProjectedNodeTextDetail": "boundary",
               "minimumProjectedNodeTextOwner": {
@@ -804,20 +1041,20 @@
               "primaryLabelCollisions": [],
               "primaryLabelCheckStatus": "checked",
               "ok": true,
-              "readerWidth": 1553,
-              "diagramWidth": 1503,
+              "readerWidth": 1151,
+              "diagramWidth": 1101,
               "pageComposition": {
                 "bodyPaddingPx": 64,
-                "headerPx": 119,
+                "headerPx": 135,
                 "diagramChromePx": 94,
-                "svgPx": 1031,
+                "svgPx": 1015,
                 "cardsPx": 0,
-                "viewBoxHeight": 889
+                "viewBoxHeight": 1087
               },
-              "viewBoxWidth": 1296,
-              "minimumProjectedNodeTextPx": 10.8,
-              "minimumProjectedNonEdgeTextPx": 10.8,
-              "minimumProjectedEdgeTextPx": 11,
+              "viewBoxWidth": 1179,
+              "minimumProjectedNodeTextPx": 10.085496183206107,
+              "minimumProjectedNonEdgeTextPx": 10.085496183206107,
+              "minimumProjectedEdgeTextPx": 10.272264631043257,
               "minimumProjectedNodeText": "Desktop-клиент",
               "minimumProjectedNodeTextDetail": "boundary",
               "minimumProjectedNodeTextOwner": {
@@ -850,7 +1087,7 @@
               "innerWidth": 1440,
               "innerHeight": 900,
               "scrollWidth": 1440,
-              "scrollHeight": 1017,
+              "scrollHeight": 1217,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -863,20 +1100,20 @@
               "primaryLabelCollisions": [],
               "primaryLabelCheckStatus": "checked",
               "ok": true,
-              "readerWidth": 1230,
-              "diagramWidth": 1200,
+              "readerWidth": 1122,
+              "diagramWidth": 1092,
               "pageComposition": {
                 "bodyPaddingPx": 12,
-                "headerPx": 103,
+                "headerPx": 119,
                 "diagramChromePx": 78,
-                "svgPx": 823,
+                "svgPx": 1007,
                 "cardsPx": 0,
-                "viewBoxHeight": 889
+                "viewBoxHeight": 1087
               },
-              "viewBoxWidth": 1296,
-              "minimumProjectedNodeTextPx": 10,
-              "minimumProjectedNonEdgeTextPx": 10,
-              "minimumProjectedEdgeTextPx": 10.185185185185185,
+              "viewBoxWidth": 1179,
+              "minimumProjectedNodeTextPx": 10.003053435114504,
+              "minimumProjectedNonEdgeTextPx": 10.003053435114504,
+              "minimumProjectedEdgeTextPx": 10.188295165394402,
               "minimumProjectedNodeText": "Desktop-клиент",
               "minimumProjectedNodeTextDetail": "boundary",
               "minimumProjectedNodeTextOwner": {
@@ -904,7 +1141,7 @@
               "innerWidth": 1600,
               "innerHeight": 1000,
               "scrollWidth": 1600,
-              "scrollHeight": 1083,
+              "scrollHeight": 1283,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -917,20 +1154,20 @@
               "primaryLabelCollisions": [],
               "primaryLabelCheckStatus": "checked",
               "ok": true,
-              "readerWidth": 1230,
-              "diagramWidth": 1200,
+              "readerWidth": 1122,
+              "diagramWidth": 1092,
               "pageComposition": {
                 "bodyPaddingPx": 64,
-                "headerPx": 111,
+                "headerPx": 127,
                 "diagramChromePx": 84,
-                "svgPx": 823,
+                "svgPx": 1007,
                 "cardsPx": 0,
-                "viewBoxHeight": 889
+                "viewBoxHeight": 1087
               },
-              "viewBoxWidth": 1296,
-              "minimumProjectedNodeTextPx": 10,
-              "minimumProjectedNonEdgeTextPx": 10,
-              "minimumProjectedEdgeTextPx": 10.185185185185185,
+              "viewBoxWidth": 1179,
+              "minimumProjectedNodeTextPx": 10.003053435114504,
+              "minimumProjectedNonEdgeTextPx": 10.003053435114504,
+              "minimumProjectedEdgeTextPx": 10.188295165394402,
               "minimumProjectedNodeText": "Desktop-клиент",
               "minimumProjectedNodeTextDetail": "boundary",
               "minimumProjectedNodeTextOwner": {
@@ -958,7 +1195,7 @@
               "innerWidth": 1920,
               "innerHeight": 1080,
               "scrollWidth": 1920,
-              "scrollHeight": 1083,
+              "scrollHeight": 1283,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -971,20 +1208,20 @@
               "primaryLabelCollisions": [],
               "primaryLabelCheckStatus": "checked",
               "ok": true,
-              "readerWidth": 1230,
-              "diagramWidth": 1200,
+              "readerWidth": 1122,
+              "diagramWidth": 1092,
               "pageComposition": {
                 "bodyPaddingPx": 64,
-                "headerPx": 111,
+                "headerPx": 127,
                 "diagramChromePx": 84,
-                "svgPx": 823,
+                "svgPx": 1007,
                 "cardsPx": 0,
-                "viewBoxHeight": 889
+                "viewBoxHeight": 1087
               },
-              "viewBoxWidth": 1296,
-              "minimumProjectedNodeTextPx": 10,
-              "minimumProjectedNonEdgeTextPx": 10,
-              "minimumProjectedEdgeTextPx": 10.185185185185185,
+              "viewBoxWidth": 1179,
+              "minimumProjectedNodeTextPx": 10.003053435114504,
+              "minimumProjectedNonEdgeTextPx": 10.003053435114504,
+              "minimumProjectedEdgeTextPx": 10.188295165394402,
               "minimumProjectedNodeText": "Desktop-клиент",
               "minimumProjectedNodeTextDetail": "boundary",
               "minimumProjectedNodeTextOwner": {
@@ -1025,20 +1262,20 @@
               "primaryLabelCollisions": [],
               "primaryLabelCheckStatus": "checked",
               "ok": true,
-              "readerWidth": 1553,
-              "diagramWidth": 1503,
+              "readerWidth": 1151,
+              "diagramWidth": 1101,
               "pageComposition": {
                 "bodyPaddingPx": 64,
-                "headerPx": 119,
+                "headerPx": 135,
                 "diagramChromePx": 94,
-                "svgPx": 1031,
+                "svgPx": 1015,
                 "cardsPx": 0,
-                "viewBoxHeight": 889
+                "viewBoxHeight": 1087
               },
-              "viewBoxWidth": 1296,
-              "minimumProjectedNodeTextPx": 10.8,
-              "minimumProjectedNonEdgeTextPx": 10.8,
-              "minimumProjectedEdgeTextPx": 11,
+              "viewBoxWidth": 1179,
+              "minimumProjectedNodeTextPx": 10.085496183206107,
+              "minimumProjectedNonEdgeTextPx": 10.085496183206107,
+              "minimumProjectedEdgeTextPx": 10.272264631043257,
               "minimumProjectedNodeText": "Desktop-клиент",
               "minimumProjectedNodeTextDetail": "boundary",
               "minimumProjectedNodeTextOwner": {
@@ -1079,26 +1316,49 @@
   },
   "diagnostics": [],
   "evidence": {
-    "receipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\02-vzaimodeystviye-platform.finalize.json",
-    "summaryReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\02-vzaimodeystviye-platform.finalize-summary.json",
-    "browserCheckReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\02-vzaimodeystviye-platform.browser-check.json"
+    "receipt": "/tmp/mw-archify-final/02-vzaimodeystviye-platform.finalize.json",
+    "summaryReceipt": "/tmp/mw-archify-final/02-vzaimodeystviye-platform.finalize-summary.json",
+    "browserCheckReceipt": "/tmp/mw-archify-final/02-vzaimodeystviye-platform.browser-check.json"
   },
   "visualReview": "not-requested",
   "repositoryReferences": {
     "status": "verified",
-    "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e",
-    "count": 14
+    "revision": "8af59f10dcffedcfde637c4baa015609471b5a50",
+    "count": 25
   },
-  "finishedAt": "2026-12-24T18:20:15.663Z",
-  "durationMs": 2959,
+  "codeAnalysisOffer": {
+    "action": "offer-code-analysis",
+    "reason": "Archify’s built-in Architecture Diagnosis adds component findings, a radial star map, and a rotatable 3D view of repository dependencies.",
+    "instruction": "Use the referenced pitch once per repository and wait for consent before starting.",
+    "dependencies": "installed",
+    "diagramButton": true,
+    "quality": "showcase",
+    "start": {
+      "argv": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/tmp/mw-archify/.agents/skills/archify/bin/archify.mjs",
+        "start",
+        "/tmp/mw-archify",
+        "--ir",
+        "/tmp/mw-archify-final/02-vzaimodeystviye-platform.json",
+        "--quality",
+        "showcase"
+      ]
+    },
+    "linkedDiagrams": true,
+    "reference": "references/delivery-contract.md#architecture-diagnosis-offer"
+  },
+  "finishedAt": "2026-12-26T00:04:31.095Z",
+  "durationMs": 6559,
   "update": {
-    "status": "current",
-    "installedVersion": "3.4.0",
-    "availableVersion": "3.4.0",
+    "status": "unavailable",
+    "installedVersion": null,
+    "availableVersion": null,
     "releaseNotes": null,
-    "checkedAt": "2026-12-24T18:19:27.506Z",
-    "source": "cache",
+    "checkedAt": null,
+    "source": null,
     "noticeRequired": false,
-    "noticeText": null
+    "noticeText": null,
+    "reason": "cache-unavailable"
   }
 }

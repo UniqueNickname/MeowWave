@@ -5,16 +5,16 @@
   "status": "pass",
   "type": "workflow",
   "quality": "showcase",
-  "startedAt": "2026-12-24T18:24:36.104Z",
+  "startedAt": "2026-12-26T00:04:37.795Z",
   "specification": {
-    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\04-imporat-biblioteki.json",
-    "sha256": "520bdffc8a726a4735adf2f7689fab3b3072add9d45dd801c6d41da0fed42100",
-    "bytes": 7873
+    "path": "/tmp/mw-archify-final/04-imporat-biblioteki.json",
+    "sha256": "d9944806f74ddeccc348025cfe188e3da3240d834b2bc8d0d1c135f0c18eab08",
+    "bytes": 9226
   },
   "artifact": {
-    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\04-imporat-biblioteki.html",
-    "sha256": "e939e803e35317891abc2def9ae1b97544ff6734b3dca8e113b9145ce09b8df2",
-    "bytes": 1250317
+    "path": "/tmp/mw-archify-final/04-imporat-biblioteki.html",
+    "sha256": "52d1f22b63d1247331dcc4a9dcf973aaafdf90d9486414e11281379514fa16bc",
+    "bytes": 1250505
   },
   "stages": {
     "validate": {
@@ -23,16 +23,16 @@
       "durationMs": null,
       "execution": "embedded-in-deliver",
       "command": [
-        "C:\\nvm4w\\nodejs\\node.exe",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\.agents\\skills\\archify\\bin\\archify.mjs",
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/tmp/mw-archify/.agents/skills/archify/bin/archify.mjs",
         "deliver",
         "workflow",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\04-imporat-biblioteki.json",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\04-imporat-biblioteki.html",
+        "/tmp/mw-archify-final/04-imporat-biblioteki.json",
+        "/tmp/mw-archify-final/04-imporat-biblioteki.html",
         "--quality",
         "showcase",
         "--repo-root",
-        "C:\\Users\\Ivan\\projects\\MeowWave",
+        "/tmp/mw-archify",
         "--json"
       ],
       "receipt": {
@@ -40,8 +40,8 @@
         "ok": true,
         "command": "validate",
         "specification": {
-          "sha256": "520bdffc8a726a4735adf2f7689fab3b3072add9d45dd801c6d41da0fed42100",
-          "bytes": 7873
+          "sha256": "d9944806f74ddeccc348025cfe188e3da3240d834b2bc8d0d1c135f0c18eab08",
+          "bytes": 9226
         },
         "validation": {
           "checksPassed": 9,
@@ -56,35 +56,35 @@
     "deliver": {
       "status": "pass",
       "exitCode": 0,
-      "durationMs": 1448,
+      "durationMs": 2936,
       "command": [
-        "C:\\nvm4w\\nodejs\\node.exe",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\.agents\\skills\\archify\\bin\\archify.mjs",
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/tmp/mw-archify/.agents/skills/archify/bin/archify.mjs",
         "deliver",
         "workflow",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\04-imporat-biblioteki.json",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\04-imporat-biblioteki.html",
+        "/tmp/mw-archify-final/04-imporat-biblioteki.json",
+        "/tmp/mw-archify-final/04-imporat-biblioteki.html",
         "--quality",
         "showcase",
         "--repo-root",
-        "C:\\Users\\Ivan\\projects\\MeowWave",
+        "/tmp/mw-archify",
         "--json"
       ],
       "receipt": {
         "schemaVersion": 1,
-        "receiptId": "22143333-7aef-41da-a1a2-d74d6f5b0897",
+        "receiptId": "24352009-c1bb-49c6-9669-383b9ac3312e",
         "ok": true,
         "command": "deliver",
         "type": "workflow",
-        "input": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\04-imporat-biblioteki.json",
-        "output": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\04-imporat-biblioteki.html",
+        "input": "/tmp/mw-archify-final/04-imporat-biblioteki.json",
+        "output": "/tmp/mw-archify-final/04-imporat-biblioteki.html",
         "specification": {
-          "sha256": "520bdffc8a726a4735adf2f7689fab3b3072add9d45dd801c6d41da0fed42100",
-          "bytes": 7873
+          "sha256": "d9944806f74ddeccc348025cfe188e3da3240d834b2bc8d0d1c135f0c18eab08",
+          "bytes": 9226
         },
         "artifact": {
-          "sha256": "e939e803e35317891abc2def9ae1b97544ff6734b3dca8e113b9145ce09b8df2",
-          "bytes": 1250317
+          "sha256": "52d1f22b63d1247331dcc4a9dcf973aaafdf90d9486414e11281379514fa16bc",
+          "bytes": 1250505
         },
         "validation": {
           "checksPassed": 9,
@@ -97,7 +97,7 @@
         "evidence": {
           "verified": true,
           "repository": "https://github.com/UniqueNickname/MeowWave",
-          "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e",
+          "revision": "8af59f10dcffedcfde637c4baa015609471b5a50",
           "references": 14
         },
         "update": {
@@ -116,20 +116,20 @@
     "check": {
       "status": "pass",
       "exitCode": 0,
-      "durationMs": 154,
+      "durationMs": 274,
       "command": [
-        "C:\\nvm4w\\nodejs\\node.exe",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\.agents\\skills\\archify\\bin\\archify.mjs",
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/tmp/mw-archify/.agents/skills/archify/bin/archify.mjs",
         "check",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\04-imporat-biblioteki.html",
+        "/tmp/mw-archify-final/04-imporat-biblioteki.html",
         "--require-provenance"
       ],
       "receipt": {
         "ok": true,
-        "file": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\04-imporat-biblioteki.html",
+        "file": "/tmp/mw-archify-final/04-imporat-biblioteki.html",
         "artifact": {
-          "sha256": "e939e803e35317891abc2def9ae1b97544ff6734b3dca8e113b9145ce09b8df2",
-          "bytes": 1250317
+          "sha256": "52d1f22b63d1247331dcc4a9dcf973aaafdf90d9486414e11281379514fa16bc",
+          "bytes": 1250505
         },
         "checks": [
           {
@@ -248,18 +248,18 @@
           "issues": []
         },
         "provenance": "current",
-        "deliveryReceiptId": "22143333-7aef-41da-a1a2-d74d6f5b0897"
+        "deliveryReceiptId": "24352009-c1bb-49c6-9669-383b9ac3312e"
       }
     },
     "browser-check": {
       "status": "pass",
       "exitCode": 0,
-      "durationMs": 1690,
+      "durationMs": 2939,
       "command": [
-        "C:\\nvm4w\\nodejs\\node.exe",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\.agents\\skills\\archify\\bin\\archify.mjs",
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/tmp/mw-archify/.agents/skills/archify/bin/archify.mjs",
         "browser-check",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\04-imporat-biblioteki.html",
+        "/tmp/mw-archify-final/04-imporat-biblioteki.html",
         "--json",
         "--require-provenance"
       ],
@@ -272,11 +272,11 @@
         "status": "pass",
         "visualReview": "not-requested",
         "provenance": "current",
-        "deliveryReceiptId": "22143333-7aef-41da-a1a2-d74d6f5b0897",
+        "deliveryReceiptId": "24352009-c1bb-49c6-9669-383b9ac3312e",
         "artifact": {
-          "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\04-imporat-biblioteki.html",
-          "sha256": "e939e803e35317891abc2def9ae1b97544ff6734b3dca8e113b9145ce09b8df2",
-          "bytes": 1250317
+          "path": "/tmp/mw-archify-final/04-imporat-biblioteki.html",
+          "sha256": "52d1f22b63d1247331dcc4a9dcf973aaafdf90d9486414e11281379514fa16bc",
+          "bytes": 1250505
         },
         "state": {
           "detail": "read",
@@ -284,7 +284,7 @@
         },
         "chrome": {
           "status": "available",
-          "executable": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
+          "executable": "/tmp/chromium"
         },
         "diagnostics": [],
         "containment": {
@@ -1677,26 +1677,27 @@
   },
   "diagnostics": [],
   "evidence": {
-    "receipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\04-imporat-biblioteki.finalize.json",
-    "summaryReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\04-imporat-biblioteki.finalize-summary.json",
-    "browserCheckReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\04-imporat-biblioteki.browser-check.json"
+    "receipt": "/tmp/mw-archify-final/04-imporat-biblioteki.finalize.json",
+    "summaryReceipt": "/tmp/mw-archify-final/04-imporat-biblioteki.finalize-summary.json",
+    "browserCheckReceipt": "/tmp/mw-archify-final/04-imporat-biblioteki.browser-check.json"
   },
   "visualReview": "not-requested",
   "repositoryReferences": {
     "status": "verified",
-    "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e",
+    "revision": "8af59f10dcffedcfde637c4baa015609471b5a50",
     "count": 14
   },
-  "finishedAt": "2026-12-24T18:24:39.835Z",
-  "durationMs": 3730,
+  "finishedAt": "2026-12-26T00:04:44.054Z",
+  "durationMs": 6258,
   "update": {
-    "status": "current",
-    "installedVersion": "3.4.0",
-    "availableVersion": "3.4.0",
+    "status": "unavailable",
+    "installedVersion": null,
+    "availableVersion": null,
     "releaseNotes": null,
-    "checkedAt": "2026-12-24T18:19:27.506Z",
-    "source": "cache",
+    "checkedAt": null,
+    "source": null,
     "noticeRequired": false,
-    "noticeText": null
+    "noticeText": null,
+    "reason": "cache-unavailable"
   }
 }

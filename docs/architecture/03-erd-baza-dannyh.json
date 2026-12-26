@@ -9,17 +9,76 @@
     "repository": {
       "url": "https://github.com/UniqueNickname/MeowWave.git",
       "provider": "github",
-      "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e"
+      "revision": "8af59f10dcffedcfde637c4baa015609471b5a50"
     },
     "views": [
-      { "id": "accounts", "label": "Аккаунты и сессии", "focus": ["users", "devices", "sessions"], "note": "Пользователь, его устройства и сессии с ротацией refresh-токенов." },
-      { "id": "catalog", "label": "Каталог", "focus": ["works", "artists", "recordings", "release_groups", "releases"], "note": "Произведения, исполнители, записи и релизы с внешними идентификаторами." },
-      { "id": "collection", "label": "Коллекция пользователя", "focus": ["users", "playlists", "playlist_items", "likes"], "note": "Плейлисты и лайки, изолированные по владельцу." },
-      { "id": "storage", "label": "Реестр Storage", "focus": ["storage_nodes", "audio_assets", "storage_objects", "storage_audio_objects"], "note": "Узлы, ассеты и физические объекты на диске Storage." },
-      { "id": "client", "label": "Клиентский кеш", "focus": ["cached_entities", "outbox", "managed_audio", "recordings"], "note": "Кеш, outbox и скачанный аудио; ссылки на каталог логические." }
+      {
+        "id": "accounts",
+        "label": "Аккаунты и сессии",
+        "focus": [
+          "users",
+          "devices",
+          "sessions"
+        ],
+        "note": "Пользователь, его устройства и сессии с ротацией refresh-токенов."
+      },
+      {
+        "id": "catalog",
+        "label": "Каталог",
+        "focus": [
+          "works",
+          "artists",
+          "recordings",
+          "release_groups",
+          "releases"
+        ],
+        "note": "Произведения, исполнители, записи и релизы с внешними идентификаторами."
+      },
+      {
+        "id": "collection",
+        "label": "Коллекция пользователя",
+        "focus": [
+          "users",
+          "playlists",
+          "playlist_items",
+          "likes"
+        ],
+        "note": "Плейлисты и лайки, изолированные по владельцу."
+      },
+      {
+        "id": "storage",
+        "label": "Реестр Storage",
+        "focus": [
+          "storage_nodes",
+          "audio_assets",
+          "storage_objects",
+          "storage_audio_objects",
+          "storage_jobs",
+          "storage_cache_entries",
+          "storage_online_requests",
+          "storage_download_operations",
+          "storage_improvement_requests"
+        ],
+        "note": "Узлы, задания, авторизация постоянных объектов, отдельный онлайн-кеш и scoped статусы."
+      },
+      {
+        "id": "client",
+        "label": "Клиентский кеш",
+        "focus": [
+          "cached_entities",
+          "outbox",
+          "managed_audio",
+          "recordings"
+        ],
+        "note": "Кеш, outbox и скачанный аудио; ссылки на каталог логические."
+      }
     ]
   },
-  "layout": { "mode": "grid", "gapX": 48, "gapY": 38 },
+  "layout": {
+    "mode": "grid",
+    "gapX": 48,
+    "gapY": 38
+  },
   "entities": [
     {
       "id": "users",
@@ -27,17 +86,51 @@
       "tag": "Аккаунты · сервер",
       "row": 0,
       "col": 0,
-      "sources": [{ "path": "apps/server/migrations/0001_accounts.sql", "line": 1 }],
+      "sources": [
+        {
+          "path": "apps/server/migrations/0001_accounts.sql",
+          "line": 1
+        }
+      ],
       "attributes": [
-        { "name": "id", "type": "TEXT", "key": "pk" },
-        { "name": "username", "type": "TEXT" },
-        { "name": "username_key", "type": "TEXT", "key": "uk" },
-        { "name": "password_hash", "type": "TEXT" },
-        { "name": "role", "type": "TEXT" },
-        { "name": "status", "type": "TEXT" },
-        { "name": "version", "type": "INTEGER" },
-        { "name": "created_at", "type": "INTEGER" },
-        { "name": "updated_at", "type": "INTEGER" }
+        {
+          "name": "id",
+          "type": "TEXT",
+          "key": "pk"
+        },
+        {
+          "name": "username",
+          "type": "TEXT"
+        },
+        {
+          "name": "username_key",
+          "type": "TEXT",
+          "key": "uk"
+        },
+        {
+          "name": "password_hash",
+          "type": "TEXT"
+        },
+        {
+          "name": "role",
+          "type": "TEXT"
+        },
+        {
+          "name": "status",
+          "type": "TEXT"
+        },
+        {
+          "name": "version",
+          "type": "INTEGER"
+        },
+        {
+          "name": "created_at",
+          "type": "INTEGER"
+        },
+        {
+          "name": "updated_at",
+          "type": "INTEGER"
+        }
       ]
     },
     {
@@ -46,14 +139,40 @@
       "tag": "Аккаунты · сервер",
       "row": 1,
       "col": 0,
-      "sources": [{ "path": "apps/server/migrations/0001_accounts.sql", "line": 13 }],
+      "sources": [
+        {
+          "path": "apps/server/migrations/0001_accounts.sql",
+          "line": 13
+        }
+      ],
       "attributes": [
-        { "name": "id", "type": "TEXT", "key": "pk" },
-        { "name": "user_id", "type": "TEXT", "key": "fk", "references": "users.id" },
-        { "name": "name", "type": "TEXT" },
-        { "name": "platform", "type": "TEXT" },
-        { "name": "last_seen", "type": "INTEGER" },
-        { "name": "revoked_at", "type": "INTEGER" }
+        {
+          "name": "id",
+          "type": "TEXT",
+          "key": "pk"
+        },
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "key": "fk",
+          "references": "users.id"
+        },
+        {
+          "name": "name",
+          "type": "TEXT"
+        },
+        {
+          "name": "platform",
+          "type": "TEXT"
+        },
+        {
+          "name": "last_seen",
+          "type": "INTEGER"
+        },
+        {
+          "name": "revoked_at",
+          "type": "INTEGER"
+        }
       ]
     },
     {
@@ -62,17 +181,57 @@
       "tag": "Аккаунты · сервер",
       "row": 2,
       "col": 0,
-      "sources": [{ "path": "apps/server/migrations/0001_accounts.sql", "line": 23 }],
+      "sources": [
+        {
+          "path": "apps/server/migrations/0001_accounts.sql",
+          "line": 23
+        }
+      ],
       "attributes": [
-        { "name": "id", "type": "TEXT", "key": "pk" },
-        { "name": "user_id", "type": "TEXT", "key": "fk", "references": "devices.user_id" },
-        { "name": "device_id", "type": "TEXT", "key": "fk", "references": "devices.id" },
-        { "name": "access_hash", "type": "BLOB", "key": "uk" },
-        { "name": "refresh_hash", "type": "BLOB", "key": "uk" },
-        { "name": "previous_refresh_hash", "type": "BLOB", "key": "uk" },
-        { "name": "expires_at", "type": "INTEGER" },
-        { "name": "access_expires_at", "type": "INTEGER" },
-        { "name": "revoked_at", "type": "INTEGER" }
+        {
+          "name": "id",
+          "type": "TEXT",
+          "key": "pk"
+        },
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "key": "fk",
+          "references": "devices.user_id"
+        },
+        {
+          "name": "device_id",
+          "type": "TEXT",
+          "key": "fk",
+          "references": "devices.id"
+        },
+        {
+          "name": "access_hash",
+          "type": "BLOB",
+          "key": "uk"
+        },
+        {
+          "name": "refresh_hash",
+          "type": "BLOB",
+          "key": "uk"
+        },
+        {
+          "name": "previous_refresh_hash",
+          "type": "BLOB",
+          "key": "uk"
+        },
+        {
+          "name": "expires_at",
+          "type": "INTEGER"
+        },
+        {
+          "name": "access_expires_at",
+          "type": "INTEGER"
+        },
+        {
+          "name": "revoked_at",
+          "type": "INTEGER"
+        }
       ]
     },
     {
@@ -81,11 +240,26 @@
       "tag": "Каталог · сервер",
       "row": 0,
       "col": 1,
-      "sources": [{ "path": "apps/server/migrations/0005_recording_catalog.sql", "line": 1 }],
+      "sources": [
+        {
+          "path": "apps/server/migrations/0005_recording_catalog.sql",
+          "line": 1
+        }
+      ],
       "attributes": [
-        { "name": "id", "type": "TEXT", "key": "pk" },
-        { "name": "title", "type": "TEXT" },
-        { "name": "created_at", "type": "INTEGER" }
+        {
+          "name": "id",
+          "type": "TEXT",
+          "key": "pk"
+        },
+        {
+          "name": "title",
+          "type": "TEXT"
+        },
+        {
+          "name": "created_at",
+          "type": "INTEGER"
+        }
       ]
     },
     {
@@ -94,13 +268,34 @@
       "tag": "Каталог · сервер",
       "row": 1,
       "col": 1,
-      "sources": [{ "path": "apps/server/migrations/0005_recording_catalog.sql", "line": 7 }],
+      "sources": [
+        {
+          "path": "apps/server/migrations/0005_recording_catalog.sql",
+          "line": 7
+        }
+      ],
       "attributes": [
-        { "name": "id", "type": "TEXT", "key": "pk" },
-        { "name": "name", "type": "TEXT" },
-        { "name": "sort_key", "type": "TEXT" },
-        { "name": "country", "type": "TEXT" },
-        { "name": "created_at", "type": "INTEGER" }
+        {
+          "name": "id",
+          "type": "TEXT",
+          "key": "pk"
+        },
+        {
+          "name": "name",
+          "type": "TEXT"
+        },
+        {
+          "name": "sort_key",
+          "type": "TEXT"
+        },
+        {
+          "name": "country",
+          "type": "TEXT"
+        },
+        {
+          "name": "created_at",
+          "type": "INTEGER"
+        }
       ]
     },
     {
@@ -111,18 +306,58 @@
       "col": 1,
       "emphasis": true,
       "detail": "Центральная сущность каталога: на неё ссылаются плейлисты, лайки и аудио-ассеты.",
-      "sources": [{ "path": "apps/server/migrations/0005_recording_catalog.sql", "line": 16 }],
+      "sources": [
+        {
+          "path": "apps/server/migrations/0005_recording_catalog.sql",
+          "line": 16
+        }
+      ],
       "attributes": [
-        { "name": "id", "type": "TEXT", "key": "pk" },
-        { "name": "work_id", "type": "TEXT", "key": "fk", "references": "works.id" },
-        { "name": "title", "type": "TEXT" },
-        { "name": "sort_key", "type": "TEXT" },
-        { "name": "duration_ms", "type": "INTEGER" },
-        { "name": "version_kind", "type": "TEXT" },
-        { "name": "explicit", "type": "INTEGER" },
-        { "name": "added_at", "type": "INTEGER" },
-        { "name": "revision", "type": "INTEGER" },
-        { "name": "merged_to", "type": "TEXT", "key": "fk", "references": "recordings.id" }
+        {
+          "name": "id",
+          "type": "TEXT",
+          "key": "pk"
+        },
+        {
+          "name": "work_id",
+          "type": "TEXT",
+          "key": "fk",
+          "references": "works.id"
+        },
+        {
+          "name": "title",
+          "type": "TEXT"
+        },
+        {
+          "name": "sort_key",
+          "type": "TEXT"
+        },
+        {
+          "name": "duration_ms",
+          "type": "INTEGER"
+        },
+        {
+          "name": "version_kind",
+          "type": "TEXT"
+        },
+        {
+          "name": "explicit",
+          "type": "INTEGER"
+        },
+        {
+          "name": "added_at",
+          "type": "INTEGER"
+        },
+        {
+          "name": "revision",
+          "type": "INTEGER"
+        },
+        {
+          "name": "merged_to",
+          "type": "TEXT",
+          "key": "fk",
+          "references": "recordings.id"
+        }
       ]
     },
     {
@@ -131,15 +366,42 @@
       "tag": "Каталог · сервер",
       "row": 3,
       "col": 1,
-      "sources": [{ "path": "apps/server/migrations/0026_release_catalog.sql", "line": 1 }],
+      "sources": [
+        {
+          "path": "apps/server/migrations/0026_release_catalog.sql",
+          "line": 1
+        }
+      ],
       "attributes": [
-        { "name": "id", "type": "TEXT", "key": "pk" },
-        { "name": "title", "type": "TEXT" },
-        { "name": "sort_key", "type": "TEXT" },
-        { "name": "type", "type": "TEXT" },
-        { "name": "first_date", "type": "TEXT" },
-        { "name": "date_precision", "type": "TEXT" },
-        { "name": "created_at", "type": "INTEGER" }
+        {
+          "name": "id",
+          "type": "TEXT",
+          "key": "pk"
+        },
+        {
+          "name": "title",
+          "type": "TEXT"
+        },
+        {
+          "name": "sort_key",
+          "type": "TEXT"
+        },
+        {
+          "name": "type",
+          "type": "TEXT"
+        },
+        {
+          "name": "first_date",
+          "type": "TEXT"
+        },
+        {
+          "name": "date_precision",
+          "type": "TEXT"
+        },
+        {
+          "name": "created_at",
+          "type": "INTEGER"
+        }
       ]
     },
     {
@@ -148,16 +410,48 @@
       "tag": "Каталог · сервер",
       "row": 4,
       "col": 1,
-      "sources": [{ "path": "apps/server/migrations/0026_release_catalog.sql", "line": 13 }],
+      "sources": [
+        {
+          "path": "apps/server/migrations/0026_release_catalog.sql",
+          "line": 13
+        }
+      ],
       "attributes": [
-        { "name": "id", "type": "TEXT", "key": "pk" },
-        { "name": "group_id", "type": "TEXT", "key": "fk", "references": "release_groups.id" },
-        { "name": "title", "type": "TEXT" },
-        { "name": "release_date", "type": "TEXT" },
-        { "name": "date_precision", "type": "TEXT" },
-        { "name": "territory", "type": "TEXT" },
-        { "name": "cover_ref", "type": "TEXT" },
-        { "name": "revision", "type": "INTEGER" }
+        {
+          "name": "id",
+          "type": "TEXT",
+          "key": "pk"
+        },
+        {
+          "name": "group_id",
+          "type": "TEXT",
+          "key": "fk",
+          "references": "release_groups.id"
+        },
+        {
+          "name": "title",
+          "type": "TEXT"
+        },
+        {
+          "name": "release_date",
+          "type": "TEXT"
+        },
+        {
+          "name": "date_precision",
+          "type": "TEXT"
+        },
+        {
+          "name": "territory",
+          "type": "TEXT"
+        },
+        {
+          "name": "cover_ref",
+          "type": "TEXT"
+        },
+        {
+          "name": "revision",
+          "type": "INTEGER"
+        }
       ]
     },
     {
@@ -166,14 +460,40 @@
       "tag": "Коллекция · сервер",
       "row": 3,
       "col": 0,
-      "sources": [{ "path": "apps/server/migrations/0008_playlists.sql", "line": 1 }],
+      "sources": [
+        {
+          "path": "apps/server/migrations/0008_playlists.sql",
+          "line": 1
+        }
+      ],
       "attributes": [
-        { "name": "id", "type": "TEXT", "key": "pk" },
-        { "name": "user_id", "type": "TEXT", "key": "fk", "references": "users.id" },
-        { "name": "title", "type": "TEXT" },
-        { "name": "description", "type": "TEXT" },
-        { "name": "revision", "type": "INTEGER" },
-        { "name": "deleted_at", "type": "INTEGER" }
+        {
+          "name": "id",
+          "type": "TEXT",
+          "key": "pk"
+        },
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "key": "fk",
+          "references": "users.id"
+        },
+        {
+          "name": "title",
+          "type": "TEXT"
+        },
+        {
+          "name": "description",
+          "type": "TEXT"
+        },
+        {
+          "name": "revision",
+          "type": "INTEGER"
+        },
+        {
+          "name": "deleted_at",
+          "type": "INTEGER"
+        }
       ]
     },
     {
@@ -182,14 +502,42 @@
       "tag": "Коллекция · сервер",
       "row": 4,
       "col": 0,
-      "sources": [{ "path": "apps/server/migrations/0008_playlists.sql", "line": 12 }],
+      "sources": [
+        {
+          "path": "apps/server/migrations/0008_playlists.sql",
+          "line": 12
+        }
+      ],
       "attributes": [
-        { "name": "id", "type": "TEXT", "key": "pk" },
-        { "name": "user_id", "type": "TEXT" },
-        { "name": "playlist_id", "type": "TEXT", "key": "fk", "references": "playlists.id" },
-        { "name": "recording_id", "type": "TEXT", "key": "fk", "references": "recordings.id" },
-        { "name": "order_key", "type": "INTEGER" },
-        { "name": "deleted_at", "type": "INTEGER" }
+        {
+          "name": "id",
+          "type": "TEXT",
+          "key": "pk"
+        },
+        {
+          "name": "user_id",
+          "type": "TEXT"
+        },
+        {
+          "name": "playlist_id",
+          "type": "TEXT",
+          "key": "fk",
+          "references": "playlists.id"
+        },
+        {
+          "name": "recording_id",
+          "type": "TEXT",
+          "key": "fk",
+          "references": "recordings.id"
+        },
+        {
+          "name": "order_key",
+          "type": "INTEGER"
+        },
+        {
+          "name": "deleted_at",
+          "type": "INTEGER"
+        }
       ]
     },
     {
@@ -198,13 +546,43 @@
       "tag": "Коллекция · сервер",
       "row": 5,
       "col": 0,
-      "sources": [{ "path": "apps/server/migrations/0013_likes.sql", "line": 1 }],
+      "sources": [
+        {
+          "path": "apps/server/migrations/0013_likes.sql",
+          "line": 1
+        }
+      ],
       "attributes": [
-        { "name": "user_id", "type": "TEXT", "key": ["pk", "fk"], "references": "users.id" },
-        { "name": "entity_id", "type": "TEXT", "key": ["pk", "fk"], "references": "recordings.id" },
-        { "name": "active", "type": "INTEGER" },
-        { "name": "version", "type": "INTEGER" },
-        { "name": "changed_at", "type": "INTEGER" }
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "users.id"
+        },
+        {
+          "name": "entity_id",
+          "type": "TEXT",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "recordings.id"
+        },
+        {
+          "name": "active",
+          "type": "INTEGER"
+        },
+        {
+          "name": "version",
+          "type": "INTEGER"
+        },
+        {
+          "name": "changed_at",
+          "type": "INTEGER"
+        }
       ]
     },
     {
@@ -213,17 +591,75 @@
       "tag": "Storage · сервер",
       "row": 0,
       "col": 2,
-      "sources": [{ "path": "apps/server/migrations/0051_shared_storage.sql", "line": 11 }],
+      "sources": [
+        {
+          "path": "apps/server/migrations/0051_shared_storage.sql",
+          "line": 11
+        },
+        {
+          "path": "apps/server/migrations/0161_storage_downloader_nodes.sql",
+          "line": 4
+        }
+      ],
       "attributes": [
-        { "name": "id", "type": "TEXT", "key": "pk" },
-        { "name": "credential_hash", "type": "BLOB", "key": "uk" },
-        { "name": "endpoint", "type": "TEXT" },
-        { "name": "generation", "type": "INTEGER" },
-        { "name": "last_heartbeat", "type": "INTEGER" },
-        { "name": "enabled", "type": "INTEGER" },
-        { "name": "revoked_at", "type": "INTEGER" },
-        { "name": "disk_total_bytes", "type": "INTEGER" },
-        { "name": "disk_free_bytes", "type": "INTEGER" }
+        {
+          "name": "id",
+          "type": "TEXT",
+          "key": "pk"
+        },
+        {
+          "name": "credential_hash",
+          "type": "BLOB",
+          "key": "uk"
+        },
+        {
+          "name": "endpoint",
+          "type": "TEXT"
+        },
+        {
+          "name": "generation",
+          "type": "INTEGER"
+        },
+        {
+          "name": "last_heartbeat",
+          "type": "INTEGER"
+        },
+        {
+          "name": "enabled",
+          "type": "INTEGER"
+        },
+        {
+          "name": "revoked_at",
+          "type": "INTEGER"
+        },
+        {
+          "name": "disk_total_bytes",
+          "type": "INTEGER"
+        },
+        {
+          "name": "disk_free_bytes",
+          "type": "INTEGER"
+        },
+        {
+          "name": "role",
+          "type": "TEXT"
+        },
+        {
+          "name": "display_name",
+          "type": "TEXT"
+        },
+        {
+          "name": "preferred",
+          "type": "INTEGER"
+        },
+        {
+          "name": "max_concurrent_jobs",
+          "type": "INTEGER"
+        },
+        {
+          "name": "capabilities",
+          "type": "TEXT"
+        }
       ]
     },
     {
@@ -232,20 +668,65 @@
       "tag": "Storage · сервер",
       "row": 1,
       "col": 2,
-      "sources": [{ "path": "apps/server/migrations/0051_shared_storage.sql", "line": 31 }],
+      "sources": [
+        {
+          "path": "apps/server/migrations/0051_shared_storage.sql",
+          "line": 31
+        }
+      ],
       "attributes": [
-        { "name": "id", "type": "TEXT", "key": "pk" },
-        { "name": "recording_id", "type": "TEXT", "key": "fk", "references": "recordings.id" },
-        { "name": "originating_source_id", "type": "TEXT" },
-        { "name": "sha256", "type": "TEXT", "key": "uk" },
-        { "name": "size_bytes", "type": "INTEGER" },
-        { "name": "container", "type": "TEXT" },
-        { "name": "codec", "type": "TEXT" },
-        { "name": "bitrate", "type": "INTEGER" },
-        { "name": "sample_rate", "type": "INTEGER" },
-        { "name": "duration_ms", "type": "INTEGER" },
-        { "name": "fingerprint", "type": "TEXT" },
-        { "name": "verification_state", "type": "TEXT" }
+        {
+          "name": "id",
+          "type": "TEXT",
+          "key": "pk"
+        },
+        {
+          "name": "recording_id",
+          "type": "TEXT",
+          "key": "fk",
+          "references": "recordings.id"
+        },
+        {
+          "name": "originating_source_id",
+          "type": "TEXT"
+        },
+        {
+          "name": "sha256",
+          "type": "TEXT",
+          "key": "uk"
+        },
+        {
+          "name": "size_bytes",
+          "type": "INTEGER"
+        },
+        {
+          "name": "container",
+          "type": "TEXT"
+        },
+        {
+          "name": "codec",
+          "type": "TEXT"
+        },
+        {
+          "name": "bitrate",
+          "type": "INTEGER"
+        },
+        {
+          "name": "sample_rate",
+          "type": "INTEGER"
+        },
+        {
+          "name": "duration_ms",
+          "type": "INTEGER"
+        },
+        {
+          "name": "fingerprint",
+          "type": "TEXT"
+        },
+        {
+          "name": "verification_state",
+          "type": "TEXT"
+        }
       ]
     },
     {
@@ -254,14 +735,43 @@
       "tag": "Storage · сервер",
       "row": 2,
       "col": 2,
-      "sources": [{ "path": "apps/server/migrations/0051_shared_storage.sql", "line": 65 }],
+      "sources": [
+        {
+          "path": "apps/server/migrations/0051_shared_storage.sql",
+          "line": 65
+        }
+      ],
       "attributes": [
-        { "name": "node_id", "type": "TEXT", "key": ["pk", "fk"], "references": "storage_nodes.id" },
-        { "name": "object_key", "type": "TEXT", "key": "pk" },
-        { "name": "size_bytes", "type": "INTEGER" },
-        { "name": "generation", "type": "INTEGER" },
-        { "name": "status", "type": "TEXT" },
-        { "name": "verified_at", "type": "INTEGER" }
+        {
+          "name": "node_id",
+          "type": "TEXT",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "storage_nodes.id"
+        },
+        {
+          "name": "object_key",
+          "type": "TEXT",
+          "key": "pk"
+        },
+        {
+          "name": "size_bytes",
+          "type": "INTEGER"
+        },
+        {
+          "name": "generation",
+          "type": "INTEGER"
+        },
+        {
+          "name": "status",
+          "type": "TEXT"
+        },
+        {
+          "name": "verified_at",
+          "type": "INTEGER"
+        }
       ]
     },
     {
@@ -270,11 +780,36 @@
       "tag": "Storage · сервер",
       "row": 3,
       "col": 2,
-      "sources": [{ "path": "apps/server/migrations/0051_shared_storage.sql", "line": 76 }],
+      "sources": [
+        {
+          "path": "apps/server/migrations/0051_shared_storage.sql",
+          "line": 76
+        }
+      ],
       "attributes": [
-        { "name": "asset_id", "type": "TEXT", "key": ["pk", "fk"], "references": "audio_assets.id" },
-        { "name": "node_id", "type": "TEXT", "key": ["pk", "fk"], "references": "storage_objects.node_id" },
-        { "name": "object_key", "type": "TEXT", "key": "pk" }
+        {
+          "name": "asset_id",
+          "type": "TEXT",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "audio_assets.id"
+        },
+        {
+          "name": "node_id",
+          "type": "TEXT",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "storage_objects.node_id"
+        },
+        {
+          "name": "object_key",
+          "type": "TEXT",
+          "key": "pk"
+        }
       ]
     },
     {
@@ -283,16 +818,50 @@
       "tag": "Синхронизация · сервер",
       "row": 6,
       "col": 0,
-      "sources": [{ "path": "apps/server/migrations/0011_sync_snapshots.sql", "line": 1 }],
+      "sources": [
+        {
+          "path": "apps/server/migrations/0011_sync_snapshots.sql",
+          "line": 1
+        }
+      ],
       "attributes": [
-        { "name": "id", "type": "TEXT", "key": "pk" },
-        { "name": "user_id", "type": "TEXT", "key": "fk", "references": "devices.user_id" },
-        { "name": "device_id", "type": "TEXT", "key": "fk", "references": "devices.id" },
-        { "name": "request_id", "type": "TEXT" },
-        { "name": "epoch", "type": "TEXT" },
-        { "name": "watermark", "type": "INTEGER" },
-        { "name": "pull_cursor", "type": "TEXT" },
-        { "name": "expires_at", "type": "INTEGER" }
+        {
+          "name": "id",
+          "type": "TEXT",
+          "key": "pk"
+        },
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "key": "fk",
+          "references": "devices.user_id"
+        },
+        {
+          "name": "device_id",
+          "type": "TEXT",
+          "key": "fk",
+          "references": "devices.id"
+        },
+        {
+          "name": "request_id",
+          "type": "TEXT"
+        },
+        {
+          "name": "epoch",
+          "type": "TEXT"
+        },
+        {
+          "name": "watermark",
+          "type": "INTEGER"
+        },
+        {
+          "name": "pull_cursor",
+          "type": "TEXT"
+        },
+        {
+          "name": "expires_at",
+          "type": "INTEGER"
+        }
       ]
     },
     {
@@ -301,15 +870,47 @@
       "tag": "Синхронизация · сервер",
       "row": 7,
       "col": 0,
-      "sources": [{ "path": "apps/server/migrations/0011_sync_snapshots.sql", "line": 16 }],
+      "sources": [
+        {
+          "path": "apps/server/migrations/0011_sync_snapshots.sql",
+          "line": 16
+        }
+      ],
       "attributes": [
-        { "name": "snapshot_id", "type": "TEXT", "key": ["pk", "fk"], "references": "sync_snapshots.id" },
-        { "name": "seq", "type": "INTEGER", "key": "pk" },
-        { "name": "scope", "type": "TEXT" },
-        { "name": "kind", "type": "TEXT" },
-        { "name": "entity_id", "type": "TEXT" },
-        { "name": "version", "type": "INTEGER" },
-        { "name": "payload", "type": "TEXT" }
+        {
+          "name": "snapshot_id",
+          "type": "TEXT",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "sync_snapshots.id"
+        },
+        {
+          "name": "seq",
+          "type": "INTEGER",
+          "key": "pk"
+        },
+        {
+          "name": "scope",
+          "type": "TEXT"
+        },
+        {
+          "name": "kind",
+          "type": "TEXT"
+        },
+        {
+          "name": "entity_id",
+          "type": "TEXT"
+        },
+        {
+          "name": "version",
+          "type": "INTEGER"
+        },
+        {
+          "name": "payload",
+          "type": "TEXT"
+        }
       ]
     },
     {
@@ -318,12 +919,31 @@
       "tag": "Клиент · SQLite",
       "row": 0,
       "col": 3,
-      "sources": [{ "path": "apps/client/src-tauri/migrations/0001_sync_cache.sql", "line": 1 }],
+      "sources": [
+        {
+          "path": "apps/client/src-tauri/migrations/0001_sync_cache.sql",
+          "line": 1
+        }
+      ],
       "attributes": [
-        { "name": "kind", "type": "TEXT", "key": "pk" },
-        { "name": "entity_id", "type": "TEXT", "key": "pk" },
-        { "name": "version", "type": "INTEGER" },
-        { "name": "payload", "type": "TEXT" }
+        {
+          "name": "kind",
+          "type": "TEXT",
+          "key": "pk"
+        },
+        {
+          "name": "entity_id",
+          "type": "TEXT",
+          "key": "pk"
+        },
+        {
+          "name": "version",
+          "type": "INTEGER"
+        },
+        {
+          "name": "payload",
+          "type": "TEXT"
+        }
       ]
     },
     {
@@ -333,11 +953,26 @@
       "row": 1,
       "col": 3,
       "detail": "Курсор синхронизации по области; отдельная таблица от серверного sync_state.",
-      "sources": [{ "path": "apps/client/src-tauri/migrations/0001_sync_cache.sql", "line": 9 }],
+      "sources": [
+        {
+          "path": "apps/client/src-tauri/migrations/0001_sync_cache.sql",
+          "line": 9
+        }
+      ],
       "attributes": [
-        { "name": "scope", "type": "TEXT", "key": "pk" },
-        { "name": "cursor", "type": "TEXT" },
-        { "name": "written_at", "type": "INTEGER" }
+        {
+          "name": "scope",
+          "type": "TEXT",
+          "key": "pk"
+        },
+        {
+          "name": "cursor",
+          "type": "TEXT"
+        },
+        {
+          "name": "written_at",
+          "type": "INTEGER"
+        }
       ]
     },
     {
@@ -347,15 +982,43 @@
       "row": 2,
       "col": 3,
       "detail": "Локальные мутации до подтверждения сервером; представления проецируют видимые плейлисты.",
-      "sources": [{ "path": "apps/client/src-tauri/migrations/0003_playlist_removal_outbox.sql", "line": 1 }],
+      "sources": [
+        {
+          "path": "apps/client/src-tauri/migrations/0003_playlist_removal_outbox.sql",
+          "line": 1
+        }
+      ],
       "attributes": [
-        { "name": "local_seq", "type": "INTEGER", "key": "pk" },
-        { "name": "op_id", "type": "TEXT", "key": "uk" },
-        { "name": "kind", "type": "TEXT" },
-        { "name": "entity_id", "type": "TEXT" },
-        { "name": "base_version", "type": "INTEGER" },
-        { "name": "payload", "type": "TEXT" },
-        { "name": "state", "type": "TEXT" }
+        {
+          "name": "local_seq",
+          "type": "INTEGER",
+          "key": "pk"
+        },
+        {
+          "name": "op_id",
+          "type": "TEXT",
+          "key": "uk"
+        },
+        {
+          "name": "kind",
+          "type": "TEXT"
+        },
+        {
+          "name": "entity_id",
+          "type": "TEXT"
+        },
+        {
+          "name": "base_version",
+          "type": "INTEGER"
+        },
+        {
+          "name": "payload",
+          "type": "TEXT"
+        },
+        {
+          "name": "state",
+          "type": "TEXT"
+        }
       ]
     },
     {
@@ -364,31 +1027,375 @@
       "tag": "Клиент · SQLite",
       "row": 3,
       "col": 3,
-      "sources": [{ "path": "apps/client/src-tauri/migrations/0020_managed_audio.sql", "line": 1 }],
+      "sources": [
+        {
+          "path": "apps/client/src-tauri/migrations/0020_managed_audio.sql",
+          "line": 1
+        }
+      ],
       "attributes": [
-        { "name": "recording_id", "type": "TEXT", "key": "pk" },
-        { "name": "asset_id", "type": "TEXT", "key": "uk" },
-        { "name": "title", "type": "TEXT" },
-        { "name": "size_bytes", "type": "INTEGER" },
-        { "name": "sha256", "type": "BLOB" },
-        { "name": "duration_ms", "type": "INTEGER" },
-        { "name": "saved_at", "type": "INTEGER" }
+        {
+          "name": "recording_id",
+          "type": "TEXT",
+          "key": "pk"
+        },
+        {
+          "name": "asset_id",
+          "type": "TEXT",
+          "key": "uk"
+        },
+        {
+          "name": "title",
+          "type": "TEXT"
+        },
+        {
+          "name": "size_bytes",
+          "type": "INTEGER"
+        },
+        {
+          "name": "sha256",
+          "type": "BLOB"
+        },
+        {
+          "name": "duration_ms",
+          "type": "INTEGER"
+        },
+        {
+          "name": "saved_at",
+          "type": "INTEGER"
+        }
+      ]
+    },
+    {
+      "id": "storage_jobs",
+      "label": "storage_jobs",
+      "tag": "Очередь · кеш · сервер",
+      "row": 4,
+      "col": 2,
+      "sources": [
+        {
+          "path": "apps/server/migrations/0051_shared_storage.sql",
+          "line": 99
+        },
+        {
+          "path": "apps/server/migrations/0168_storage_manual_youtube.sql",
+          "line": 3
+        }
+      ],
+      "attributes": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "key": "pk"
+        },
+        {
+          "name": "recording_id",
+          "type": "TEXT",
+          "key": "fk",
+          "references": "recordings.id"
+        },
+        {
+          "name": "node_id",
+          "type": "TEXT",
+          "key": "fk",
+          "references": "storage_nodes.id"
+        },
+        {
+          "name": "kind",
+          "type": "TEXT"
+        },
+        {
+          "name": "quality_profile",
+          "type": "TEXT"
+        },
+        {
+          "name": "priority",
+          "type": "INTEGER"
+        },
+        {
+          "name": "status",
+          "type": "TEXT"
+        },
+        {
+          "name": "fence",
+          "type": "INTEGER"
+        },
+        {
+          "name": "lease_until",
+          "type": "INTEGER"
+        },
+        {
+          "name": "manual_youtube_id",
+          "type": "TEXT"
+        },
+        {
+          "name": "manual_ignore_duration",
+          "type": "INTEGER"
+        }
+      ]
+    },
+    {
+      "id": "storage_cache_entries",
+      "label": "storage_cache_entries",
+      "tag": "Очередь · кеш · сервер",
+      "row": 5,
+      "col": 2,
+      "sources": [
+        {
+          "path": "apps/server/migrations/0166_storage_online_cache.sql",
+          "line": 20
+        }
+      ],
+      "attributes": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "key": "pk"
+        },
+        {
+          "name": "recording_id",
+          "type": "TEXT",
+          "key": "fk",
+          "references": "recordings.id"
+        },
+        {
+          "name": "node_id",
+          "type": "TEXT",
+          "key": "fk",
+          "references": "storage_nodes.id"
+        },
+        {
+          "name": "source_id",
+          "type": "TEXT"
+        },
+        {
+          "name": "digest",
+          "type": "TEXT"
+        },
+        {
+          "name": "size_bytes",
+          "type": "INTEGER"
+        },
+        {
+          "name": "expires_at",
+          "type": "INTEGER"
+        },
+        {
+          "name": "protected_until",
+          "type": "INTEGER"
+        }
+      ]
+    },
+    {
+      "id": "storage_online_requests",
+      "label": "storage_online_requests",
+      "tag": "Очередь · кеш · сервер",
+      "row": 6,
+      "col": 2,
+      "sources": [
+        {
+          "path": "apps/server/migrations/0169_storage_playback_prefetch.sql",
+          "line": 5
+        }
+      ],
+      "attributes": [
+        {
+          "name": "device_id",
+          "type": "TEXT",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "devices.id"
+        },
+        {
+          "name": "position",
+          "type": "INTEGER",
+          "key": "pk"
+        },
+        {
+          "name": "recording_id",
+          "type": "TEXT",
+          "key": "fk",
+          "references": "recordings.id"
+        },
+        {
+          "name": "last_seen",
+          "type": "INTEGER"
+        }
+      ]
+    },
+    {
+      "id": "storage_download_operations",
+      "label": "storage_download_operations",
+      "tag": "Статусы · сервер",
+      "row": 4,
+      "col": 3,
+      "sources": [
+        {
+          "path": "apps/server/migrations/0167_storage_download_operations.sql",
+          "line": 2
+        }
+      ],
+      "attributes": [
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "key": "pk"
+        },
+        {
+          "name": "device_id",
+          "type": "TEXT",
+          "key": "pk"
+        },
+        {
+          "name": "op_id",
+          "type": "TEXT",
+          "key": "pk"
+        },
+        {
+          "name": "recording_id",
+          "type": "TEXT",
+          "key": "fk",
+          "references": "recordings.id"
+        }
+      ]
+    },
+    {
+      "id": "storage_improvement_requests",
+      "label": "storage_improvement_requests",
+      "tag": "Статусы · сервер",
+      "row": 5,
+      "col": 3,
+      "sources": [
+        {
+          "path": "apps/server/migrations/0165_storage_improvement_requests.sql",
+          "line": 3
+        }
+      ],
+      "attributes": [
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "key": "pk"
+        },
+        {
+          "name": "device_id",
+          "type": "TEXT",
+          "key": "pk"
+        },
+        {
+          "name": "op_id",
+          "type": "TEXT",
+          "key": "pk"
+        },
+        {
+          "name": "job_id",
+          "type": "TEXT",
+          "key": "fk",
+          "references": "storage_jobs.id"
+        }
       ]
     }
   ],
   "relationships": [
-    { "id": "devices_users", "from": "devices", "to": "users", "label": "принадлежит", "fromCardinality": "many", "toCardinality": "one" },
-    { "id": "sessions_devices", "from": "sessions", "to": "devices", "label": "вход на устройство", "fromCardinality": "many", "toCardinality": "one" },
-    { "id": "recordings_works", "from": "recordings", "to": "works", "label": "произведение", "fromCardinality": "many", "toCardinality": "one", "fromOptional": true },
-    { "id": "releases_groups", "from": "releases", "to": "release_groups", "label": "выпуск", "fromCardinality": "many", "toCardinality": "one" },
-    { "id": "playlists_users", "from": "playlists", "to": "users", "label": "владелец", "fromCardinality": "many", "toCardinality": "one" },
-    { "id": "items_recordings", "from": "playlist_items", "to": "recordings", "label": "запись", "fromCardinality": "many", "toCardinality": "one" },
-    { "id": "items_playlists", "from": "playlist_items", "to": "playlists", "label": "позиция", "fromCardinality": "many", "toCardinality": "one" },
-    { "id": "likes_recordings", "from": "likes", "to": "recordings", "label": "лайк", "fromCardinality": "many", "toCardinality": "one" },
-    { "id": "assets_recordings", "from": "audio_assets", "to": "recordings", "label": "аудио записи", "fromCardinality": "many", "toCardinality": "one" },
-    { "id": "objects_nodes", "from": "storage_objects", "to": "storage_nodes", "label": "объект узла", "fromCardinality": "many", "toCardinality": "one" },
-    { "id": "audio_objects_assets", "from": "storage_audio_objects", "to": "audio_assets", "label": "файл ассета", "fromCardinality": "many", "toCardinality": "one" },
-    { "id": "entries_snapshots", "from": "sync_snapshot_entries", "to": "sync_snapshots", "label": "запись среза", "fromCardinality": "many", "toCardinality": "one" },
+    {
+      "id": "devices_users",
+      "from": "devices",
+      "to": "users",
+      "label": "принадлежит",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "sessions_devices",
+      "from": "sessions",
+      "to": "devices",
+      "label": "вход на устройство",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "recordings_works",
+      "from": "recordings",
+      "to": "works",
+      "label": "произведение",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "fromOptional": true
+    },
+    {
+      "id": "releases_groups",
+      "from": "releases",
+      "to": "release_groups",
+      "label": "выпуск",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "playlists_users",
+      "from": "playlists",
+      "to": "users",
+      "label": "владелец",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "items_recordings",
+      "from": "playlist_items",
+      "to": "recordings",
+      "label": "запись",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "items_playlists",
+      "from": "playlist_items",
+      "to": "playlists",
+      "label": "позиция",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "likes_recordings",
+      "from": "likes",
+      "to": "recordings",
+      "label": "лайк",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "assets_recordings",
+      "from": "audio_assets",
+      "to": "recordings",
+      "label": "аудио записи",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "objects_nodes",
+      "from": "storage_objects",
+      "to": "storage_nodes",
+      "label": "объект узла",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "audio_objects_assets",
+      "from": "storage_audio_objects",
+      "to": "audio_assets",
+      "label": "файл ассета",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "entries_snapshots",
+      "from": "sync_snapshot_entries",
+      "to": "sync_snapshots",
+      "label": "запись среза",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
     {
       "id": "managed_recordings",
       "from": "managed_audio",
@@ -399,6 +1406,72 @@
       "toCardinality": "one",
       "fromOptional": true,
       "identifying": false
+    },
+    {
+      "id": "jobs_nodes",
+      "from": "storage_jobs",
+      "to": "storage_nodes",
+      "label": "назначение",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "fromOptional": true
+    },
+    {
+      "id": "jobs_recordings",
+      "from": "storage_jobs",
+      "to": "recordings",
+      "label": "аудиозадание",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "fromOptional": true
+    },
+    {
+      "id": "cache_nodes",
+      "from": "storage_cache_entries",
+      "to": "storage_nodes",
+      "label": "кеш узла",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "cache_recordings",
+      "from": "storage_cache_entries",
+      "to": "recordings",
+      "label": "кеш записи",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "online_devices",
+      "from": "storage_online_requests",
+      "to": "devices",
+      "label": "текущий / следующий",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "online_recordings",
+      "from": "storage_online_requests",
+      "to": "recordings",
+      "label": "запись",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "ops_recordings",
+      "from": "storage_download_operations",
+      "to": "recordings",
+      "label": "запрос",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "improvement_job",
+      "from": "storage_improvement_requests",
+      "to": "storage_jobs",
+      "label": "улучшение",
+      "fromCardinality": "many",
+      "toCardinality": "one"
     }
   ],
   "cards": [
@@ -418,6 +1491,15 @@
         "Receipts-таблицы (playlist_receipts, like_receipts, operation_receipts) хранят ответы на повтор запросов.",
         "Версии и base_version в outbox позволяют разрешать конфликты повторного применения.",
         "Синхронизация идёт через change_log и снапшоты с epoch и watermark."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Новые границы Storage",
+      "items": [
+        "storage_jobs хранит kind, priority, fence и lease; внешние узлы — audio/resolve, встроенный Storage также artwork.",
+        "storage_cache_entries отдельно от audio_assets/storage_objects: онлайн-кеш не даёт разрешения постоянной коллекции.",
+        "storage_download_operations и storage_improvement_requests scoped по user/device/op_id; онлайн-запросы разделены current/prefetch."
       ]
     }
   ]

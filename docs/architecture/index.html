@@ -28,24 +28,24 @@ footer{margin-top:40px;color:var(--muted);font-size:.85em;border-top:1px solid v
 <header>
 <h1>MeowWave — Архитектура</h1>
 <p class="lead">Интерактивные диаграммы и диагностика архитектуры по исходному коду.
-Ревизия <code>fc375886</code> (ветка <code>archify</code>). Источники — JSON-файлы рядом с каждым HTML.</p>
+Ревизия кода <code>8af59f10</code> (ветка <code>feat/storage-centralized-downloads</code>, PR #215). Источники — JSON-файлы рядом с каждым HTML.</p>
 </header>
 
 <h2>Диаграммы</h2>
 <ul class="cards">
 <li class="card">
 <a href="01-obschaya-arhitektura.html">01 · Общая архитектура</a>
-<p class="desc">Клиент (Vue 3 + Tauri), сервер (Axum), Storage и их границы ответственности.</p>
+<p class="desc">Клиенты, Server, владелец Storage, внешний Download Worker и границы ответственности.</p>
 <a class="src" href="01-obschaya-arhitektura.json">JSON</a>
 </li>
 <li class="card">
 <a href="02-vzaimodeystviye-platform.html">02 · Взаимодействие платформ</a>
-<p class="desc">Desktop, Android и сервер: IPC, HTTP, хранилище и обмен данными.</p>
+<p class="desc">Desktop, Android, Server, Storage и внешний Worker: ticket, прямой PUT и чтение.</p>
 <a class="src" href="02-vzaimodeystviye-platform.json">JSON</a>
 </li>
 <li class="card">
 <a href="03-erd-baza-dannyh.html">03 · ERD базы данных</a>
-<p class="desc">Схемы Postgres (сервер и Storage) и SQLite клиента: таблицы и связи.</p>
+<p class="desc">Схемы SQLite сервера и клиента: очередь Worker, постоянные объекты, онлайн-кеш и scoped статусы.</p>
 <a class="src" href="03-erd-baza-dannyh.json">JSON</a>
 </li>
 <li class="card">
@@ -55,7 +55,7 @@ footer{margin-top:40px;color:var(--muted);font-size:.85em;border-top:1px solid v
 </li>
 <li class="card">
 <a href="05-poisk-i-zagruzka.html">05 · Поиск и загрузка</a>
-<p class="desc">Последовательность: поиск во внешних источниках, очередь и скачивание файлов.</p>
+<p class="desc">Последовательность: durable-запрос, самостоятельный SearchPlan Worker, проверенная передача Storage и выдача клиенту.</p>
 <a class="src" href="05-poisk-i-zagruzka.json">JSON</a>
 </li>
 <li class="card">
@@ -70,7 +70,7 @@ footer{margin-top:40px;color:var(--muted);font-size:.85em;border-top:1px solid v
 </li>
 <li class="card">
 <a href="08-zavisimosti-moduley.html">08 · Зависимости модулей</a>
-<p class="desc">Граф пакетов и приложений: кто от кого зависит и где границы FSD.</p>
+<p class="desc">Зависимости серверных модулей, включая Storage coordination и durable sync.</p>
 <a class="src" href="08-zavisimosti-moduley.json">JSON</a>
 </li>
 </ul>
@@ -79,7 +79,7 @@ footer{margin-top:40px;color:var(--muted);font-size:.85em;border-top:1px solid v
 <ul class="cards">
 <li class="card">
 <a href="diagnosis/analysis/repo.analysis.html">Code Analysis — отчёт</a>
-<p class="desc">Циклы импортов, связность, «хабы» и сложность функций (TypeScript-адаптер, 653 файла).</p>
+<p class="desc">Циклы импортов, связность, «хабы» и сложность функций (TypeScript-адаптер, 657 файлов; Rust и Kotlin не анализируются этим адаптером. Отчёт упакован без потерь и открывается офлайн в современном браузере).</p>
 <a class="src" href="diagnosis/analysis/findings.json">findings.json</a> ·
 <a class="src" href="diagnosis/analysis/module-graph.json">module-graph.json</a>
 </li>

@@ -6,14 +6,14 @@
   "type": "sequence",
   "quality": "showcase",
   "specification": {
-    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\05-poisk-i-zagruzka.json",
-    "sha256": "94ac1ea58d35308789f199b3f6054e32c82d69ceaf77a4e85ab6f4b1ea99d360",
-    "bytes": 7064
+    "path": "/tmp/mw-archify-final-05-repair/05-poisk-i-zagruzka.json",
+    "sha256": "430ef3e9037c49009a871109b2a0b80d0dab940f71d44d09a8839744023c65ca",
+    "bytes": 10044
   },
   "artifact": {
-    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\05-poisk-i-zagruzka.html",
-    "sha256": "dee50b583877f351d400aa6680b07605e2b34bcfd24fbe82ddc07145071e3c6a",
-    "bytes": 1240542
+    "path": "/tmp/mw-archify-final-05-repair/05-poisk-i-zagruzka.html",
+    "sha256": "fbb016c3e36687a5467f154e873e9a124bee11ed7007236ce0de7f9c5f1eb05a",
+    "bytes": 1243202
   },
   "gates": {
     "validate": "pass",
@@ -28,27 +28,17 @@
     "truncated": false
   },
   "evidence": {
-    "receipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\05-poisk-i-zagruzka.finalize.json",
-    "summaryReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\05-poisk-i-zagruzka.finalize-summary.json",
-    "browserCheckReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\05-poisk-i-zagruzka.browser-check.json"
+    "receipt": "/tmp/mw-archify-final-05-repair/05-poisk-i-zagruzka.finalize.json",
+    "summaryReceipt": "/tmp/mw-archify-final-05-repair/05-poisk-i-zagruzka.finalize-summary.json",
+    "browserCheckReceipt": "/tmp/mw-archify-final-05-repair/05-poisk-i-zagruzka.browser-check.json"
   },
   "repositoryReferences": {
     "status": "verified",
-    "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e",
-    "count": 10
-  },
-  "update": {
-    "status": "current",
-    "installedVersion": "3.4.0",
-    "availableVersion": "3.4.0",
-    "releaseNotes": null,
-    "checkedAt": "2026-12-24T18:19:27.506Z",
-    "source": "cache",
-    "noticeRequired": false,
-    "noticeText": null
+    "revision": "8af59f10dcffedcfde637c4baa015609471b5a50",
+    "count": 22
   },
   "visualReview": "not-requested",
-  "durationMs": 2421,
+  "durationMs": 4187,
   "browserCheck": {
     "requested": true,
     "ran": true

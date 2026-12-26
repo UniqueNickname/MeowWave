@@ -5,16 +5,16 @@
   "status": "pass",
   "type": "architecture",
   "quality": "showcase",
-  "startedAt": "2026-12-24T18:20:19.735Z",
+  "startedAt": "2026-12-26T00:04:57.851Z",
   "specification": {
-    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\08-zavisimosti-moduley.json",
-    "sha256": "d97fa3e6c28fe71488dd30fd635b8d656fc318b2eb049399dee23ca7da6e75af",
-    "bytes": 8280
+    "path": "/tmp/mw-archify-final/08-zavisimosti-moduley.json",
+    "sha256": "48f5c79aa501e7b02153eabefa7eda03e88a9860a5909a0c313c9aab4906a333",
+    "bytes": 10908
   },
   "artifact": {
-    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\08-zavisimosti-moduley.html",
-    "sha256": "3c1f104e6cc35ea4c75bc262a686709d127832a60f01b5d0b423d09f2cc8ab2d",
-    "bytes": 1282379
+    "path": "/tmp/mw-archify-final/08-zavisimosti-moduley.html",
+    "sha256": "c59f03ea05ed387035b8623a0e3eb34a9f9ae71d407bf008c6c7c023694648a2",
+    "bytes": 1285866
   },
   "stages": {
     "validate": {
@@ -23,16 +23,16 @@
       "durationMs": null,
       "execution": "embedded-in-deliver",
       "command": [
-        "C:\\nvm4w\\nodejs\\node.exe",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\.agents\\skills\\archify\\bin\\archify.mjs",
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/tmp/mw-archify/.agents/skills/archify/bin/archify.mjs",
         "deliver",
         "architecture",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\08-zavisimosti-moduley.json",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\08-zavisimosti-moduley.html",
+        "/tmp/mw-archify-final/08-zavisimosti-moduley.json",
+        "/tmp/mw-archify-final/08-zavisimosti-moduley.html",
         "--quality",
         "showcase",
         "--repo-root",
-        "C:\\Users\\Ivan\\projects\\MeowWave",
+        "/tmp/mw-archify",
         "--json"
       ],
       "receipt": {
@@ -40,8 +40,8 @@
         "ok": true,
         "command": "validate",
         "specification": {
-          "sha256": "d97fa3e6c28fe71488dd30fd635b8d656fc318b2eb049399dee23ca7da6e75af",
-          "bytes": 8280
+          "sha256": "48f5c79aa501e7b02153eabefa7eda03e88a9860a5909a0c313c9aab4906a333",
+          "bytes": 10908
         },
         "validation": {
           "checksPassed": 9,
@@ -56,35 +56,35 @@
     "deliver": {
       "status": "pass",
       "exitCode": 0,
-      "durationMs": 3264,
+      "durationMs": 8205,
       "command": [
-        "C:\\nvm4w\\nodejs\\node.exe",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\.agents\\skills\\archify\\bin\\archify.mjs",
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/tmp/mw-archify/.agents/skills/archify/bin/archify.mjs",
         "deliver",
         "architecture",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\08-zavisimosti-moduley.json",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\08-zavisimosti-moduley.html",
+        "/tmp/mw-archify-final/08-zavisimosti-moduley.json",
+        "/tmp/mw-archify-final/08-zavisimosti-moduley.html",
         "--quality",
         "showcase",
         "--repo-root",
-        "C:\\Users\\Ivan\\projects\\MeowWave",
+        "/tmp/mw-archify",
         "--json"
       ],
       "receipt": {
         "schemaVersion": 1,
-        "receiptId": "4cdb7e23-12e8-4cc4-96f5-1ad27b783b23",
+        "receiptId": "04f704cf-1196-4061-a7a7-84f06c5f5a05",
         "ok": true,
         "command": "deliver",
         "type": "architecture",
-        "input": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\08-zavisimosti-moduley.json",
-        "output": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\08-zavisimosti-moduley.html",
+        "input": "/tmp/mw-archify-final/08-zavisimosti-moduley.json",
+        "output": "/tmp/mw-archify-final/08-zavisimosti-moduley.html",
         "specification": {
-          "sha256": "d97fa3e6c28fe71488dd30fd635b8d656fc318b2eb049399dee23ca7da6e75af",
-          "bytes": 8280
+          "sha256": "48f5c79aa501e7b02153eabefa7eda03e88a9860a5909a0c313c9aab4906a333",
+          "bytes": 10908
         },
         "artifact": {
-          "sha256": "3c1f104e6cc35ea4c75bc262a686709d127832a60f01b5d0b423d09f2cc8ab2d",
-          "bytes": 1282379
+          "sha256": "c59f03ea05ed387035b8623a0e3eb34a9f9ae71d407bf008c6c7c023694648a2",
+          "bytes": 1285866
         },
         "validation": {
           "checksPassed": 9,
@@ -97,95 +97,9 @@
         "evidence": {
           "verified": true,
           "repository": "https://github.com/UniqueNickname/MeowWave",
-          "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e",
-          "references": 17
+          "revision": "8af59f10dcffedcfde637c4baa015609471b5a50",
+          "references": 20
         },
-        "diagnostics": [
-          {
-            "code": "repository-evidence/comment-only-citation",
-            "severity": "warning",
-            "message": "/components/5/sources/0 cites only comments or blank lines (apps/server/src/ai.rs:1); cite executable code or a live call site for behavior claims.",
-            "subject": {
-              "surface": "repository-evidence",
-              "path": "/components/5/sources/0",
-              "diagramType": "architecture",
-              "collection": "components",
-              "nodeId": "ai",
-              "componentId": "ai"
-            },
-            "evidence": {
-              "sourcePath": "apps/server/src/ai.rs",
-              "line": 1,
-              "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e"
-            },
-            "supportedFixes": [
-              "expand or move the cited range to include executable code or the live call site"
-            ]
-          },
-          {
-            "code": "repository-evidence/comment-only-citation",
-            "severity": "warning",
-            "message": "/components/12/sources/0 cites only comments or blank lines (apps/server/src/restore.rs:1); cite executable code or a live call site for behavior claims.",
-            "subject": {
-              "surface": "repository-evidence",
-              "path": "/components/12/sources/0",
-              "diagramType": "architecture",
-              "collection": "components",
-              "nodeId": "restore",
-              "componentId": "restore"
-            },
-            "evidence": {
-              "sourcePath": "apps/server/src/restore.rs",
-              "line": 1,
-              "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e"
-            },
-            "supportedFixes": [
-              "expand or move the cited range to include executable code or the live call site"
-            ]
-          },
-          {
-            "code": "repository-evidence/comment-only-citation",
-            "severity": "warning",
-            "message": "/components/13/sources/0 cites only comments or blank lines (apps/server/src/operations.rs:15); cite executable code or a live call site for behavior claims.",
-            "subject": {
-              "surface": "repository-evidence",
-              "path": "/components/13/sources/0",
-              "diagramType": "architecture",
-              "collection": "components",
-              "nodeId": "operations",
-              "componentId": "operations"
-            },
-            "evidence": {
-              "sourcePath": "apps/server/src/operations.rs",
-              "line": 15,
-              "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e"
-            },
-            "supportedFixes": [
-              "expand or move the cited range to include executable code or the live call site"
-            ]
-          },
-          {
-            "code": "repository-evidence/comment-only-citation",
-            "severity": "warning",
-            "message": "/components/15/sources/0 cites only comments or blank lines (apps/server/src/ai/openai.rs:1); cite executable code or a live call site for behavior claims.",
-            "subject": {
-              "surface": "repository-evidence",
-              "path": "/components/15/sources/0",
-              "diagramType": "architecture",
-              "collection": "components",
-              "nodeId": "llm",
-              "componentId": "llm"
-            },
-            "evidence": {
-              "sourcePath": "apps/server/src/ai/openai.rs",
-              "line": 1,
-              "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e"
-            },
-            "supportedFixes": [
-              "expand or move the cited range to include executable code or the live call site"
-            ]
-          }
-        ],
         "update": {
           "status": "unavailable",
           "installedVersion": null,
@@ -197,26 +111,25 @@
           "noticeText": null,
           "reason": "disabled"
         }
-      },
-      "stderr": "archify: /components/5/sources/0 cites only comments or blank lines (apps/server/src/ai.rs:1); cite executable code or a live call site for behavior claims.\narchify: /components/12/sources/0 cites only comments or blank lines (apps/server/src/restore.rs:1); cite executable code or a live call site for behavior claims.\narchify: /components/13/sources/0 cites only comments or blank lines (apps/server/src/operations.rs:15); cite executable code or a live call site for behavior claims.\narchify: /components/15/sources/0 cites only comments or blank lines (apps/server/src/ai/openai.rs:1); cite executable code or a live call site for behavior claims."
+      }
     },
     "check": {
       "status": "pass",
       "exitCode": 0,
-      "durationMs": 158,
+      "durationMs": 382,
       "command": [
-        "C:\\nvm4w\\nodejs\\node.exe",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\.agents\\skills\\archify\\bin\\archify.mjs",
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/tmp/mw-archify/.agents/skills/archify/bin/archify.mjs",
         "check",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\08-zavisimosti-moduley.html",
+        "/tmp/mw-archify-final/08-zavisimosti-moduley.html",
         "--require-provenance"
       ],
       "receipt": {
         "ok": true,
-        "file": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\08-zavisimosti-moduley.html",
+        "file": "/tmp/mw-archify-final/08-zavisimosti-moduley.html",
         "artifact": {
-          "sha256": "3c1f104e6cc35ea4c75bc262a686709d127832a60f01b5d0b423d09f2cc8ab2d",
-          "bytes": 1282379
+          "sha256": "c59f03ea05ed387035b8623a0e3eb34a9f9ae71d407bf008c6c7c023694648a2",
+          "bytes": 1285866
         },
         "checks": [
           {
@@ -286,9 +199,9 @@
             "minLabelRouteClearance": 8,
             "desktopReadabilityIssues": 0,
             "viewportHeightIssues": 0,
-            "minProjectedNodeTextPx": 6.989561586638832,
+            "minProjectedNodeTextPx": 6.941257774706289,
             "maxBends": 4,
-            "routesOverSuggestedBends": 4,
+            "routesOverSuggestedBends": 5,
             "maxStretch": 1.422,
             "routesOverSuggestedStretch": 1,
             "minSegmentPx": 20,
@@ -500,7 +413,7 @@
                   "artifactIndex": 20
                 },
                 "bends": 3,
-                "stretch": 1.071,
+                "stretch": 1.142,
                 "directCorridorBlockers": [
                   {
                     "id": "storage_coordination",
@@ -512,6 +425,30 @@
                       92
                     ]
                   },
+                  {
+                    "id": "operations",
+                    "label": "operations",
+                    "box": [
+                      1165,
+                      643,
+                      202,
+                      66
+                    ]
+                  }
+                ]
+              },
+              {
+                "relationship": {
+                  "id": "sync-storage",
+                  "from": "sync",
+                  "to": "storage_coordination",
+                  "label": "storage_audio · durable intent",
+                  "collectionIndex": 21,
+                  "artifactIndex": 22
+                },
+                "bends": 3,
+                "stretch": 1.103,
+                "directCorridorBlockers": [
                   {
                     "id": "operations",
                     "label": "operations",
@@ -551,24 +488,24 @@
               "id": null
             },
             "minimumSourceTextPx": 10.8,
-            "minimumProjectedTextPx": 6.989561586638832,
-            "semanticTextCount": 57
+            "minimumProjectedTextPx": 6.941257774706289,
+            "semanticTextCount": 58
           },
           "issues": []
         },
         "provenance": "current",
-        "deliveryReceiptId": "4cdb7e23-12e8-4cc4-96f5-1ad27b783b23"
+        "deliveryReceiptId": "04f704cf-1196-4061-a7a7-84f06c5f5a05"
       }
     },
     "browser-check": {
       "status": "pass",
       "exitCode": 0,
-      "durationMs": 1428,
+      "durationMs": 3856,
       "command": [
-        "C:\\nvm4w\\nodejs\\node.exe",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\.agents\\skills\\archify\\bin\\archify.mjs",
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/tmp/mw-archify/.agents/skills/archify/bin/archify.mjs",
         "browser-check",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\08-zavisimosti-moduley.html",
+        "/tmp/mw-archify-final/08-zavisimosti-moduley.html",
         "--json",
         "--require-provenance"
       ],
@@ -581,11 +518,11 @@
         "status": "pass",
         "visualReview": "not-requested",
         "provenance": "current",
-        "deliveryReceiptId": "4cdb7e23-12e8-4cc4-96f5-1ad27b783b23",
+        "deliveryReceiptId": "04f704cf-1196-4061-a7a7-84f06c5f5a05",
         "artifact": {
-          "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\08-zavisimosti-moduley.html",
-          "sha256": "3c1f104e6cc35ea4c75bc262a686709d127832a60f01b5d0b423d09f2cc8ab2d",
-          "bytes": 1282379
+          "path": "/tmp/mw-archify-final/08-zavisimosti-moduley.html",
+          "sha256": "c59f03ea05ed387035b8623a0e3eb34a9f9ae71d407bf008c6c7c023694648a2",
+          "bytes": 1285866
         },
         "state": {
           "detail": "read",
@@ -593,7 +530,7 @@
         },
         "chrome": {
           "status": "available",
-          "executable": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
+          "executable": "/tmp/chromium"
         },
         "diagnostics": [],
         "containment": {
@@ -620,8 +557,8 @@
               "primaryLabelCollisions": [],
               "primaryLabelCheckStatus": "checked",
               "ok": true,
-              "readerWidth": 1361,
-              "diagramWidth": 1331,
+              "readerWidth": 1370,
+              "diagramWidth": 1340,
               "pageComposition": {
                 "bodyPaddingPx": 12,
                 "headerPx": 103,
@@ -630,10 +567,10 @@
                 "cardsPx": 0,
                 "viewBoxHeight": 1129
               },
-              "viewBoxWidth": 1437,
-              "minimumProjectedNodeTextPx": 10.003340292275574,
-              "minimumProjectedNonEdgeTextPx": 10.003340292275574,
-              "minimumProjectedEdgeTextPx": 10.18858733472512,
+              "viewBoxWidth": 1447,
+              "minimumProjectedNodeTextPx": 10.001382170006911,
+              "minimumProjectedNonEdgeTextPx": 10.001382170006911,
+              "minimumProjectedEdgeTextPx": 10.186592950932964,
               "minimumProjectedNodeText": "Вход в HTTP",
               "minimumProjectedNodeTextDetail": "boundary",
               "minimumProjectedNodeTextOwner": {
@@ -674,8 +611,8 @@
               "primaryLabelCollisions": [],
               "primaryLabelCheckStatus": "checked",
               "ok": true,
-              "readerWidth": 1361,
-              "diagramWidth": 1331,
+              "readerWidth": 1370,
+              "diagramWidth": 1340,
               "pageComposition": {
                 "bodyPaddingPx": 64,
                 "headerPx": 111,
@@ -684,10 +621,10 @@
                 "cardsPx": 0,
                 "viewBoxHeight": 1129
               },
-              "viewBoxWidth": 1437,
-              "minimumProjectedNodeTextPx": 10.003340292275574,
-              "minimumProjectedNonEdgeTextPx": 10.003340292275574,
-              "minimumProjectedEdgeTextPx": 10.18858733472512,
+              "viewBoxWidth": 1447,
+              "minimumProjectedNodeTextPx": 10.001382170006911,
+              "minimumProjectedNonEdgeTextPx": 10.001382170006911,
+              "minimumProjectedEdgeTextPx": 10.186592950932964,
               "minimumProjectedNodeText": "Вход в HTTP",
               "minimumProjectedNodeTextDetail": "boundary",
               "minimumProjectedNodeTextOwner": {
@@ -728,8 +665,8 @@
               "primaryLabelCollisions": [],
               "primaryLabelCheckStatus": "checked",
               "ok": true,
-              "readerWidth": 1361,
-              "diagramWidth": 1331,
+              "readerWidth": 1370,
+              "diagramWidth": 1340,
               "pageComposition": {
                 "bodyPaddingPx": 64,
                 "headerPx": 111,
@@ -738,10 +675,10 @@
                 "cardsPx": 0,
                 "viewBoxHeight": 1129
               },
-              "viewBoxWidth": 1437,
-              "minimumProjectedNodeTextPx": 10.003340292275574,
-              "minimumProjectedNonEdgeTextPx": 10.003340292275574,
-              "minimumProjectedEdgeTextPx": 10.18858733472512,
+              "viewBoxWidth": 1447,
+              "minimumProjectedNodeTextPx": 10.001382170006911,
+              "minimumProjectedNonEdgeTextPx": 10.001382170006911,
+              "minimumProjectedEdgeTextPx": 10.186592950932964,
               "minimumProjectedNodeText": "Вход в HTTP",
               "minimumProjectedNodeTextDetail": "boundary",
               "minimumProjectedNodeTextOwner": {
@@ -769,7 +706,7 @@
               "innerWidth": 2048,
               "innerHeight": 1320,
               "scrollWidth": 2048,
-              "scrollHeight": 1324,
+              "scrollHeight": 1323,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -782,8 +719,8 @@
               "primaryLabelCollisions": [],
               "primaryLabelCheckStatus": "checked",
               "ok": true,
-              "readerWidth": 1381,
-              "diagramWidth": 1331,
+              "readerWidth": 1390,
+              "diagramWidth": 1340,
               "pageComposition": {
                 "bodyPaddingPx": 64,
                 "headerPx": 119,
@@ -792,10 +729,10 @@
                 "cardsPx": 0,
                 "viewBoxHeight": 1129
               },
-              "viewBoxWidth": 1437,
-              "minimumProjectedNodeTextPx": 10.003340292275574,
-              "minimumProjectedNonEdgeTextPx": 10.003340292275574,
-              "minimumProjectedEdgeTextPx": 10.18858733472512,
+              "viewBoxWidth": 1447,
+              "minimumProjectedNodeTextPx": 10.001382170006911,
+              "minimumProjectedNonEdgeTextPx": 10.001382170006911,
+              "minimumProjectedEdgeTextPx": 10.186592950932964,
               "minimumProjectedNodeText": "Вход в HTTP",
               "minimumProjectedNodeTextDetail": "boundary",
               "minimumProjectedNodeTextOwner": {
@@ -889,8 +826,8 @@
               "primaryLabelCollisions": [],
               "primaryLabelCheckStatus": "checked",
               "ok": true,
-              "readerWidth": 1361,
-              "diagramWidth": 1331,
+              "readerWidth": 1370,
+              "diagramWidth": 1340,
               "pageComposition": {
                 "bodyPaddingPx": 12,
                 "headerPx": 103,
@@ -899,10 +836,10 @@
                 "cardsPx": 0,
                 "viewBoxHeight": 1129
               },
-              "viewBoxWidth": 1437,
-              "minimumProjectedNodeTextPx": 10.003340292275574,
-              "minimumProjectedNonEdgeTextPx": 10.003340292275574,
-              "minimumProjectedEdgeTextPx": 10.18858733472512,
+              "viewBoxWidth": 1447,
+              "minimumProjectedNodeTextPx": 10.001382170006911,
+              "minimumProjectedNonEdgeTextPx": 10.001382170006911,
+              "minimumProjectedEdgeTextPx": 10.186592950932964,
               "minimumProjectedNodeText": "Вход в HTTP",
               "minimumProjectedNodeTextDetail": "boundary",
               "minimumProjectedNodeTextOwner": {
@@ -943,8 +880,8 @@
               "primaryLabelCollisions": [],
               "primaryLabelCheckStatus": "checked",
               "ok": true,
-              "readerWidth": 1361,
-              "diagramWidth": 1331,
+              "readerWidth": 1370,
+              "diagramWidth": 1340,
               "pageComposition": {
                 "bodyPaddingPx": 64,
                 "headerPx": 111,
@@ -953,10 +890,10 @@
                 "cardsPx": 0,
                 "viewBoxHeight": 1129
               },
-              "viewBoxWidth": 1437,
-              "minimumProjectedNodeTextPx": 10.003340292275574,
-              "minimumProjectedNonEdgeTextPx": 10.003340292275574,
-              "minimumProjectedEdgeTextPx": 10.18858733472512,
+              "viewBoxWidth": 1447,
+              "minimumProjectedNodeTextPx": 10.001382170006911,
+              "minimumProjectedNonEdgeTextPx": 10.001382170006911,
+              "minimumProjectedEdgeTextPx": 10.186592950932964,
               "minimumProjectedNodeText": "Вход в HTTP",
               "minimumProjectedNodeTextDetail": "boundary",
               "minimumProjectedNodeTextOwner": {
@@ -997,8 +934,8 @@
               "primaryLabelCollisions": [],
               "primaryLabelCheckStatus": "checked",
               "ok": true,
-              "readerWidth": 1361,
-              "diagramWidth": 1331,
+              "readerWidth": 1370,
+              "diagramWidth": 1340,
               "pageComposition": {
                 "bodyPaddingPx": 64,
                 "headerPx": 111,
@@ -1007,10 +944,10 @@
                 "cardsPx": 0,
                 "viewBoxHeight": 1129
               },
-              "viewBoxWidth": 1437,
-              "minimumProjectedNodeTextPx": 10.003340292275574,
-              "minimumProjectedNonEdgeTextPx": 10.003340292275574,
-              "minimumProjectedEdgeTextPx": 10.18858733472512,
+              "viewBoxWidth": 1447,
+              "minimumProjectedNodeTextPx": 10.001382170006911,
+              "minimumProjectedNonEdgeTextPx": 10.001382170006911,
+              "minimumProjectedEdgeTextPx": 10.186592950932964,
               "minimumProjectedNodeText": "Вход в HTTP",
               "minimumProjectedNodeTextDetail": "boundary",
               "minimumProjectedNodeTextOwner": {
@@ -1038,7 +975,7 @@
               "innerWidth": 2048,
               "innerHeight": 1320,
               "scrollWidth": 2048,
-              "scrollHeight": 1324,
+              "scrollHeight": 1323,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -1051,8 +988,8 @@
               "primaryLabelCollisions": [],
               "primaryLabelCheckStatus": "checked",
               "ok": true,
-              "readerWidth": 1381,
-              "diagramWidth": 1331,
+              "readerWidth": 1390,
+              "diagramWidth": 1340,
               "pageComposition": {
                 "bodyPaddingPx": 64,
                 "headerPx": 119,
@@ -1061,10 +998,10 @@
                 "cardsPx": 0,
                 "viewBoxHeight": 1129
               },
-              "viewBoxWidth": 1437,
-              "minimumProjectedNodeTextPx": 10.003340292275574,
-              "minimumProjectedNonEdgeTextPx": 10.003340292275574,
-              "minimumProjectedEdgeTextPx": 10.18858733472512,
+              "viewBoxWidth": 1447,
+              "minimumProjectedNodeTextPx": 10.001382170006911,
+              "minimumProjectedNonEdgeTextPx": 10.001382170006911,
+              "minimumProjectedEdgeTextPx": 10.186592950932964,
               "minimumProjectedNodeText": "Вход в HTTP",
               "minimumProjectedNodeTextDetail": "boundary",
               "minimumProjectedNodeTextOwner": {
@@ -1110,8 +1047,8 @@
               "primaryLabelCollisions": [],
               "primaryLabelCheckStatus": "checked",
               "ok": true,
-              "readerWidth": 1361,
-              "diagramWidth": 1331,
+              "readerWidth": 1370,
+              "diagramWidth": 1340,
               "pageComposition": {
                 "bodyPaddingPx": 12,
                 "headerPx": 103,
@@ -1120,10 +1057,10 @@
                 "cardsPx": 0,
                 "viewBoxHeight": 1129
               },
-              "viewBoxWidth": 1437,
-              "minimumProjectedNodeTextPx": 10.003340292275574,
-              "minimumProjectedNonEdgeTextPx": 10.003340292275574,
-              "minimumProjectedEdgeTextPx": 10.18858733472512,
+              "viewBoxWidth": 1447,
+              "minimumProjectedNodeTextPx": 10.001382170006911,
+              "minimumProjectedNonEdgeTextPx": 10.001382170006911,
+              "minimumProjectedEdgeTextPx": 10.186592950932964,
               "minimumProjectedNodeText": "Вход в HTTP",
               "minimumProjectedNodeTextDetail": "boundary",
               "minimumProjectedNodeTextOwner": {
@@ -1164,8 +1101,8 @@
               "primaryLabelCollisions": [],
               "primaryLabelCheckStatus": "checked",
               "ok": true,
-              "readerWidth": 1361,
-              "diagramWidth": 1331,
+              "readerWidth": 1370,
+              "diagramWidth": 1340,
               "pageComposition": {
                 "bodyPaddingPx": 64,
                 "headerPx": 111,
@@ -1174,10 +1111,10 @@
                 "cardsPx": 0,
                 "viewBoxHeight": 1129
               },
-              "viewBoxWidth": 1437,
-              "minimumProjectedNodeTextPx": 10.003340292275574,
-              "minimumProjectedNonEdgeTextPx": 10.003340292275574,
-              "minimumProjectedEdgeTextPx": 10.18858733472512,
+              "viewBoxWidth": 1447,
+              "minimumProjectedNodeTextPx": 10.001382170006911,
+              "minimumProjectedNonEdgeTextPx": 10.001382170006911,
+              "minimumProjectedEdgeTextPx": 10.186592950932964,
               "minimumProjectedNodeText": "Вход в HTTP",
               "minimumProjectedNodeTextDetail": "boundary",
               "minimumProjectedNodeTextOwner": {
@@ -1218,8 +1155,8 @@
               "primaryLabelCollisions": [],
               "primaryLabelCheckStatus": "checked",
               "ok": true,
-              "readerWidth": 1361,
-              "diagramWidth": 1331,
+              "readerWidth": 1370,
+              "diagramWidth": 1340,
               "pageComposition": {
                 "bodyPaddingPx": 64,
                 "headerPx": 111,
@@ -1228,10 +1165,10 @@
                 "cardsPx": 0,
                 "viewBoxHeight": 1129
               },
-              "viewBoxWidth": 1437,
-              "minimumProjectedNodeTextPx": 10.003340292275574,
-              "minimumProjectedNonEdgeTextPx": 10.003340292275574,
-              "minimumProjectedEdgeTextPx": 10.18858733472512,
+              "viewBoxWidth": 1447,
+              "minimumProjectedNodeTextPx": 10.001382170006911,
+              "minimumProjectedNonEdgeTextPx": 10.001382170006911,
+              "minimumProjectedEdgeTextPx": 10.186592950932964,
               "minimumProjectedNodeText": "Вход в HTTP",
               "minimumProjectedNodeTextDetail": "boundary",
               "minimumProjectedNodeTextOwner": {
@@ -1259,7 +1196,7 @@
               "innerWidth": 2048,
               "innerHeight": 1320,
               "scrollWidth": 2048,
-              "scrollHeight": 1324,
+              "scrollHeight": 1323,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -1272,8 +1209,8 @@
               "primaryLabelCollisions": [],
               "primaryLabelCheckStatus": "checked",
               "ok": true,
-              "readerWidth": 1381,
-              "diagramWidth": 1331,
+              "readerWidth": 1390,
+              "diagramWidth": 1340,
               "pageComposition": {
                 "bodyPaddingPx": 64,
                 "headerPx": 119,
@@ -1282,10 +1219,10 @@
                 "cardsPx": 0,
                 "viewBoxHeight": 1129
               },
-              "viewBoxWidth": 1437,
-              "minimumProjectedNodeTextPx": 10.003340292275574,
-              "minimumProjectedNonEdgeTextPx": 10.003340292275574,
-              "minimumProjectedEdgeTextPx": 10.18858733472512,
+              "viewBoxWidth": 1447,
+              "minimumProjectedNodeTextPx": 10.001382170006911,
+              "minimumProjectedNonEdgeTextPx": 10.001382170006911,
+              "minimumProjectedEdgeTextPx": 10.186592950932964,
               "minimumProjectedNodeText": "Вход в HTTP",
               "minimumProjectedNodeTextDetail": "boundary",
               "minimumProjectedNodeTextOwner": {
@@ -1324,113 +1261,51 @@
     "requested": true,
     "ran": true
   },
-  "diagnostics": [
-    {
-      "code": "repository-evidence/comment-only-citation",
-      "severity": "warning",
-      "message": "/components/5/sources/0 cites only comments or blank lines (apps/server/src/ai.rs:1); cite executable code or a live call site for behavior claims.",
-      "subject": {
-        "surface": "repository-evidence",
-        "path": "/components/5/sources/0",
-        "diagramType": "architecture",
-        "collection": "components",
-        "nodeId": "ai",
-        "componentId": "ai"
-      },
-      "evidence": {
-        "sourcePath": "apps/server/src/ai.rs",
-        "line": 1,
-        "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e"
-      },
-      "supportedFixes": [
-        "expand or move the cited range to include executable code or the live call site"
-      ]
-    },
-    {
-      "code": "repository-evidence/comment-only-citation",
-      "severity": "warning",
-      "message": "/components/12/sources/0 cites only comments or blank lines (apps/server/src/restore.rs:1); cite executable code or a live call site for behavior claims.",
-      "subject": {
-        "surface": "repository-evidence",
-        "path": "/components/12/sources/0",
-        "diagramType": "architecture",
-        "collection": "components",
-        "nodeId": "restore",
-        "componentId": "restore"
-      },
-      "evidence": {
-        "sourcePath": "apps/server/src/restore.rs",
-        "line": 1,
-        "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e"
-      },
-      "supportedFixes": [
-        "expand or move the cited range to include executable code or the live call site"
-      ]
-    },
-    {
-      "code": "repository-evidence/comment-only-citation",
-      "severity": "warning",
-      "message": "/components/13/sources/0 cites only comments or blank lines (apps/server/src/operations.rs:15); cite executable code or a live call site for behavior claims.",
-      "subject": {
-        "surface": "repository-evidence",
-        "path": "/components/13/sources/0",
-        "diagramType": "architecture",
-        "collection": "components",
-        "nodeId": "operations",
-        "componentId": "operations"
-      },
-      "evidence": {
-        "sourcePath": "apps/server/src/operations.rs",
-        "line": 15,
-        "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e"
-      },
-      "supportedFixes": [
-        "expand or move the cited range to include executable code or the live call site"
-      ]
-    },
-    {
-      "code": "repository-evidence/comment-only-citation",
-      "severity": "warning",
-      "message": "/components/15/sources/0 cites only comments or blank lines (apps/server/src/ai/openai.rs:1); cite executable code or a live call site for behavior claims.",
-      "subject": {
-        "surface": "repository-evidence",
-        "path": "/components/15/sources/0",
-        "diagramType": "architecture",
-        "collection": "components",
-        "nodeId": "llm",
-        "componentId": "llm"
-      },
-      "evidence": {
-        "sourcePath": "apps/server/src/ai/openai.rs",
-        "line": 1,
-        "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e"
-      },
-      "supportedFixes": [
-        "expand or move the cited range to include executable code or the live call site"
-      ]
-    }
-  ],
+  "diagnostics": [],
   "evidence": {
-    "receipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\08-zavisimosti-moduley.finalize.json",
-    "summaryReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\08-zavisimosti-moduley.finalize-summary.json",
-    "browserCheckReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\08-zavisimosti-moduley.browser-check.json"
+    "receipt": "/tmp/mw-archify-final/08-zavisimosti-moduley.finalize.json",
+    "summaryReceipt": "/tmp/mw-archify-final/08-zavisimosti-moduley.finalize-summary.json",
+    "browserCheckReceipt": "/tmp/mw-archify-final/08-zavisimosti-moduley.browser-check.json"
   },
   "visualReview": "not-requested",
   "repositoryReferences": {
     "status": "verified",
-    "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e",
-    "count": 17
+    "revision": "8af59f10dcffedcfde637c4baa015609471b5a50",
+    "count": 20
   },
-  "finishedAt": "2026-12-24T18:20:25.042Z",
-  "durationMs": 5307,
+  "codeAnalysisOffer": {
+    "action": "offer-code-analysis",
+    "reason": "Archify’s built-in Architecture Diagnosis adds component findings, a radial star map, and a rotatable 3D view of repository dependencies.",
+    "instruction": "Use the referenced pitch once per repository and wait for consent before starting.",
+    "dependencies": "installed",
+    "diagramButton": true,
+    "quality": "showcase",
+    "start": {
+      "argv": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/tmp/mw-archify/.agents/skills/archify/bin/archify.mjs",
+        "start",
+        "/tmp/mw-archify",
+        "--ir",
+        "/tmp/mw-archify-final/08-zavisimosti-moduley.json",
+        "--quality",
+        "showcase"
+      ]
+    },
+    "linkedDiagrams": true,
+    "reference": "references/delivery-contract.md#architecture-diagnosis-offer"
+  },
+  "finishedAt": "2026-12-26T00:05:10.459Z",
+  "durationMs": 12607,
   "update": {
-    "status": "current",
-    "installedVersion": "3.4.0",
-    "availableVersion": "3.4.0",
+    "status": "unavailable",
+    "installedVersion": null,
+    "availableVersion": null,
     "releaseNotes": null,
-    "checkedAt": "2026-12-24T18:19:27.506Z",
-    "source": "cache",
+    "checkedAt": null,
+    "source": null,
     "noticeRequired": false,
-    "noticeText": null
+    "noticeText": null,
+    "reason": "cache-unavailable"
   }
 }

@@ -27,7 +27,7 @@
           try { theme = localStorage.getItem('archify-theme'); } catch (_) {}
         }
         if (theme !== 'light' && theme !== 'dark') {
-          theme = 'dark';
+          theme = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
         }
         document.documentElement.setAttribute('data-theme', theme);
       } catch (_) {}
@@ -7556,12 +7556,12 @@ Licensed under the SIL Open Font License, Version 1.1 (full text above).
 
 
 
-    <script id="archify-source-evidence-data" type="application/json">{"schemaVersion":1,"verified":true,"repository":{"url":"https://github.com/UniqueNickname/MeowWave","revision":"fc3758867d14650fb51aac3b69f6b9c51299337e","shortRevision":"fc37588","label":"UniqueNickname/MeowWave","href":"https://github.com/UniqueNickname/MeowWave/tree/fc3758867d14650fb51aac3b69f6b9c51299337e"},"referenceCount":10,"nodes":{"vue":[{"path":"apps/client/src/features/discover-music/model/searchQueue.ts","line":9,"href":"https://github.com/UniqueNickname/MeowWave/blob/fc3758867d14650fb51aac3b69f6b9c51299337e/apps/client/src/features/discover-music/model/searchQueue.ts#L9"}],"tauri":[{"path":"apps/client/src-tauri/src/lib.rs","line":290,"href":"https://github.com/UniqueNickname/MeowWave/blob/fc3758867d14650fb51aac3b69f6b9c51299337e/apps/client/src-tauri/src/lib.rs#L290"},{"path":"apps/client/src-tauri/src/downloads.rs","line":36,"href":"https://github.com/UniqueNickname/MeowWave/blob/fc3758867d14650fb51aac3b69f6b9c51299337e/apps/client/src-tauri/src/downloads.rs#L36"}],"native":[{"path":"packages/native-music/src/lib.rs","line":94,"href":"https://github.com/UniqueNickname/MeowWave/blob/fc3758867d14650fb51aac3b69f6b9c51299337e/packages/native-music/src/lib.rs#L94"}],"ext":[{"path":"packages/native-music/src/provider_registry/central.rs","line":10,"href":"https://github.com/UniqueNickname/MeowWave/blob/fc3758867d14650fb51aac3b69f6b9c51299337e/packages/native-music/src/provider_registry/central.rs#L10"}],"server":[{"path":"apps/server/src/catalog.rs","line":200,"href":"https://github.com/UniqueNickname/MeowWave/blob/fc3758867d14650fb51aac3b69f6b9c51299337e/apps/server/src/catalog.rs#L200"}],"storage":[{"path":"apps/storage/src/delivery.rs","line":396,"href":"https://github.com/UniqueNickname/MeowWave/blob/fc3758867d14650fb51aac3b69f6b9c51299337e/apps/storage/src/delivery.rs#L396"}],"cdb":[{"path":"apps/client/src-tauri/migrations/0020_managed_audio.sql","line":1,"href":"https://github.com/UniqueNickname/MeowWave/blob/fc3758867d14650fb51aac3b69f6b9c51299337e/apps/client/src-tauri/migrations/0020_managed_audio.sql#L1"}]},"claims":[{"path":"/messages/14","text":"PUT /v1/objects/audio (fallback)","sources":[{"path":"apps/storage/src/delivery.rs","line":398,"href":"https://github.com/UniqueNickname/MeowWave/blob/fc3758867d14650fb51aac3b69f6b9c51299337e/apps/storage/src/delivery.rs#L398"}],"edgeKey":"14"},{"path":"/messages/15","text":"регистрация audio_asset · sha256","sources":[{"path":"apps/server/migrations/0051_shared_storage.sql","line":31,"href":"https://github.com/UniqueNickname/MeowWave/blob/fc3758867d14650fb51aac3b69f6b9c51299337e/apps/server/migrations/0051_shared_storage.sql#L31"}],"edgeKey":"15"}]}</script>
+    <script id="archify-source-evidence-data" type="application/json">{"schemaVersion":1,"verified":true,"repository":{"url":"https://github.com/UniqueNickname/MeowWave","revision":"8af59f10dcffedcfde637c4baa015609471b5a50","shortRevision":"8af59f1","label":"UniqueNickname/MeowWave","href":"https://github.com/UniqueNickname/MeowWave/tree/8af59f10dcffedcfde637c4baa015609471b5a50"},"referenceCount":22,"nodes":{"client":[{"path":"apps/client/src-tauri/src/library/storage_audio_sync.rs","line":5,"href":"https://github.com/UniqueNickname/MeowWave/blob/8af59f10dcffedcfde637c4baa015609471b5a50/apps/client/src-tauri/src/library/storage_audio_sync.rs#L5"},{"path":"apps/client/src-tauri/src/downloads/windows/storage_wait.rs","line":65,"href":"https://github.com/UniqueNickname/MeowWave/blob/8af59f10dcffedcfde637c4baa015609471b5a50/apps/client/src-tauri/src/downloads/windows/storage_wait.rs#L65"}],"server":[{"path":"apps/server/src/storage_coordination/download.rs","line":66,"href":"https://github.com/UniqueNickname/MeowWave/blob/8af59f10dcffedcfde637c4baa015609471b5a50/apps/server/src/storage_coordination/download.rs#L66"},{"path":"apps/server/src/sync/push.rs","line":264,"href":"https://github.com/UniqueNickname/MeowWave/blob/8af59f10dcffedcfde637c4baa015609471b5a50/apps/server/src/sync/push.rs#L264"}],"worker":[{"path":"apps/storage/src/worker/external.rs","line":162,"href":"https://github.com/UniqueNickname/MeowWave/blob/8af59f10dcffedcfde637c4baa015609471b5a50/apps/storage/src/worker/external.rs#L162"},{"path":"apps/storage/src/worker/sources/audio.rs","line":247,"href":"https://github.com/UniqueNickname/MeowWave/blob/8af59f10dcffedcfde637c4baa015609471b5a50/apps/storage/src/worker/sources/audio.rs#L247"}],"ext":[{"path":"packages/native-music/src/lib.rs","line":37,"href":"https://github.com/UniqueNickname/MeowWave/blob/8af59f10dcffedcfde637c4baa015609471b5a50/packages/native-music/src/lib.rs#L37"}],"storage":[{"path":"apps/storage/src/worker/external.rs","line":272,"href":"https://github.com/UniqueNickname/MeowWave/blob/8af59f10dcffedcfde637c4baa015609471b5a50/apps/storage/src/worker/external.rs#L272"},{"path":"apps/storage/src/online_cache.rs","line":150,"href":"https://github.com/UniqueNickname/MeowWave/blob/8af59f10dcffedcfde637c4baa015609471b5a50/apps/storage/src/online_cache.rs#L150"}],"local":[{"path":"apps/client/src-tauri/src/downloads/windows/storage_wait.rs","line":23,"href":"https://github.com/UniqueNickname/MeowWave/blob/8af59f10dcffedcfde637c4baa015609471b5a50/apps/client/src-tauri/src/downloads/windows/storage_wait.rs#L23"}]},"claims":[{"path":"/messages/1","text":"Поиск каталога · метаданные","sources":[{"path":"apps/server/src/catalog.rs","line":200,"href":"https://github.com/UniqueNickname/MeowWave/blob/8af59f10dcffedcfde637c4baa015609471b5a50/apps/server/src/catalog.rs#L200"}],"edgeKey":"1"},{"path":"/messages/4","text":"outbox · op_id","sources":[{"path":"apps/client/src-tauri/src/library/storage_audio_sync.rs","line":5,"href":"https://github.com/UniqueNickname/MeowWave/blob/8af59f10dcffedcfde637c4baa015609471b5a50/apps/client/src-tauri/src/library/storage_audio_sync.rs#L5"}],"edgeKey":"4"},{"path":"/messages/5","text":"storage_audio · sync push","sources":[{"path":"apps/server/src/sync/push.rs","line":264,"href":"https://github.com/UniqueNickname/MeowWave/blob/8af59f10dcffedcfde637c4baa015609471b5a50/apps/server/src/sync/push.rs#L264"}],"edgeKey":"5"},{"path":"/messages/7","text":"download/claim","sources":[{"path":"apps/server/src/storage_coordination/download.rs","line":66,"href":"https://github.com/UniqueNickname/MeowWave/blob/8af59f10dcffedcfde637c4baa015609471b5a50/apps/server/src/storage_coordination/download.rs#L66"}],"edgeKey":"7"},{"path":"/messages/8","text":"Lease · target · ticket","sources":[{"path":"apps/server/src/storage_coordination/download.rs","line":66,"href":"https://github.com/UniqueNickname/MeowWave/blob/8af59f10dcffedcfde637c4baa015609471b5a50/apps/server/src/storage_coordination/download.rs#L66"}],"edgeKey":"8"},{"path":"/messages/9","text":"SearchPlan · получить аудио","sources":[{"path":"apps/storage/src/worker/sources/audio.rs","line":247,"href":"https://github.com/UniqueNickname/MeowWave/blob/8af59f10dcffedcfde637c4baa015609471b5a50/apps/storage/src/worker/sources/audio.rs#L247"}],"edgeKey":"9"},{"path":"/messages/11","text":"PUT download · digest","sources":[{"path":"apps/storage/src/worker/external.rs","line":120,"href":"https://github.com/UniqueNickname/MeowWave/blob/8af59f10dcffedcfde637c4baa015609471b5a50/apps/storage/src/worker/external.rs#L120"}],"edgeKey":"11"},{"path":"/messages/12","text":"download/receive · новый fence","sources":[{"path":"apps/server/src/storage_coordination/download.rs","line":145,"href":"https://github.com/UniqueNickname/MeowWave/blob/8af59f10dcffedcfde637c4baa015609471b5a50/apps/server/src/storage_coordination/download.rs#L145"}],"edgeKey":"12"},{"path":"/messages/14","text":"FFprobe → complete · asset","sources":[{"path":"apps/storage/src/worker/external.rs","line":473,"href":"https://github.com/UniqueNickname/MeowWave/blob/8af59f10dcffedcfde637c4baa015609471b5a50/apps/storage/src/worker/external.rs#L473"}],"edgeKey":"14"},{"path":"/messages/16","text":"Scoped status / read ticket","sources":[{"path":"apps/client/src-tauri/src/downloads/windows/storage_wait.rs","line":65,"href":"https://github.com/UniqueNickname/MeowWave/blob/8af59f10dcffedcfde637c4baa015609471b5a50/apps/client/src-tauri/src/downloads/windows/storage_wait.rs#L65"}],"edgeKey":"16"},{"path":"/messages/18","text":"GET · Range","sources":[{"path":"apps/client/src-tauri/src/library/catalog/storage/transfer.rs","line":48,"href":"https://github.com/UniqueNickname/MeowWave/blob/8af59f10dcffedcfde637c4baa015609471b5a50/apps/client/src-tauri/src/library/catalog/storage/transfer.rs#L48"}],"edgeKey":"18"},{"path":"/messages/20","text":"Проверка · managed_audio","sources":[{"path":"apps/client/src-tauri/src/downloads/windows/storage_wait.rs","line":23,"href":"https://github.com/UniqueNickname/MeowWave/blob/8af59f10dcffedcfde637c4baa015609471b5a50/apps/client/src-tauri/src/downloads/windows/storage_wait.rs#L23"}],"edgeKey":"20"}]}</script>
     <script id="archify-i18n-data" type="application/json">{"locale":"ru","messages":{"viewer.kind.frontend":"Фронтенд","viewer.kind.backend":"Бэкенд","viewer.kind.database":"База данных","viewer.kind.cloud":"Облако","viewer.kind.security":"Безопасность","viewer.kind.messagebus":"Шина сообщений","viewer.kind.external":"Внешний","viewer.kind.neutral":"Нейтральный","viewer.kind.node":"Узел","viewer.kind.start":"Начало","viewer.kind.active":"Активно","viewer.kind.waiting":"Ожидание","viewer.kind.decision":"Решение","viewer.kind.success":"Успех","viewer.kind.failure":"Ошибка","viewer.toolbar.actions":"Действия с диаграммой","viewer.diagnosis.button":"Анализ кода","viewer.diagnosis.title":"Диагностика архитектуры","viewer.diagnosis.local":"Встроена в Archify и работает локально","viewer.diagnosis.starMapTitle":"Радиальная звёздная карта","viewer.diagnosis.starMap":"Изучайте зависимости между файлами и функциями на радиальной звёздной карте.","viewer.diagnosis.modelTitle":"Вращаемая 3D-модель","viewer.diagnosis.model":"Вращайте 3D-модель, чтобы увидеть связи между модулями.","viewer.diagnosis.countsTitle":"Проблемы по компонентам","viewer.diagnosis.counts":"Смотрите число проблем в каждом компоненте диаграммы, области с наибольшим числом связей, циклические зависимости и зависимости, которых нет на схеме.","viewer.diagnosis.findingsTitle":"Исходный код и исправления с ИИ","viewer.diagnosis.findings":"Открывайте исходный код для каждой найденной проблемы и поручайте её исправление ИИ.","viewer.diagnosis.ask":"Попросите своего ИИ-помощника:","viewer.diagnosis.prompt":"С помощью Archify создай диаграмму архитектуры этого проекта и запусти диагностику архитектуры.","viewer.diagnosis.copy":"Копировать запрос","viewer.theme.toggle.title":"Переключить тему (T)","viewer.theme.toggle":"Переключить цветовую тему","viewer.theme.dark":"Тёмная","viewer.theme.light":"Светлая","viewer.preset.choose.title":"Выбрать визуальный стиль (S — переключение)","viewer.preset.choose":"Выбрать визуальный стиль","viewer.preset.style":"Стиль","viewer.preset.menu":"Визуальный стиль","viewer.preset.identity":"Визуальная идентичность","viewer.preset.cycles":"переключение","viewer.preset.classic":"Классический","viewer.preset.classic.short":"Классика","viewer.preset.classic.hint":"Стабильный технический стиль по умолчанию","viewer.preset.flow":"Поток сигналов","viewer.preset.flow.short":"Поток","viewer.preset.flow.hint":"Презентация с акцентом на движение","viewer.preset.blueprint":"Чертёж","viewer.preset.blueprint.hint":"Для инженерного обзора","viewer.preset.editorial":"Редакционный","viewer.preset.editorial.hint":"Для публикаций и анонсов","viewer.preset.group.technical":"Инженерные и редакционные","viewer.preset.group.handdrawn":"От руки и иллюстрация","viewer.preset.sketch":"Набросок","viewer.preset.sketch.hint":"Маркерная и меловая доска","viewer.preset.pastel":"Пастель","viewer.preset.pastel.hint":"Мягкий современный скетч","viewer.preset.playbook":"Плейбук","viewer.preset.playbook.hint":"Чёткие иллюстрированные карточки","viewer.preset.notebook":"Блокнот","viewer.preset.notebook.hint":"Миллиметровка и чернила","viewer.preset.badge.signalFlow":"ПОТОК СИГНАЛОВ","viewer.preset.badge.blueprint":"ЧЕРТЁЖ / РЕД. 01","viewer.preset.badge.editorial":"РЕДАКЦИЯ / ЗАМЕТКА","viewer.preset.badge.editorialPlate":"ARCHIFY / ЛИСТ 04","viewer.preset.current":"Визуальный стиль: {style}. Выбрать визуальный стиль","viewer.motion.live":"Динамика","viewer.motion.still":"Статика","viewer.motion.pause":"Приостановить анимацию","viewer.motion.resume":"Возобновить анимацию","viewer.motion.reduced":"Анимация приостановлена: включено уменьшение движения","viewer.motion.hidden":"Анимация приостановлена, пока страница скрыта","viewer.motion.yielding":"Приостановить анимацию; сейчас уступает: {owner}","viewer.motion.yielding.title":"Динамический просмотр включён · уступает: {owner}","viewer.owner.route":"Построение маршрута","viewer.owner.lens":"Семантическая линза","viewer.owner.relationship":"Предпросмотр связей","viewer.owner.intent":"Трассировка намерения","viewer.owner.focus":"семантический фокус","viewer.owner.legend":"предпросмотр легенды","viewer.owner.reader":"взаимодействие читателя","viewer.present.enter":"Открыть режим презентации","viewer.present.enter.title":"Режим презентации (F)","viewer.present.exit":"Выйти из режима презентации","viewer.present.exit.title":"Выйти из режима презентации (F или Escape)","viewer.present.present":"Презентация","viewer.present.exit.label":"Выход","viewer.export.button":"Экспорт","viewer.export.button.title":"Экспортировать диаграмму (E)","viewer.export.diagram":"Экспортировать диаграмму","viewer.export.menu":"Экспорт","viewer.export.subtitle":"Портативные, аккуратные файлы","viewer.export.share":"Поделиться","viewer.export.shareCard":"карточки для публикации","viewer.export.routeShareCard":"Карточка маршрута","viewer.export.reachShareCard":"Карточка достижимости","viewer.export.copyDiagram":"Копировать диаграмму","viewer.export.clipboardPng":"PNG в буфер обмена","viewer.export.raster":"Растровые изображения","viewer.export.image":"Изображения","viewer.export.lossless":"Без потерь","viewer.export.compact":"Компактное","viewer.export.modern":"Современное","viewer.export.vectorMotion":"Вектор и анимация","viewer.export.vectorMotion.heading":"Вектор и анимация","viewer.export.editable":"Редактируемый вектор","viewer.export.svg.auto":"SVG · Авто","viewer.export.svg.auto.hint":"Под тему страницы","viewer.export.svg.light":"SVG · Светлая","viewer.export.svg.light.hint":"Всегда светлая","viewer.export.svg.dark":"SVG · Тёмная","viewer.export.svg.dark.hint":"Всегда тёмная","viewer.export.excalidraw":"Excalidraw (.excalidraw)","viewer.export.excalidraw.hint":"Редактируемые фигуры и текст","viewer.export.motion6s":"Анимация 6 с","viewer.export.unsupported":"Не поддерживается этим браузером","viewer.export.clipboardUnsupported":"Этот браузер не поддерживает запись изображений в буфер обмена","viewer.export.clipboardUnsupported.short":"Запись изображений в буфер обмена не поддерживается в этом браузере.","viewer.export.motionUnavailable":"Запись анимации недоступна в этом браузере","viewer.export.webmUnavailable":"WebM недоступен в этом браузере","viewer.export.failed":"Ошибка экспорта: {message}","viewer.export.unknownVariant":"Неизвестный вариант карточки: {variant}","viewer.export.routeRequired":"Сначала постройте маршрут, затем экспортируйте карточку маршрута","viewer.export.reachRequired":"Сначала проследите достижимость, затем экспортируйте карточку достижимости","viewer.export.unknown":"неизвестно","viewer.export.routeFailed":"Не удалось экспортировать карточку маршрута: {message}","viewer.export.reachFailed":"Не удалось экспортировать карточку достижимости: {message}","viewer.export.copyFailed":"Не удалось скопировать: {message}","viewer.export.copiedPng":"PNG скопирован в буфер обмена","viewer.export.downloadedRoute":"Карточка маршрута загружена","viewer.export.downloadedReach":"Карточка достижимости загружена","viewer.export.downloadedWebm":"WebM загружен","viewer.export.recording":"Запись 6 секунд анимации…","viewer.export.card.routeSummary.one":"Маршрут: {source} → {target} · {count} переход","viewer.export.card.routeSummary.other":"Маршрут: {source} → {target} · переходов: {count}","viewer.export.card.reachSummary":"Достижимость {direction} от {origin} · {nodes} · {links} · макс. {hops}","viewer.export.card.node.one":"{count} узел","viewer.export.card.node.other":"узлов: {count}","viewer.export.card.link.one":"{count} связь","viewer.export.card.link.other":"связей: {count}","viewer.export.card.hop.one":"{count} переход","viewer.export.card.hop.other":"переходов: {count}","viewer.export.card.routeBadge":"ARCHIFY · МАРШРУТ · {hops}","viewer.export.card.reachBadge":"ARCHIFY · ДОСТИЖИМОСТЬ · {direction}","viewer.export.direction.upstream":"вверх","viewer.export.direction.downstream":"вниз","viewer.export.error.canvasUnavailable":"Canvas недоступен для {label}","viewer.export.error.contextUnavailable":"2D-контекст Canvas недоступен для {label}","viewer.export.error.toBlobUnavailable":"canvas.toBlob недоступен для {label}","viewer.export.error.toBlobNull":"canvas.toBlob не вернул данные для {label}","viewer.export.error.variantsCombined":"Варианты карточки нельзя комбинировать","viewer.export.error.viewerState":"Не удалось убрать временное состояние просмотра при экспорте карточки","viewer.export.error.routeState":"Не удалось безопасно сохранить построенный маршрут при экспорте карточки","viewer.export.error.reachState":"Не удалось безопасно сохранить заданную достижимость при экспорте карточки","viewer.export.error.webmRequirements":"Экспорт анимации в WebM требует анимации трассировки и поддержки MediaRecorder в браузере","viewer.export.error.mediaRecorder":"Сбой MediaRecorder","viewer.export.error.emptyWebm":"MediaRecorder создал пустой WebM","viewer.export.error.webmBackground":"Не удалось загрузить фон SVG для экспорта WebM","viewer.guide.title":"Изучите систему","viewer.focus.selectedNodes":"Выбрано узлов: {count}","viewer.guide.eyebrow":"Справка по диаграмме","viewer.guide.close":"Закрыть справку","viewer.guide.inspecting":"Анализ семантики диаграммы","viewer.guide.actions":"Действия по изучению диаграммы","viewer.guide.find":"Найти любой узел","viewer.guide.find.hint":"Поиск по меткам, ролям, типам и стабильным ID.","viewer.guide.route":"Построить маршрут","viewer.guide.route.aria":"Построить направленный маршрут","viewer.guide.route.hint":"Узнайте, как два семантических узла связаны в заданном направлении.","viewer.guide.map":"Вся система","viewer.guide.map.hint":"Откройте семантический радар с живым видом и стабильными узлами.","viewer.guide.lens":"Сравнить семантические типы","viewer.guide.lens.hint":"Подсчитайте роли, покажите их связи и сравните прямые заданные связи.","viewer.guide.present":"Открыть режим презентации","viewer.guide.present.hint":"Отдайте диаграмме весь экран, не меняя экспорт.","viewer.guide.shortcuts":"Дополнительные горячие клавиши","viewer.guide.shortcut.export":"Экспорт","viewer.guide.shortcut.theme":"Тема","viewer.guide.shortcut.style":"Стиль","viewer.guide.shortcut.reset":"Сброс","viewer.guide.shortcut.zoomIn":"Приблизить","viewer.guide.shortcut.zoomOut":"Отдалить","viewer.guide.shortcut.close":"Закрыть","viewer.guide.credit":"Archify пригодился? Поставьте звезду на GitHub","viewer.guide.star":"Звезда","viewer.feedback.label":"Отзывы и поддержка","viewer.feedback.tagline":"Превращайте всё, что хотите понять, спланировать или показать, в интерактивную схему.","viewer.feedback.trigger":"Отзыв","viewer.feedback.issue":"Открыть issue","viewer.feedback.issueHint":"Сообщить об ошибке или идее","viewer.feedback.email":"Написать письмо","viewer.feedback.copyEmail":"Скопировать email","viewer.feedback.starPrompt":"Если Archify помог","viewer.feedback.star":"Поставить Star","viewer.feedback.starLabel":"Поставить звезду Archify на GitHub","viewer.feedback.starTitle":"Поддержать Archify на GitHub","viewer.feedback.starBody":"Каждая звезда помогает нам развивать и открыто делиться проектом.","viewer.guide.facts":"{nodes} · {relationships}","viewer.guide.fact.node.one":"{count} семантический узел","viewer.guide.fact.node.other":"Семантических узлов: {count}","viewer.guide.fact.relationship.one":"{count} связь","viewer.guide.fact.relationship.other":"Связей: {count}","viewer.guide.open":"Открыть справку","viewer.finder.title":"Найти узел","viewer.finder.close":"Закрыть поиск узлов","viewer.finder.placeholder":"Поиск по меткам или ID","viewer.finder.search":"Поиск узлов диаграммы","viewer.finder.results":"Узлы диаграммы","viewer.finder.empty":"Совпадений нет","viewer.finder.result.focus":"Фокус: {label}","viewer.finder.result.routeStart":"Выбрать {label} началом маршрута","viewer.finder.result.routeTarget":"Выбрать {label} целью маршрута, {links}","viewer.finder.status.empty":"Совпадений нет","viewer.finder.status.count.one":"{count} совпадение","viewer.finder.status.count.other":"Совпадений: {count}","viewer.finder.noun.nodes":"узлов","viewer.finder.link.one":"{count} связь","viewer.finder.link.other":"Связей: {count}","viewer.finder.result.focus.one":"Фокус: {label}, {count} смежная связь","viewer.finder.result.focus.other":"Фокус: {label}, смежных связей: {count}","viewer.finder.status.filtered":"{noun}: {visible} из {available}","viewer.finder.status.all":"Всего {noun}: {available}","viewer.passport.eyebrow":"Семантический паспорт","viewer.passport.metadata":"Метаданные узла","viewer.passport.evidence":"Проверенные источники","viewer.passport.verified":"Проверенный источник","viewer.passport.verificationScope":"Проверено по локальному Git на закреплённой ревизии. Удалённый доступ не проверялся.","viewer.passport.payload":"Полезная нагрузка","viewer.passport.payload.role.request":"Запрос","viewer.passport.payload.role.response":"Ответ","viewer.passport.payload.role.flow":"Поток","viewer.passport.payload.diff":"{added} добавлено · {removed} удалено · {modified} изменено · {unchanged} без изменений","viewer.passport.payload.unchanged":"Полей без изменений: {count}","viewer.passport.payload.sample":"Пример полезной нагрузки (только чтение)","viewer.passport.payload.after":"Полезная нагрузка после этого изменения (только чтение)","viewer.passport.payload.before":"Полезная нагрузка до этого изменения (только чтение)","viewer.passport.payload.field.added":"Добавлено {path}: {after}","viewer.passport.payload.field.removed":"Удалено {path}: {before}","viewer.passport.payload.field.modified":"Изменено {path}: {before} → {after}","viewer.passport.payload.field.unchanged":"{path}: {after}","viewer.passport.reach":"Достижимость","viewer.passport.reach.trace":"Проследить достижимость","viewer.passport.upstream":"Вверх","viewer.passport.downstream":"Вниз","viewer.passport.upstream.trace":"Проследить достижимость вверх по связям","viewer.passport.downstream.trace":"Проследить достижимость вниз по связям","viewer.passport.close":"Закрыть семантический паспорт","viewer.passport.move":"Переместить семантический паспорт. Перетащите, используйте стрелки или нажмите Home для сброса.","viewer.passport.copy":"Скопировать ссылку","viewer.passport.copy.focus":"Скопировать ссылку на узел в фокусе","viewer.passport.relations":"Связи","viewer.passport.relations.show":"Показать связи","viewer.passport.relations.hide":"Скрыть связи","viewer.passport.relations.list":"Связи узла","viewer.passport.copyRelation":"Копировать связь","viewer.passport.copyNode":"Копировать узел","viewer.passport.copyPinned":"Скопировать ссылку на закреплённую связь","viewer.passport.copySource":"Скопировать ссылку на исходный узел","viewer.passport.copy.focused.success":"Ссылка на узел в фокусе скопирована","viewer.passport.copy.pinned.success":"Ссылка на закреплённую связь скопирована","viewer.passport.copy.focused.failed":"Не удалось скопировать ссылку на узел в фокусе","viewer.passport.copy.pinned.failed":"Не удалось скопировать ссылку на закреплённую связь","viewer.passport.relationship.none":"Связей нет","viewer.passport.relationship.count.one":"{count} связь","viewer.passport.relationship.count.other":"Связей: {count}","viewer.passport.relationship.show.one":"Показать {count} связь","viewer.passport.relationship.show.other":"Показать связи ({count})","viewer.passport.relationship.summary":"Исходящих: {out} · входящих: {in}{loops}","viewer.passport.relationship.loops":" · петель: {count}","viewer.passport.relationship.explorer":"Обзор прямых связей","viewer.passport.relationship.help":"Стрелки — перебор связей. Enter или пробел — закрепить, Escape — сбросить.","viewer.passport.relationship.loopsBack":"замыкается","viewer.passport.relationship.connectsTo":"ведёт к","viewer.passport.relationship.connectsFrom":"идёт от","viewer.passport.relationship.pinned":"Закреплённая связь · {from} → {to} · {label}","viewer.passport.relationship.inspect":"Связь {index} из {total}: {from} → {to}, {label}. Enter — подробности.","viewer.passport.relationship.group.out":"Исходящие","viewer.passport.relationship.group.in":"Входящие","viewer.passport.relationship.group.loop":"Петли","viewer.passport.relationship.row":"{group}: {relationship}, {neighbor}","viewer.passport.relationship.direction.out":"ИСХ →","viewer.passport.relationship.direction.in":"← ВХ","viewer.passport.relationship.direction.loop":"ПЕТЛЯ","viewer.passport.sourceCount.one":"{count} проверенная ссылка на источник","viewer.passport.sourceCount.other":"Ссылок на проверенные источники: {count}","viewer.passport.repository.open":"Открыть проверенную ревизию репозитория {revision}","viewer.passport.source.open":"Открыть проверенный источник {path} на ревизии {revision}","viewer.passport.source.openLink":"Открыть ↗","viewer.passport.reach.upstream.one":"Проследить вверх по связям · узлов: {count}","viewer.passport.reach.upstream.other":"Проследить вверх по связям · узлов: {count}","viewer.passport.reach.downstream.one":"Проследить вниз по связям · узлов: {count}","viewer.passport.reach.downstream.other":"Проследить вниз по связям · узлов: {count}","viewer.passport.reach.noUpstream":"Нет узлов выше по связям","viewer.passport.reach.noDownstream":"Нет узлов ниже по связям","viewer.passport.reach.status":"{direction} · узлов: {nodes} · связей: {links} · макс. переходов: {hops}","viewer.route.eyebrow":"Маршрут","viewer.route.start":"Выберите начало пути","viewer.route.start.find":"Найти начало","viewer.route.start.find.aria":"Найти начало маршрута","viewer.route.copy":"Скопировать ссылку","viewer.route.copy.aria":"Скопировать ссылку на маршрут","viewer.route.clear":"Очистить","viewer.route.clear.aria":"Очистить маршрут","viewer.route.traced":"Маршрут","viewer.route.pickTwo":"Выберите два узла на диаграмме","viewer.route.pickOne":"Выберите узел на диаграмме","viewer.route.controls":"Управление проходом по маршруту","viewer.route.previous":"Предыдущая позиция","viewer.route.play":"Запустить проход","viewer.route.pause":"Приостановить проход","viewer.route.replay":"Повторить проход","viewer.route.next":"Следующая позиция","viewer.route.journey":"Проход","viewer.route.pause.label":"Пауза","viewer.route.replay.label":"Повтор","viewer.route.overview":"Обзор","viewer.route.overview.aria":"Показать весь маршрут","viewer.route.instructions":"Сначала выберите начало, затем конец. Маршрут идёт по стрелкам.","viewer.route.destination":"Куда ведёт путь из узла «{label}»?","viewer.route.destination.find":"Найти цель","viewer.route.destination.find.aria":"Найти достижимую цель маршрута","viewer.route.differentDestination":"Выбрать другую цель","viewer.route.distinct":"Выберите два разных узла.","viewer.route.unreachable":"Нельзя достичь узла «{label}»","viewer.route.unreachable.detail":"Узел «{target}» недостижим из узла «{source}» по стрелкам. Выберите подсвеченный узел.","viewer.route.start.instructions":"Теперь выберите конец. Подсветятся только достижимые узлы.","viewer.route.copy.success":"Ссылка на маршрут скопирована","viewer.route.copy.failed":"Не удалось скопировать ссылку на маршрут","viewer.route.position":"Позиция маршрута {index} из {total}: {label}","viewer.route.step":"Шаг {index} из {total} · {phase} · {label}","viewer.route.motionRequired":"Автоматический проход требует режима «Динамика»","viewer.route.trigger.clear":"Очистить маршрут","viewer.route.overview.status":"{nodes} · {hops} · кратчайший маршрут","viewer.route.overview.node.one":"{count} узел","viewer.route.overview.node.other":"Узлов: {count}","viewer.route.overview.hop.one":"{count} переход","viewer.route.overview.hop.other":"Переходов: {count}","viewer.route.phase.playing":"Воспроизведение","viewer.route.phase.complete":"Завершено","viewer.route.phase.inspecting":"Просмотр","viewer.route.destination.count.one":"Доступна {count} достижимая цель. Выберите подсвеченный узел.","viewer.route.destination.count.other":"Достижимых целей: {count}. Выберите подсвеченный узел.","viewer.route.noOutgoing":"Из этого узла не выходит ни одна стрелка. Очистите выбор и выберите другое начало.","viewer.route.result.title":"{source} → {target}","viewer.route.finder.source.title":"Выбрать начало маршрута","viewer.route.finder.source.placeholder":"Поиск источников маршрута","viewer.route.finder.source.empty":"Источников маршрута не найдено","viewer.route.finder.source.results":"Узлы, с которых можно начать маршрут","viewer.route.finder.source.noun":"источников маршрута","viewer.route.finder.source.badge":"начало","viewer.route.finder.target.title":"Цель из {label}","viewer.route.finder.target.placeholder":"Поиск достижимых целей","viewer.route.finder.target.empty":"Достижимых целей не найдено","viewer.route.finder.target.results":"Достижимые цели маршрута","viewer.route.finder.target.noun":"достижимых целей","viewer.route.hop.one":"{count} переход","viewer.route.hop.other":"Переходов: {count}","viewer.lens.eyebrow":"Семантическая линза","viewer.lens.title":"Сравнить роли системы","viewer.lens.close":"Закрыть семантическую линзу","viewer.lens.instruction":"Выберите до двух семантических типов. Один показывает его реальные связи; два сравнивают только прямые заданные связи.","viewer.lens.kinds":"Семантические типы","viewer.lens.choose":"Выберите тип, чтобы увидеть его узлы и смежные связи.","viewer.lens.copy":"Скопировать ссылку на семантическую линзу","viewer.lens.clear":"Сбросить семантическую линзу","viewer.lens.open":"Открыть семантическую линзу","viewer.lens.openActive":"Открыть активную семантическую линзу","viewer.lens.legend":"Семантическая легенда","viewer.lens.legend.inspect.one":"Просмотр: {label}, {count} узел","viewer.lens.legend.inspect.other":"Просмотр: {label}, узлов: {count}","viewer.lens.kind.count.one":"{label} · {count} узел","viewer.lens.kind.count.other":"{label} · узлов: {count}","viewer.lens.compare.one":"{first} → {second}: {forward} · {second} → {first}: {reverse} · прямых связей: {count}","viewer.lens.compare.other":"{first} → {second}: {forward} · {second} → {first}: {reverse} · прямых связей: {count}","viewer.lens.single":"{nodes} · {relationships} · связанные узлы остаются видимыми","viewer.lens.node.one":"{label} · {count} узел","viewer.lens.node.other":"{label} · узлов: {count}","viewer.lens.relationship.one":"{count} смежная связь","viewer.lens.relationship.other":"смежных связей: {count}","viewer.radar.title":"Семантический радар","viewer.radar.building":"Построение обзора","viewer.radar.openFull":"Открыть полный семантический радар","viewer.radar.open":"Открыть радар","viewer.radar.close":"Закрыть семантический радар","viewer.radar.surface":"Обзор диаграммы. Щёлкните узел, чтобы сфокусироваться, или панорамируйте стрелками.","viewer.radar.click":"Щёлкнуть узел","viewer.radar.drag":"Перетащите для панорамирования","viewer.radar.space":"Семантическому радару нужно больше места на карте.","viewer.radar.nodes":"Узлы семантического радара","viewer.radar.focus":"Фокус: {label} (семантический радар)","viewer.radar.status":"Узлов: {count} · {viewport}","viewer.radar.fullMap":"Узлов: {count} · вся карта","viewer.radar.compacted":"Радар свёрнут, чтобы не перекрывать семантический паспорт и элементы управления картой.","viewer.radar.cancelWaiting":"Отменить ожидание радаром места на карте","viewer.radar.needsSpace":"Радару нужно больше видимого места на карте","viewer.radar.viewport.full":"вся карта","viewer.radar.viewport.width":"ширина {percent}%","viewer.radar.viewport.scale":"масштаб {percent}%","viewer.nav.controls":"Управление видом диаграммы","viewer.nav.route":"Построить направленный маршрут","viewer.nav.route.title":"Построить маршрут (R)","viewer.nav.route.short":"МАРШРУТ","viewer.nav.radar":"Открыть семантический радар","viewer.nav.radar.title":"Семантический радар (M)","viewer.nav.radar.short":"КАРТА","viewer.nav.lens":"Открыть семантическую линзу","viewer.nav.lens.title":"Семантическая линза (L)","viewer.nav.lens.short":"ЛИНЗА","viewer.edit.button":"Правка","viewer.edit.hint":"Перетащите узел. Удерживайте Shift для привязки к сетке. Дважды щёлкните по подписи, чтобы изменить её.","viewer.edit.undo":"Отменить","viewer.edit.redo":"Повторить","viewer.edit.reset":"Сбросить","viewer.edit.patch":"Скачать патч","viewer.edit.done":"Готово","viewer.edit.label":"Изменить подпись","viewer.edit.hide":"Скрыть подпись","viewer.edit.show":"Показать подпись","viewer.edit.locked":"Подписи доступны · Схема закреплена","viewer.edit.copy":"Копировать патч","viewer.edit.import":"Применить патч","viewer.edit.files":"Файлы патчей","viewer.edit.shortcuts":"Сочетания клавиш","viewer.edit.text":"Изменить текст","viewer.edit.tone":"Цвет узла","viewer.edit.resetNode":"Сбросить узел","viewer.edit.resetEdge":"Сбросить связь","viewer.edit.style":"Вид линии","viewer.edit.dashed":"Пунктирная","viewer.edit.solid":"Сплошная","viewer.edit.align":"Выровнять выбранное","viewer.edit.left":"По левому краю","viewer.edit.centerX":"По центру по горизонтали","viewer.edit.centerY":"По центру по вертикали","viewer.edit.distributeX":"Распределить по горизонтали","viewer.edit.distributeY":"Распределить по вертикали","viewer.edit.restore":"Восстановить черновик","viewer.edit.discard":"Удалить","viewer.edit.move":"Переместить с привязкой","viewer.edit.drag":"Перетащить","viewer.edit.grid":"Привязка к сетке 8 пикс.","viewer.edit.free":"Свободное перемещение","viewer.edit.multi":"Добавить или снять выделение","viewer.edit.click":"Щелчок","viewer.edit.marquee":"Выделить на пустом месте","viewer.edit.nudge":"Сдвинуть на 1 или 8 пикс.","viewer.edit.pan":"Сдвинуть увеличенный вид","viewer.edit.space":"Пробел","viewer.edit.doubleClick":"Двойной щелчок","viewer.edit.field":"Следующее / предыдущее поле","viewer.edit.applied":"Патч применён","viewer.edit.invalid":"Патч недействителен или относится к другой диаграмме.","viewer.nav.find":"Найти узел","viewer.nav.find.title":"Найти узел (/)","viewer.outline.title":"Указатель узлов","viewer.rail.show":"Заметки и указатель","viewer.rail.controls":"Боковая панель","viewer.rail.collapse":"Свернуть боковую панель","viewer.rail.bottom":"Переместить панель под диаграмму","viewer.rail.right":"Переместить панель рядом с диаграммой","viewer.nav.guide":"Открыть справку","viewer.nav.guide.title":"Справка по диаграмме (?)","viewer.nav.zoomOut":"Отдалить","viewer.nav.zoomOut.title":"Отдалить (-)","viewer.nav.reset":"Сбросить вид диаграммы","viewer.nav.reset.title":"Сбросить вид (0)","viewer.nav.read":"ЧТЕНИЕ","viewer.nav.zoomIn":"Приблизить","viewer.nav.zoomIn.title":"Приблизить (+)","viewer.nav.camera":"{hint}. Сбросить вид диаграммы","viewer.nav.camera.title":"{semantic}{hint} · сбросить вид (0)","viewer.nav.camera.semantic":"Семантическая камера активна · ","viewer.nav.level.map":"КАРТА","viewer.nav.level.read":"ЧТЕНИЕ","viewer.nav.level.full":"ДЕТАЛИ","viewer.nav.level.auto":"АВТО","viewer.nav.detail.map":"Приблизьте, чтобы увидеть подписи связей и контекст узлов","viewer.nav.detail.read":"Приблизьте ещё, чтобы увидеть теги и аннотации","viewer.nav.detail.full":"Полная детализация диаграммы","viewer.intent.summary":"{label}. Исходящих: {out}, входящих: {in}{loops}. Всего связей: {total}. Enter — подробности.","viewer.intent.loops":", петель: {count}","viewer.common.copied":"Скопировано","viewer.common.copyFailed":"Не удалось скопировать","viewer.common.copyLink":"Скопировать ссылку","viewer.common.clear":"Очистить","viewer.common.close":"Закрыть","viewer.passport.explain":"Объяснить","viewer.passport.explain.show":"Показать объяснение узла","viewer.passport.explanation":"Объяснение","viewer.passport.explanation.back":"Объяснение: {label}. Активируйте, чтобы вернуться в паспорт","viewer.passport.explanation.backLink":"Назад в паспорт","viewer.passport.drilldowns":"Дочерние диаграммы","viewer.passport.drilldowns.list":"Открыть дочернюю диаграмму","viewer.passport.drilldowns.hint":"Ctrl+щелчок или двойной щелчок открывает первую запись","viewer.passport.drilldowns.open":"Открыть {label}","viewer.passport.back":"Назад к родителю","viewer.passport.back.aria":"Вернуться к родительской диаграмме","viewer.nav.back":"Назад","viewer.nav.back.title":"Вернуться к родительской диаграмме"}}</script>
     <!-- Main Diagram -->
     <div class="diagram-container" data-detail-level="read"
          data-preset-badge-editorial-plate="ARCHIFY / ЛИСТ 04">
-      <svg viewBox="0 0 1038 898" data-sequence-column-fit="spread" data-reader-fit="width-first" data-reader-min-text="10" role="img" lang="ru" aria-labelledby="archify-diagram-title archify-diagram-description" data-animation="trace" data-preset="classic" data-parent-href="index.html" data-quality-profile="showcase" data-motion-choreography="sequence">
+      <svg viewBox="0 0 1067 1223" data-sequence-column-fit="spread" data-reader-fit="width-first" data-reader-min-text="10" role="img" lang="ru" aria-labelledby="archify-diagram-title archify-diagram-description" data-animation="trace" data-preset="classic" data-parent-href="index.html" data-quality-profile="showcase" data-motion-choreography="sequence">
         <title id="archify-diagram-title">Поиск и загрузка музыки</title>
         <desc id="archify-diagram-description">Диаграмма последовательности, созданная в Archify.</desc>
         <!-- Definitions -->
@@ -7599,322 +7599,317 @@ Licensed under the SIL Open Font License, Version 1.1 (full text above).
         <rect width="100%" height="100%" fill="url(#grid)" />
 
         <!-- Time Segments -->
-        <rect data-graph-role="structural-frame" data-composition-frame-kind="segment" data-composition-frame-id="0" x="48" y="150" width="942" height="310" rx="10" class="c-lane" stroke-width="1"/>
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="segment" data-composition-frame-id="0" x="48" y="150" width="971" height="148" rx="10" class="c-lane" stroke-width="1"/>
 
-        <rect data-graph-role="structural-frame" data-composition-frame-kind="segment" data-composition-frame-id="1" x="48" y="470" width="942" height="330" rx="10" class="c-lane" stroke-width="1"/>
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="segment" data-composition-frame-id="1" x="48" y="302" width="971" height="148" rx="10" class="c-lane" stroke-width="1"/>
+
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="segment" data-composition-frame-id="2" x="48" y="456" width="971" height="418" rx="10" class="c-lane" stroke-width="1"/>
+
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="segment" data-composition-frame-id="3" x="48" y="878" width="971" height="247" rx="10" class="c-lane" stroke-width="1"/>
 
         <!-- Lifelines -->
-        <path d="M 107 142 L 107 802" class="a-default" stroke-width="0.8" stroke-dasharray="3,7"/>
-        <path d="M 227.85714285714286 142 L 227.85714285714286 802" class="a-default" stroke-width="0.8" stroke-dasharray="3,7"/>
-        <path d="M 348.7142857142857 142 L 348.7142857142857 802" class="a-default" stroke-width="0.8" stroke-dasharray="3,7"/>
-        <path d="M 469.57142857142856 142 L 469.57142857142856 802" class="a-default" stroke-width="0.8" stroke-dasharray="3,7"/>
-        <path d="M 590.4285714285714 142 L 590.4285714285714 802" class="a-default" stroke-width="0.8" stroke-dasharray="3,7"/>
-        <path d="M 711.2857142857143 142 L 711.2857142857143 802" class="a-default" stroke-width="0.8" stroke-dasharray="3,7"/>
-        <path d="M 832.1428571428571 142 L 832.1428571428571 802" class="a-default" stroke-width="0.8" stroke-dasharray="3,7"/>
-        <path d="M 953 142 L 953 802" class="a-default" stroke-width="0.8" stroke-dasharray="3,7"/>
+        <path d="M 117.5 142 L 117.5 1127" class="a-default" stroke-width="0.8" stroke-dasharray="3,7"/>
+        <path d="M 259.83333333333337 142 L 259.83333333333337 1127" class="a-default" stroke-width="0.8" stroke-dasharray="3,7"/>
+        <path d="M 402.1666666666667 142 L 402.1666666666667 1127" class="a-default" stroke-width="0.8" stroke-dasharray="3,7"/>
+        <path d="M 544.5 142 L 544.5 1127" class="a-default" stroke-width="0.8" stroke-dasharray="3,7"/>
+        <path d="M 686.8333333333334 142 L 686.8333333333334 1127" class="a-default" stroke-width="0.8" stroke-dasharray="3,7"/>
+        <path d="M 829.1666666666667 142 L 829.1666666666667 1127" class="a-default" stroke-width="0.8" stroke-dasharray="3,7"/>
+        <path d="M 971.5 142 L 971.5 1127" class="a-default" stroke-width="0.8" stroke-dasharray="3,7"/>
 
         <!-- Activations -->
-        <rect x="222.85714285714286" y="178" width="10" height="270" rx="3" class="c-mask"/>
-        <rect x="222.85714285714286" y="178" width="10" height="270" rx="3" class="c-frontend" stroke-width="1"/>
-        <rect x="343.7142857142857" y="208" width="10" height="542" rx="3" class="c-mask"/>
-        <rect x="343.7142857142857" y="208" width="10" height="542" rx="3" class="c-backend" stroke-width="1"/>
-        <rect x="464.57142857142856" y="238" width="10" height="154" rx="3" class="c-mask"/>
-        <rect x="464.57142857142856" y="238" width="10" height="154" rx="3" class="c-backend" stroke-width="1"/>
-        <rect x="585.4285714285714" y="266" width="10" height="34" rx="3" class="c-mask"/>
-        <rect x="585.4285714285714" y="266" width="10" height="34" rx="3" class="c-external" stroke-width="1"/>
-        <rect x="706.2857142857143" y="328" width="10" height="36" rx="3" class="c-mask"/>
-        <rect x="706.2857142857143" y="328" width="10" height="36" rx="3" class="c-backend" stroke-width="1"/>
-        <rect x="222.85714285714286" y="498" width="10" height="280" rx="3" class="c-mask"/>
-        <rect x="222.85714285714286" y="498" width="10" height="280" rx="3" class="c-frontend" stroke-width="1"/>
-        <rect x="585.4285714285714" y="558" width="10" height="38" rx="3" class="c-mask"/>
-        <rect x="585.4285714285714" y="558" width="10" height="38" rx="3" class="c-external" stroke-width="1"/>
-        <rect x="827.1428571428571" y="620" width="10" height="30" rx="3" class="c-mask"/>
-        <rect x="827.1428571428571" y="620" width="10" height="30" rx="3" class="c-backend" stroke-width="1"/>
-        <rect x="706.2857142857143" y="652" width="10" height="36" rx="3" class="c-mask"/>
-        <rect x="706.2857142857143" y="652" width="10" height="36" rx="3" class="c-backend" stroke-width="1"/>
-        <rect x="948" y="712" width="10" height="28" rx="3" class="c-mask"/>
-        <rect x="948" y="712" width="10" height="28" rx="3" class="c-database" stroke-width="1"/>
+
 
         <!-- Messages -->
-        <g data-edge-from="user" data-edge-to="vue" data-edge-label="Найти трек" data-edge-key="0" data-edge-id="m1">
+        <g data-edge-from="user" data-edge-to="client" data-edge-label="Найти запись" data-edge-key="0" data-edge-id="m1">
         <g data-detail="context">
-          <rect x="128.42857142857144" y="160" width="78" height="14" rx="3" class="c-mask"/>
-          <text x="167.42857142857144" y="170" class="t-muted" font-size="11" text-anchor="middle">Найти трек</text>
+          <rect x="143.0666666666667" y="160" width="91.19999999999999" height="14" rx="3" class="c-mask"/>
+          <text x="188.66666666666669" y="170" class="t-muted" font-size="11" text-anchor="middle">Найти запись</text>
         </g>
-          <path data-composition-edge-from="user" data-composition-edge-to="vue" data-composition-edge-id="m1" data-composition-points="114,180;220.85714285714286,180" d="M 114 180 L 220.85714285714286 180" class="a-default" data-animate="edge" style="--step:0" stroke-width="1.4" stroke-linecap="round" marker-start="url(#edge-port-default)" marker-end="url(#arrowhead)"/>
+          <path data-composition-edge-from="user" data-composition-edge-to="client" data-composition-edge-id="m1" data-composition-points="124.5,180;252.83333333333337,180" d="M 124.5 180 L 252.83333333333337 180" class="a-default" data-animate="edge" style="--step:0" stroke-width="1.4" stroke-linecap="round" marker-start="url(#edge-port-default)" marker-end="url(#arrowhead)"/>
         </g>
 
-        <g data-edge-from="vue" data-edge-to="tauri" data-edge-label="search_music" data-edge-key="1" data-edge-id="m2">
+        <g data-edge-from="client" data-edge-to="server" data-edge-label="Поиск каталога · метаданные" data-edge-key="1" data-edge-id="m2">
         <g data-detail="context">
-          <rect x="242.68571428571428" y="190" width="91.19999999999999" height="14" rx="3" class="c-mask"/>
-          <text x="288.2857142857143" y="200" class="t-edge-emphasis" font-size="11" text-anchor="middle">search_music</text>
+          <rect x="235.9" y="202" width="190.2" height="14" rx="3" class="c-mask"/>
+          <text x="331" y="212" class="t-muted" font-size="11" text-anchor="middle">Поиск каталога · метаданные</text>
         </g>
-          <path data-composition-edge-from="vue" data-composition-edge-to="tauri" data-composition-edge-id="m2" data-composition-points="234.85714285714286,210;341.7142857142857,210" d="M 234.85714285714286 210 L 341.7142857142857 210" class="a-emphasis" data-animate="edge" style="--step:1" stroke-width="1.8" stroke-linecap="round" marker-start="url(#edge-port-emphasis)" marker-end="url(#arrowhead-emphasis)"/>
+          <path data-composition-edge-from="client" data-composition-edge-to="server" data-composition-edge-id="m2" data-composition-points="266.83333333333337,222;395.1666666666667,222" d="M 266.83333333333337 222 L 395.1666666666667 222" class="a-default" data-animate="edge" style="--step:1" stroke-width="1.4" stroke-linecap="round" marker-start="url(#edge-port-default)" marker-end="url(#arrowhead)"/>
         </g>
 
-        <g data-edge-from="tauri" data-edge-to="native" data-edge-label="Поиск по источникам" data-edge-key="2" data-edge-id="m3">
+        <g data-edge-from="server" data-edge-to="client" data-edge-label="Каноническая запись" data-edge-key="2" data-edge-id="m3">
         <g data-detail="context">
-          <rect x="340.4428571428571" y="220" width="137.39999999999998" height="14" rx="3" class="c-mask"/>
-          <text x="409.1428571428571" y="230" class="t-muted" font-size="11" text-anchor="middle">Поиск по источникам</text>
+          <rect x="262.3" y="244" width="137.39999999999998" height="14" rx="3" class="c-mask"/>
+          <text x="331" y="254" class="t-muted" font-size="11" text-anchor="middle">Каноническая запись</text>
         </g>
-          <path data-composition-edge-from="tauri" data-composition-edge-to="native" data-composition-edge-id="m3" data-composition-points="355.7142857142857,240;462.57142857142856,240" d="M 355.7142857142857 240 L 462.57142857142856 240" class="a-default" data-animate="edge" style="--step:2" stroke-width="1.4" stroke-linecap="round" marker-start="url(#edge-port-default)" marker-end="url(#arrowhead)"/>
+          <path data-composition-edge-from="server" data-composition-edge-to="client" data-composition-edge-id="m3" data-composition-points="395.1666666666667,264;266.83333333333337,264" d="M 395.1666666666667 264 L 266.83333333333337 264" class="a-default" data-animate="edge" style="--step:2" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="4,4" marker-end="url(#arrowhead)"/>
         </g>
 
-        <g data-edge-from="native" data-edge-to="ext" data-edge-label="запрос к провайдеру" data-edge-key="3" data-edge-id="m4">
+        <g data-edge-from="user" data-edge-to="client" data-edge-label="Скачать трек" data-edge-key="3" data-edge-id="m4">
         <g data-detail="context">
-          <rect x="461.3" y="248" width="137.39999999999998" height="14" rx="3" class="c-mask"/>
-          <text x="530" y="258" class="t-muted" font-size="11" text-anchor="middle">запрос к провайдеру</text>
+          <rect x="143.0666666666667" y="286" width="91.19999999999999" height="14" rx="3" class="c-mask"/>
+          <text x="188.66666666666669" y="296" class="t-muted" font-size="11" text-anchor="middle">Скачать трек</text>
         </g>
-          <path data-composition-edge-from="native" data-composition-edge-to="ext" data-composition-edge-id="m4" data-composition-points="476.57142857142856,268;583.4285714285714,268" d="M 476.57142857142856 268 L 583.4285714285714 268" class="a-default" data-animate="edge" style="--step:3" stroke-width="1.4" stroke-linecap="round" marker-start="url(#edge-port-default)" marker-end="url(#arrowhead)"/>
+          <path data-composition-edge-from="user" data-composition-edge-to="client" data-composition-edge-id="m4" data-composition-points="124.5,306;252.83333333333337,306" d="M 124.5 306 L 252.83333333333337 306" class="a-default" data-animate="edge" style="--step:3" stroke-width="1.4" stroke-linecap="round" marker-start="url(#edge-port-default)" marker-end="url(#arrowhead)"/>
         </g>
 
-        <g data-edge-from="ext" data-edge-to="native" data-edge-label="ExternalTrack" data-edge-key="4" data-edge-id="m5">
+        <g data-edge-from="client" data-edge-to="local" data-edge-label="outbox · op_id" data-edge-key="4" data-edge-id="m5">
         <g data-detail="context">
-          <rect x="481.1" y="276" width="97.8" height="14" rx="3" class="c-mask"/>
-          <text x="530" y="286" class="t-muted" font-size="11" text-anchor="middle">ExternalTrack</text>
+          <rect x="563.4666666666667" y="328" width="104.39999999999999" height="14" rx="3" class="c-mask"/>
+          <text x="615.6666666666667" y="338" class="t-muted" font-size="11" text-anchor="middle">outbox · op_id</text>
         </g>
-          <path data-composition-edge-from="ext" data-composition-edge-to="native" data-composition-edge-id="m5" data-composition-points="583.4285714285714,296;476.57142857142856,296" d="M 583.4285714285714 296 L 476.57142857142856 296" class="a-default" data-animate="edge" style="--step:4" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="4,4" marker-end="url(#arrowhead)"/>
+          <path data-composition-edge-from="client" data-composition-edge-to="local" data-composition-edge-id="m5" data-composition-points="266.83333333333337,348;964.5,348" d="M 266.83333333333337 348 L 964.5 348" class="a-default" data-animate="edge" style="--step:4" stroke-width="1.4" stroke-linecap="round" marker-start="url(#edge-port-default)" marker-end="url(#arrowhead)"/>
         </g>
 
-        <g data-edge-from="tauri" data-edge-to="server" data-edge-label="Поиск каталога · метаданные" data-edge-key="5" data-edge-id="m6">
+        <g data-edge-from="client" data-edge-to="server" data-edge-label="storage_audio · sync push" data-edge-key="5" data-edge-id="m6">
         <g data-detail="context">
-          <rect x="434.9" y="310" width="190.2" height="14" rx="3" class="c-mask"/>
-          <text x="530" y="320" class="t-muted" font-size="11" text-anchor="middle">Поиск каталога · метаданные</text>
+          <rect x="242.5" y="370" width="177" height="14" rx="3" class="c-mask"/>
+          <text x="331" y="380" class="t-edge-emphasis" font-size="11" text-anchor="middle">storage_audio · sync push</text>
         </g>
-          <path data-composition-edge-from="tauri" data-composition-edge-to="server" data-composition-edge-id="m6" data-composition-points="355.7142857142857,330;704.2857142857143,330" d="M 355.7142857142857 330 L 704.2857142857143 330" class="a-default" data-animate="edge" style="--step:5" stroke-width="1.4" stroke-linecap="round" marker-start="url(#edge-port-default)" marker-end="url(#arrowhead)"/>
+          <path data-composition-edge-from="client" data-composition-edge-to="server" data-composition-edge-id="m6" data-composition-points="266.83333333333337,390;395.1666666666667,390" d="M 266.83333333333337 390 L 395.1666666666667 390" class="a-emphasis" data-animate="edge" style="--step:5" stroke-width="1.8" stroke-linecap="round" marker-start="url(#edge-port-emphasis)" marker-end="url(#arrowhead-emphasis)"/>
         </g>
 
-        <g data-edge-from="server" data-edge-to="tauri" data-edge-label="результаты каталога" data-edge-key="6" data-edge-id="m7">
+        <g data-edge-from="server" data-edge-to="client" data-edge-label="Принято · ожидание" data-edge-key="6" data-edge-id="m7">
         <g data-detail="context">
-          <rect x="461.3" y="338" width="137.39999999999998" height="14" rx="3" class="c-mask"/>
-          <text x="530" y="348" class="t-muted" font-size="11" text-anchor="middle">результаты каталога</text>
+          <rect x="265.6" y="412" width="130.8" height="14" rx="3" class="c-mask"/>
+          <text x="331" y="422" class="t-muted" font-size="11" text-anchor="middle">Принято · ожидание</text>
         </g>
-          <path data-composition-edge-from="server" data-composition-edge-to="tauri" data-composition-edge-id="m7" data-composition-points="704.2857142857143,358;355.7142857142857,358" d="M 704.2857142857143 358 L 355.7142857142857 358" class="a-default" data-animate="edge" style="--step:6" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="4,4" marker-end="url(#arrowhead)"/>
+          <path data-composition-edge-from="server" data-composition-edge-to="client" data-composition-edge-id="m7" data-composition-points="395.1666666666667,432;266.83333333333337,432" d="M 395.1666666666667 432 L 266.83333333333337 432" class="a-default" data-animate="edge" style="--step:6" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="4,4" marker-end="url(#arrowhead)"/>
         </g>
 
-        <g data-edge-from="native" data-edge-to="tauri" data-edge-label="готовые источники" data-edge-key="7" data-edge-id="m8">
+        <g data-edge-from="worker" data-edge-to="server" data-edge-label="download/claim" data-edge-key="7" data-edge-id="m8">
         <g data-detail="context">
-          <rect x="347.0428571428571" y="366" width="124.19999999999999" height="14" rx="3" class="c-mask"/>
-          <text x="409.1428571428571" y="376" class="t-muted" font-size="11" text-anchor="middle">готовые источники</text>
+          <rect x="421.1333333333334" y="454" width="104.39999999999999" height="14" rx="3" class="c-mask"/>
+          <text x="473.33333333333337" y="464" class="t-edge-emphasis" font-size="11" text-anchor="middle">download/claim</text>
         </g>
-          <path data-composition-edge-from="native" data-composition-edge-to="tauri" data-composition-edge-id="m8" data-composition-points="462.57142857142856,386;355.7142857142857,386" d="M 462.57142857142856 386 L 355.7142857142857 386" class="a-default" data-animate="edge" style="--step:7" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="4,4" marker-end="url(#arrowhead)"/>
+          <path data-composition-edge-from="worker" data-composition-edge-to="server" data-composition-edge-id="m8" data-composition-points="537.5,474;409.1666666666667,474" d="M 537.5 474 L 409.1666666666667 474" class="a-emphasis" data-animate="edge" style="--step:7" stroke-width="1.8" stroke-linecap="round" marker-start="url(#edge-port-emphasis)" marker-end="url(#arrowhead-emphasis)"/>
         </g>
 
-        <g data-edge-from="tauri" data-edge-to="vue" data-edge-label="результаты поиска" data-edge-key="8" data-edge-id="m9">
+        <g data-edge-from="server" data-edge-to="worker" data-edge-label="Lease · target · ticket" data-edge-key="8" data-edge-id="m9">
         <g data-detail="context">
-          <rect x="226.18571428571428" y="394" width="124.19999999999999" height="14" rx="3" class="c-mask"/>
-          <text x="288.2857142857143" y="404" class="t-muted" font-size="11" text-anchor="middle">результаты поиска</text>
+          <rect x="391.4333333333334" y="496" width="163.79999999999998" height="14" rx="3" class="c-mask"/>
+          <text x="473.33333333333337" y="506" class="t-muted" font-size="11" text-anchor="middle">Lease · target · ticket</text>
         </g>
-          <path data-composition-edge-from="tauri" data-composition-edge-to="vue" data-composition-edge-id="m9" data-composition-points="341.7142857142857,414;234.85714285714286,414" d="M 341.7142857142857 414 L 234.85714285714286 414" class="a-default" data-animate="edge" style="--step:8" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="4,4" marker-end="url(#arrowhead)"/>
+          <path data-composition-edge-from="server" data-composition-edge-to="worker" data-composition-edge-id="m9" data-composition-points="409.1666666666667,516;537.5,516" d="M 409.1666666666667 516 L 537.5 516" class="a-default" data-animate="edge" style="--step:8" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="4,4" marker-end="url(#arrowhead)"/>
         </g>
 
-        <g data-edge-from="vue" data-edge-to="user" data-edge-label="список треков" data-edge-key="9" data-edge-id="m10">
+        <g data-edge-from="worker" data-edge-to="ext" data-edge-label="SearchPlan · получить аудио" data-edge-key="9" data-edge-id="m10">
         <g data-detail="context">
-          <rect x="118.52857142857144" y="422" width="97.8" height="14" rx="3" class="c-mask"/>
-          <text x="167.42857142857144" y="432" class="t-muted" font-size="11" text-anchor="middle">список треков</text>
+          <rect x="520.5666666666667" y="538" width="190.2" height="14" rx="3" class="c-mask"/>
+          <text x="615.6666666666667" y="548" class="t-muted" font-size="11" text-anchor="middle">SearchPlan · получить аудио</text>
         </g>
-          <path data-composition-edge-from="vue" data-composition-edge-to="user" data-composition-edge-id="m10" data-composition-points="220.85714285714286,442;114,442" d="M 220.85714285714286 442 L 114 442" class="a-default" data-animate="edge" style="--step:9" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="4,4" marker-end="url(#arrowhead)"/>
+          <path data-composition-edge-from="worker" data-composition-edge-to="ext" data-composition-edge-id="m10" data-composition-points="551.5,558;679.8333333333334,558" d="M 551.5 558 L 679.8333333333334 558" class="a-default" data-animate="edge" style="--step:9" stroke-width="1.4" stroke-linecap="round" marker-start="url(#edge-port-default)" marker-end="url(#arrowhead)"/>
         </g>
 
-        <g data-edge-from="user" data-edge-to="vue" data-edge-label="Скачать трек" data-edge-key="10" data-edge-id="m11">
+        <g data-edge-from="ext" data-edge-to="worker" data-edge-label="Кандидат · байты" data-edge-key="10" data-edge-id="m11">
         <g data-detail="context">
-          <rect x="121.82857142857145" y="480" width="91.19999999999999" height="14" rx="3" class="c-mask"/>
-          <text x="167.42857142857144" y="490" class="t-muted" font-size="11" text-anchor="middle">Скачать трек</text>
+          <rect x="556.8666666666668" y="580" width="117.6" height="14" rx="3" class="c-mask"/>
+          <text x="615.6666666666667" y="590" class="t-muted" font-size="11" text-anchor="middle">Кандидат · байты</text>
         </g>
-          <path data-composition-edge-from="user" data-composition-edge-to="vue" data-composition-edge-id="m11" data-composition-points="114,500;220.85714285714286,500" d="M 114 500 L 220.85714285714286 500" class="a-default" data-animate="edge" style="--step:10" stroke-width="1.4" stroke-linecap="round" marker-start="url(#edge-port-default)" marker-end="url(#arrowhead)"/>
+          <path data-composition-edge-from="ext" data-composition-edge-to="worker" data-composition-edge-id="m11" data-composition-points="679.8333333333334,600;551.5,600" d="M 679.8333333333334 600 L 551.5 600" class="a-default" data-animate="edge" style="--step:10" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="4,4" marker-end="url(#arrowhead)"/>
         </g>
 
-        <g data-edge-from="vue" data-edge-to="tauri" data-edge-label="download_start" data-edge-key="11" data-edge-id="m12">
+        <g data-edge-from="worker" data-edge-to="storage" data-edge-label="PUT download · digest" data-edge-key="11" data-edge-id="m12">
         <g data-detail="context">
-          <rect x="236.0857142857143" y="510" width="104.39999999999999" height="14" rx="3" class="c-mask"/>
-          <text x="288.2857142857143" y="520" class="t-edge-emphasis" font-size="11" text-anchor="middle">download_start</text>
+          <rect x="611.5333333333334" y="622" width="150.6" height="14" rx="3" class="c-mask"/>
+          <text x="686.8333333333334" y="632" class="t-edge-emphasis" font-size="11" text-anchor="middle">PUT download · digest</text>
         </g>
-          <path data-composition-edge-from="vue" data-composition-edge-to="tauri" data-composition-edge-id="m12" data-composition-points="234.85714285714286,530;341.7142857142857,530" d="M 234.85714285714286 530 L 341.7142857142857 530" class="a-emphasis" data-animate="edge" style="--step:11" stroke-width="1.8" stroke-linecap="round" marker-start="url(#edge-port-emphasis)" marker-end="url(#arrowhead-emphasis)"/>
+          <path data-composition-edge-from="worker" data-composition-edge-to="storage" data-composition-edge-id="m12" data-composition-points="551.5,642;822.1666666666667,642" d="M 551.5 642 L 822.1666666666667 642" class="a-emphasis" data-animate="edge" style="--step:11" stroke-width="1.8" stroke-linecap="round" marker-start="url(#edge-port-emphasis)" marker-end="url(#arrowhead-emphasis)"/>
         </g>
 
-        <g data-edge-from="tauri" data-edge-to="ext" data-edge-label="скачивание аудио" data-edge-key="12" data-edge-id="m13">
+        <g data-edge-from="storage" data-edge-to="server" data-edge-label="download/receive · новый fence" data-edge-key="12" data-edge-id="m13">
         <g data-detail="context">
-          <rect x="410.77142857142854" y="540" width="117.6" height="14" rx="3" class="c-mask"/>
-          <text x="469.57142857142856" y="550" class="t-muted" font-size="11" text-anchor="middle">скачивание аудио</text>
+          <rect x="510.66666666666674" y="664" width="210" height="14" rx="3" class="c-mask"/>
+          <text x="615.6666666666667" y="674" class="t-muted" font-size="11" text-anchor="middle">download/receive · новый fence</text>
         </g>
-          <path data-composition-edge-from="tauri" data-composition-edge-to="ext" data-composition-edge-id="m13" data-composition-points="355.7142857142857,560;583.4285714285714,560" d="M 355.7142857142857 560 L 583.4285714285714 560" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" stroke-linecap="round" marker-start="url(#edge-port-default)" marker-end="url(#arrowhead)"/>
+          <path data-composition-edge-from="storage" data-composition-edge-to="server" data-composition-edge-id="m13" data-composition-points="822.1666666666667,684;409.1666666666667,684" d="M 822.1666666666667 684 L 409.1666666666667 684" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" stroke-linecap="round" marker-start="url(#edge-port-default)" marker-end="url(#arrowhead)"/>
         </g>
 
-        <g data-edge-from="ext" data-edge-to="tauri" data-edge-label="байты аудио" data-edge-key="13" data-edge-id="m14">
+        <g data-edge-from="server" data-edge-to="storage" data-edge-label="Аренда владельца" data-edge-key="13" data-edge-id="m14">
         <g data-detail="context">
-          <rect x="427.27142857142854" y="570" width="84.6" height="14" rx="3" class="c-mask"/>
-          <text x="469.57142857142856" y="580" class="t-muted" font-size="11" text-anchor="middle">байты аудио</text>
+          <rect x="556.8666666666668" y="706" width="117.6" height="14" rx="3" class="c-mask"/>
+          <text x="615.6666666666667" y="716" class="t-muted" font-size="11" text-anchor="middle">Аренда владельца</text>
         </g>
-          <path data-composition-edge-from="ext" data-composition-edge-to="tauri" data-composition-edge-id="m14" data-composition-points="583.4285714285714,590;355.7142857142857,590" d="M 583.4285714285714 590 L 355.7142857142857 590" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="4,4" marker-end="url(#arrowhead)"/>
+          <path data-composition-edge-from="server" data-composition-edge-to="storage" data-composition-edge-id="m14" data-composition-points="409.1666666666667,726;822.1666666666667,726" d="M 409.1666666666667 726 L 822.1666666666667 726" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="4,4" marker-end="url(#arrowhead)"/>
         </g>
 
-        <g data-edge-from="tauri" data-edge-to="storage" data-edge-label="PUT /v1/objects/audio (fallback)" data-edge-key="14" data-edge-id="m15">
+        <g data-edge-from="storage" data-edge-to="server" data-edge-label="FFprobe → complete · asset" data-edge-key="14" data-edge-id="m16">
         <g data-detail="context">
-          <rect x="478.8285714285714" y="602" width="223.2" height="14" rx="3" class="c-mask"/>
-          <text x="590.4285714285714" y="612" class="t-edge-emphasis" font-size="11" text-anchor="middle">PUT /v1/objects/audio (fallback)</text>
+          <rect x="523.8666666666668" y="790" width="183.6" height="14" rx="3" class="c-mask"/>
+          <text x="615.6666666666667" y="800" class="t-edge-emphasis" font-size="11" text-anchor="middle">FFprobe → complete · asset</text>
         </g>
-          <path data-composition-edge-from="tauri" data-composition-edge-to="storage" data-composition-edge-id="m15" data-composition-points="355.7142857142857,622;825.1428571428571,622" d="M 355.7142857142857 622 L 825.1428571428571 622" class="a-emphasis" data-animate="edge" style="--step:12" stroke-width="1.8" stroke-linecap="round" marker-start="url(#edge-port-emphasis)" marker-end="url(#arrowhead-emphasis)"/>
+          <path data-composition-edge-from="storage" data-composition-edge-to="server" data-composition-edge-id="m16" data-composition-points="822.1666666666667,810;409.1666666666667,810" d="M 822.1666666666667 810 L 409.1666666666667 810" class="a-emphasis" data-animate="edge" style="--step:12" stroke-width="1.8" stroke-linecap="round" marker-start="url(#edge-port-emphasis)" marker-end="url(#arrowhead-emphasis)"/>
         </g>
 
-        <g data-edge-from="tauri" data-edge-to="server" data-edge-label="регистрация audio_asset · sha256" data-edge-key="15" data-edge-id="m16">
+        <g data-edge-from="storage" data-edge-to="worker" data-edge-label="204 / отказ" data-edge-key="15" data-edge-id="m17">
         <g data-detail="context">
-          <rect x="418.4" y="634" width="223.2" height="14" rx="3" class="c-mask"/>
-          <text x="530" y="644" class="t-muted" font-size="11" text-anchor="middle">регистрация audio_asset · sha256</text>
+          <rect x="644.5333333333334" y="832" width="84.6" height="14" rx="3" class="c-mask"/>
+          <text x="686.8333333333334" y="842" class="t-muted" font-size="11" text-anchor="middle">204 / отказ</text>
         </g>
-          <path data-composition-edge-from="tauri" data-composition-edge-to="server" data-composition-edge-id="m16" data-composition-points="355.7142857142857,654;704.2857142857143,654" d="M 355.7142857142857 654 L 704.2857142857143 654" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" stroke-linecap="round" marker-start="url(#edge-port-default)" marker-end="url(#arrowhead)"/>
+          <path data-composition-edge-from="storage" data-composition-edge-to="worker" data-composition-edge-id="m17" data-composition-points="822.1666666666667,852;551.5,852" d="M 822.1666666666667 852 L 551.5 852" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="4,4" marker-end="url(#arrowhead)"/>
         </g>
 
-        <g data-edge-from="server" data-edge-to="tauri" data-edge-label="asset_id" data-edge-key="16" data-edge-id="m17">
+        <g data-edge-from="client" data-edge-to="server" data-edge-label="Scoped status / read ticket" data-edge-key="16" data-edge-id="m18">
         <g data-detail="context">
-          <rect x="497.6" y="662" width="64.8" height="14" rx="3" class="c-mask"/>
-          <text x="530" y="672" class="t-muted" font-size="11" text-anchor="middle">asset_id</text>
+          <rect x="235.9" y="874" width="190.2" height="14" rx="3" class="c-mask"/>
+          <text x="331" y="884" class="t-muted" font-size="11" text-anchor="middle">Scoped status / read ticket</text>
         </g>
-          <path data-composition-edge-from="server" data-composition-edge-to="tauri" data-composition-edge-id="m17" data-composition-points="704.2857142857143,682;355.7142857142857,682" d="M 704.2857142857143 682 L 355.7142857142857 682" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="4,4" marker-end="url(#arrowhead)"/>
+          <path data-composition-edge-from="client" data-composition-edge-to="server" data-composition-edge-id="m18" data-composition-points="266.83333333333337,894;395.1666666666667,894" d="M 266.83333333333337 894 L 395.1666666666667 894" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" stroke-linecap="round" marker-start="url(#edge-port-default)" marker-end="url(#arrowhead)"/>
         </g>
 
-        <g data-edge-from="tauri" data-edge-to="cdb" data-edge-label="managed_audio · sha256" data-edge-key="17" data-edge-id="m18">
+        <g data-edge-from="server" data-edge-to="client" data-edge-label="Готовая копия · grant" data-edge-key="17" data-edge-id="m19">
         <g data-detail="context">
-          <rect x="572.2571428571429" y="694" width="157.2" height="14" rx="3" class="c-mask"/>
-          <text x="650.8571428571429" y="704" class="t-muted" font-size="11" text-anchor="middle">managed_audio · sha256</text>
+          <rect x="255.7" y="916" width="150.6" height="14" rx="3" class="c-mask"/>
+          <text x="331" y="926" class="t-muted" font-size="11" text-anchor="middle">Готовая копия · grant</text>
         </g>
-          <path data-composition-edge-from="tauri" data-composition-edge-to="cdb" data-composition-edge-id="m18" data-composition-points="355.7142857142857,714;946,714" d="M 355.7142857142857 714 L 946 714" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" stroke-linecap="round" marker-start="url(#edge-port-default)" marker-end="url(#arrowhead)"/>
+          <path data-composition-edge-from="server" data-composition-edge-to="client" data-composition-edge-id="m19" data-composition-points="395.1666666666667,936;266.83333333333337,936" d="M 395.1666666666667 936 L 266.83333333333337 936" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="4,4" marker-end="url(#arrowhead)"/>
         </g>
 
-        <g data-edge-from="tauri" data-edge-to="vue" data-edge-label="загрузка завершена" data-edge-key="18" data-edge-id="m19">
+        <g data-edge-from="client" data-edge-to="storage" data-edge-label="GET · Range" data-edge-key="18" data-edge-id="m20">
         <g data-detail="context">
-          <rect x="222.88571428571427" y="724" width="130.8" height="14" rx="3" class="c-mask"/>
-          <text x="288.2857142857143" y="734" class="t-muted" font-size="11" text-anchor="middle">загрузка завершена</text>
+          <rect x="502.2" y="958" width="84.6" height="14" rx="3" class="c-mask"/>
+          <text x="544.5" y="968" class="t-edge-emphasis" font-size="11" text-anchor="middle">GET · Range</text>
         </g>
-          <path data-composition-edge-from="tauri" data-composition-edge-to="vue" data-composition-edge-id="m19" data-composition-points="341.7142857142857,744;234.85714285714286,744" d="M 341.7142857142857 744 L 234.85714285714286 744" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="4,4" marker-end="url(#arrowhead)"/>
+          <path data-composition-edge-from="client" data-composition-edge-to="storage" data-composition-edge-id="m20" data-composition-points="266.83333333333337,978;822.1666666666667,978" d="M 266.83333333333337 978 L 822.1666666666667 978" class="a-emphasis" data-animate="edge" style="--step:12" stroke-width="1.8" stroke-linecap="round" marker-start="url(#edge-port-emphasis)" marker-end="url(#arrowhead-emphasis)"/>
         </g>
 
-        <g data-edge-from="vue" data-edge-to="user" data-edge-label="трек доступен офлайн" data-edge-key="19" data-edge-id="m20">
+        <g data-edge-from="storage" data-edge-to="client" data-edge-label="Точные байты" data-edge-key="19" data-edge-id="m21">
         <g data-detail="context">
-          <rect x="95.42857142857144" y="752" width="144" height="14" rx="3" class="c-mask"/>
-          <text x="167.42857142857144" y="762" class="t-muted" font-size="11" text-anchor="middle">трек доступен офлайн</text>
+          <rect x="498.9" y="1000" width="91.19999999999999" height="14" rx="3" class="c-mask"/>
+          <text x="544.5" y="1010" class="t-muted" font-size="11" text-anchor="middle">Точные байты</text>
         </g>
-          <path data-composition-edge-from="vue" data-composition-edge-to="user" data-composition-edge-id="m20" data-composition-points="220.85714285714286,772;114,772" d="M 220.85714285714286 772 L 114 772" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="4,4" marker-end="url(#arrowhead)"/>
+          <path data-composition-edge-from="storage" data-composition-edge-to="client" data-composition-edge-id="m21" data-composition-points="822.1666666666667,1020;266.83333333333337,1020" d="M 822.1666666666667 1020 L 266.83333333333337 1020" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="4,4" marker-end="url(#arrowhead)"/>
+        </g>
+
+        <g data-edge-from="client" data-edge-to="local" data-edge-label="Проверка · managed_audio" data-edge-key="20" data-edge-id="m22">
+        <g data-detail="context">
+          <rect x="530.4666666666667" y="1042" width="170.39999999999998" height="14" rx="3" class="c-mask"/>
+          <text x="615.6666666666667" y="1052" class="t-muted" font-size="11" text-anchor="middle">Проверка · managed_audio</text>
+        </g>
+          <path data-composition-edge-from="client" data-composition-edge-to="local" data-composition-edge-id="m22" data-composition-points="266.83333333333337,1062;964.5,1062" d="M 266.83333333333337 1062 L 964.5 1062" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" stroke-linecap="round" marker-start="url(#edge-port-default)" marker-end="url(#arrowhead)"/>
+        </g>
+
+        <g data-edge-from="client" data-edge-to="user" data-edge-label="Офлайн-копия готова" data-edge-key="21" data-edge-id="m23">
+        <g data-detail="context">
+          <rect x="119.9666666666667" y="1084" width="137.39999999999998" height="14" rx="3" class="c-mask"/>
+          <text x="188.66666666666669" y="1094" class="t-muted" font-size="11" text-anchor="middle">Офлайн-копия готова</text>
+        </g>
+          <path data-composition-edge-from="client" data-composition-edge-to="user" data-composition-edge-id="m23" data-composition-points="252.83333333333337,1104;124.5,1104" d="M 252.83333333333337 1104 L 124.5 1104" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="4,4" marker-end="url(#arrowhead)"/>
         </g>
 
         <!-- Segment Labels -->
         <g data-graph-role="segment-label" data-segment-id="0">
-          <rect x="56" y="134" width="42" height="18" rx="3" class="c-mask"/>
-          <text x="62" y="147" class="t-muted" font-size="9" font-weight="600">Поиск</text>
+          <rect x="56" y="134" width="76.4" height="18" rx="3" class="c-mask"/>
+          <text x="62" y="147" class="t-muted" font-size="9" font-weight="600">Поиск записи</text>
         </g>
         <g data-graph-role="segment-label" data-segment-id="1">
-          <rect x="56" y="474" width="55.6" height="18" rx="3" class="c-mask"/>
-          <text x="62" y="487" class="t-muted" font-size="9" font-weight="600">Загрузка</text>
+          <rect x="56" y="328" width="86.8" height="18" rx="3" class="c-mask"/>
+          <text x="62" y="341" class="t-muted" font-size="9" font-weight="600">Durable запрос</text>
+        </g>
+        <g data-graph-role="segment-label" data-segment-id="2">
+          <rect x="56" y="460" width="97.2" height="18" rx="3" class="c-mask"/>
+          <text x="62" y="473" class="t-muted" font-size="9" font-weight="600">Worker → Storage</text>
+        </g>
+        <g data-graph-role="segment-label" data-segment-id="3">
+          <rect x="56" y="882" width="123.2" height="18" rx="3" class="c-mask"/>
+          <text x="62" y="895" class="t-muted" font-size="9" font-weight="600">Готовая копия клиенту</text>
         </g>
 
         <!-- Participants -->
-        <g id="node-user" data-node-id="user" data-node-label="Пользователь" tabindex="0" role="button" aria-label="Фокус: Пользователь, поиск и загрузка, Участник последовательности" aria-pressed="false" data-node-kind="external" data-node-sublabel="поиск и загрузка" data-node-context="Участник последовательности" data-node-card="">
-          <title>Пользователь · поиск и загрузка · Участник последовательности</title>
-          <rect x="62" y="72" width="90" height="60" rx="8" class="c-mask"/>
-          <rect x="62" y="72" width="90" height="60" rx="8" class="c-external" data-animate="node" style="--step:0" stroke-width="1.5"/>
+        <g id="node-user" data-node-id="user" data-node-label="Пользователь" tabindex="0" role="button" aria-label="Фокус: Пользователь, Участник последовательности" aria-pressed="false" data-node-kind="external" data-node-context="Участник последовательности" data-node-card="">
+          <title>Пользователь · Участник последовательности</title>
+          <rect x="62" y="72" width="111" height="60" rx="8" class="c-mask"/>
+          <rect x="62" y="72" width="111" height="60" rx="8" class="c-external" data-animate="node" style="--step:0" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(69 79) scale(0.5)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
             <rect x="2.5" y="5" width="8.5" height="8" rx="1.5"/>
             <path d="M8 2.5h5.5V8M13.5 2.5 7.5 8.5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="107" y="101" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Пользователь</text>
-          <text data-detail="context" x="107" y="117" class="t-muted" font-size="8.5" text-anchor="middle">поиск и загрузка</text>
+          <text data-node-label="" x="117.5" y="106" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Пользователь</text>
         </g>
 
-        <g id="node-vue" data-node-id="vue" data-node-label="Vue-интерфейс" tabindex="0" role="button" aria-label="Фокус: Vue-интерфейс, discover-music, Участник последовательности" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="discover-music" data-node-context="Участник последовательности" data-node-card="">
-          <title>Vue-интерфейс · discover-music · Участник последовательности</title>
-          <rect x="182.85714285714286" y="72" width="90" height="60" rx="8" class="c-mask"/>
-          <rect x="182.85714285714286" y="72" width="90" height="60" rx="8" class="c-frontend" data-animate="node" style="--step:1" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="frontend" class="semantic-sigil s-frontend" transform="translate(189.86 79) scale(0.5)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
+        <g id="node-client" data-node-id="client" data-node-label="Клиент" tabindex="0" role="button" aria-label="Фокус: Клиент, Vue · Tauri / Android, Участник последовательности" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="Vue · Tauri / Android" data-node-context="Участник последовательности" data-node-card="">
+          <title>Клиент · Vue · Tauri / Android · Участник последовательности</title>
+          <rect x="204.33333333333337" y="72" width="111" height="60" rx="8" class="c-mask"/>
+          <rect x="204.33333333333337" y="72" width="111" height="60" rx="8" class="c-frontend" data-animate="node" style="--step:1" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="frontend" class="semantic-sigil s-frontend" transform="translate(211.33 79) scale(0.5)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
             <rect x="2" y="3" width="12" height="10" rx="2"/>
             <path d="M2 6.5h12"/>
             <circle cx="4.1" cy="4.8" r=".7" class="sigil-fill"/>
             <circle cx="6.3" cy="4.8" r=".7" class="sigil-fill"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="227.85714285714286" y="100.75" class="t-primary" font-size="10.5" font-weight="600" text-anchor="middle">Vue-интерфейс</text>
-          <text data-detail="context" x="227.85714285714286" y="116.75" class="t-muted" font-size="9.7" text-anchor="middle">discover-music</text>
+          <text data-node-label="" data-detail-anchor="" x="259.83333333333337" y="101" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Клиент</text>
+          <text data-detail="context" x="259.83333333333337" y="117" class="t-muted" font-size="8.1" text-anchor="middle">Vue · Tauri / Android</text>
         </g>
 
-        <g id="node-tauri" data-node-id="tauri" data-node-label="Ядро Tauri" tabindex="0" role="button" aria-label="Фокус: Ядро Tauri, IPC-команды, Участник последовательности" aria-pressed="false" data-node-kind="backend" data-node-sublabel="IPC-команды" data-node-context="Участник последовательности" data-node-card="">
-          <title>Ядро Tauri · IPC-команды · Участник последовательности</title>
-          <rect x="303.7142857142857" y="72" width="90" height="60" rx="8" class="c-mask"/>
-          <rect x="303.7142857142857" y="72" width="90" height="60" rx="8" class="c-backend" data-animate="node" style="--step:2" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(310.71 79) scale(0.5)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
+        <g id="node-server" data-node-id="server" data-node-label="Server" tabindex="0" role="button" aria-label="Фокус: Server, каталог · очередь, Участник последовательности" aria-pressed="false" data-node-kind="backend" data-node-sublabel="каталог · очередь" data-node-context="Участник последовательности" data-node-card="">
+          <title>Server · каталог · очередь · Участник последовательности</title>
+          <rect x="346.6666666666667" y="72" width="111" height="60" rx="8" class="c-mask"/>
+          <rect x="346.6666666666667" y="72" width="111" height="60" rx="8" class="c-backend" data-animate="node" style="--step:2" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(353.67 79) scale(0.5)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="348.7142857142857" y="101" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Ядро Tauri</text>
-          <text data-detail="context" x="348.7142857142857" y="117" class="t-muted" font-size="10" text-anchor="middle">IPC-команды</text>
+          <text data-node-label="" data-detail-anchor="" x="402.1666666666667" y="101" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Server</text>
+          <text data-detail="context" x="402.1666666666667" y="117" class="t-muted" font-size="10" text-anchor="middle">каталог · очередь</text>
         </g>
 
-        <g id="node-native" data-node-id="native" data-node-label="native-music" tabindex="0" role="button" aria-label="Фокус: native-music, адаптеры источников, Участник последовательности" aria-pressed="false" data-node-kind="backend" data-node-sublabel="адаптеры источников" data-node-context="Участник последовательности" data-node-card="">
-          <title>native-music · адаптеры источников · Участник последовательности</title>
-          <rect x="424.57142857142856" y="72" width="90" height="60" rx="8" class="c-mask"/>
-          <rect x="424.57142857142856" y="72" width="90" height="60" rx="8" class="c-backend" data-animate="node" style="--step:3" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(431.57 79) scale(0.5)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
+        <g id="node-worker" data-node-id="worker" data-node-label="Download Worker" tabindex="0" role="button" aria-label="Фокус: Download Worker, SearchPlan, Участник последовательности" aria-pressed="false" data-node-kind="backend" data-node-sublabel="SearchPlan" data-node-context="Участник последовательности" data-node-card="">
+          <title>Download Worker · SearchPlan · Участник последовательности</title>
+          <rect x="489" y="72" width="111" height="60" rx="8" class="c-mask"/>
+          <rect x="489" y="72" width="111" height="60" rx="8" class="c-backend" data-animate="node" style="--step:3" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(496 79) scale(0.5)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="469.57142857142856" y="101" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">native-music</text>
-          <text data-detail="context" x="469.57142857142856" y="117" class="t-muted" font-size="7.1" text-anchor="middle">адаптеры источников</text>
+          <text data-node-label="" data-detail-anchor="" x="544.5" y="101" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Download Worker</text>
+          <text data-detail="context" x="544.5" y="117" class="t-muted" font-size="10" text-anchor="middle">SearchPlan</text>
         </g>
 
-        <g id="node-ext" data-node-id="ext" data-node-label="Источники" tabindex="0" role="button" aria-label="Фокус: Источники, провайдеры аудио, Участник последовательности" aria-pressed="false" data-node-kind="external" data-node-sublabel="провайдеры аудио" data-node-context="Участник последовательности" data-node-card="">
-          <title>Источники · провайдеры аудио · Участник последовательности</title>
-          <rect x="545.4285714285714" y="72" width="90" height="60" rx="8" class="c-mask"/>
-          <rect x="545.4285714285714" y="72" width="90" height="60" rx="8" class="c-external" data-animate="node" style="--step:4" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(552.43 79) scale(0.5)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
+        <g id="node-ext" data-node-id="ext" data-node-label="Источник" tabindex="0" role="button" aria-label="Фокус: Источник, Участник последовательности" aria-pressed="false" data-node-kind="external" data-node-context="Участник последовательности" data-node-card="">
+          <title>Источник · Участник последовательности</title>
+          <rect x="631.3333333333334" y="72" width="111" height="60" rx="8" class="c-mask"/>
+          <rect x="631.3333333333334" y="72" width="111" height="60" rx="8" class="c-external" data-animate="node" style="--step:4" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(638.33 79) scale(0.5)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
             <rect x="2.5" y="5" width="8.5" height="8" rx="1.5"/>
             <path d="M8 2.5h5.5V8M13.5 2.5 7.5 8.5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="590.4285714285714" y="101" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Источники</text>
-          <text data-detail="context" x="590.4285714285714" y="117" class="t-muted" font-size="8.5" text-anchor="middle">провайдеры аудио</text>
+          <text data-node-label="" x="686.8333333333334" y="106" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Источник</text>
         </g>
 
-        <g id="node-server" data-node-id="server" data-node-label="Сервер" tabindex="0" role="button" aria-label="Фокус: Сервер, каталог · Storage, Участник последовательности" aria-pressed="false" data-node-kind="backend" data-node-sublabel="каталог · Storage" data-node-context="Участник последовательности" data-node-card="">
-          <title>Сервер · каталог · Storage · Участник последовательности</title>
-          <rect x="666.2857142857143" y="72" width="90" height="60" rx="8" class="c-mask"/>
-          <rect x="666.2857142857143" y="72" width="90" height="60" rx="8" class="c-backend" data-animate="node" style="--step:5" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(673.29 79) scale(0.5)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
+        <g id="node-storage" data-node-id="storage" data-node-label="Storage" tabindex="0" role="button" aria-label="Фокус: Storage, владелец · FFprobe, Участник последовательности" aria-pressed="false" data-node-kind="backend" data-node-sublabel="владелец · FFprobe" data-node-context="Участник последовательности" data-node-card="">
+          <title>Storage · владелец · FFprobe · Участник последовательности</title>
+          <rect x="773.6666666666667" y="72" width="111" height="60" rx="8" class="c-mask"/>
+          <rect x="773.6666666666667" y="72" width="111" height="60" rx="8" class="c-backend" data-animate="node" style="--step:5" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(780.67 79) scale(0.5)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="711.2857142857143" y="101" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Сервер</text>
-          <text data-detail="context" x="711.2857142857143" y="117" class="t-muted" font-size="8" text-anchor="middle">каталог · Storage</text>
+          <text data-node-label="" data-detail-anchor="" x="829.1666666666667" y="101" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Storage</text>
+          <text data-detail="context" x="829.1666666666667" y="117" class="t-muted" font-size="9.5" text-anchor="middle">владелец · FFprobe</text>
         </g>
 
-        <g id="node-storage" data-node-id="storage" data-node-label="Storage" tabindex="0" role="button" aria-label="Фокус: Storage, приём файлов, Участник последовательности" aria-pressed="false" data-node-kind="backend" data-node-sublabel="приём файлов" data-node-context="Участник последовательности" data-node-card="">
-          <title>Storage · приём файлов · Участник последовательности</title>
-          <rect x="787.1428571428571" y="72" width="90" height="60" rx="8" class="c-mask"/>
-          <rect x="787.1428571428571" y="72" width="90" height="60" rx="8" class="c-backend" data-animate="node" style="--step:6" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(794.14 79) scale(0.5)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
-            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
-          </g>
-          <text data-node-label="" data-detail-anchor="" x="832.1428571428571" y="101" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Storage</text>
-          <text data-detail="context" x="832.1428571428571" y="117" class="t-muted" font-size="10" text-anchor="middle">приём файлов</text>
-        </g>
-
-        <g id="node-cdb" data-node-id="cdb" data-node-label="SQLite клиента" tabindex="0" role="button" aria-label="Фокус: SQLite клиента, managed_audio, Участник последовательности" aria-pressed="false" data-node-kind="database" data-node-sublabel="managed_audio" data-node-context="Участник последовательности" data-node-card="">
-          <title>SQLite клиента · managed_audio · Участник последовательности</title>
-          <rect x="908" y="72" width="90" height="60" rx="8" class="c-mask"/>
-          <rect x="908" y="72" width="90" height="60" rx="8" class="c-database" data-animate="node" style="--step:7" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(915 79) scale(0.5)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
+        <g id="node-local" data-node-id="local" data-node-label="Локальный профиль" tabindex="0" role="button" aria-label="Фокус: Локальный профиль, outbox · файл, Участник последовательности" aria-pressed="false" data-node-kind="database" data-node-sublabel="outbox · файл" data-node-context="Участник последовательности" data-node-card="">
+          <title>Локальный профиль · outbox · файл · Участник последовательности</title>
+          <rect x="916" y="72" width="111" height="60" rx="8" class="c-mask"/>
+          <rect x="916" y="72" width="111" height="60" rx="8" class="c-database" data-animate="node" style="--step:6" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(923 79) scale(0.5)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
             <ellipse cx="8" cy="4" rx="5" ry="2"/>
             <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="953" y="100.35" class="t-primary" font-size="9.7" font-weight="600" text-anchor="middle">SQLite клиента</text>
-          <text data-detail="context" x="953" y="116.35" class="t-muted" font-size="10" text-anchor="middle">managed_audio</text>
+          <text data-node-label="" data-detail-anchor="" x="971.5" y="100.5" class="t-primary" font-size="10" font-weight="600" text-anchor="middle">Локальный профиль</text>
+          <text data-detail="context" x="971.5" y="116.5" class="t-muted" font-size="10" text-anchor="middle">outbox · файл</text>
         </g>
 
         <!-- Legend -->
         <g data-legend="">
-          <text x="40" y="824" class="t-primary" font-size="12" font-weight="650">Легенда</text>
-          <g data-legend-semantic-kind="emphasis" data-legend-x="40" data-legend-baseline="844" data-legend-width="136">
-            <path d="M 40 841 L 74 841" class="a-emphasis" stroke-width="1.8" stroke-linecap="round" marker-end="url(#arrowhead-emphasis)"/>
-            <text x="83" y="844" class="t-muted" font-size="10" font-weight="500">основной запрос</text>
+          <text x="40" y="1149" class="t-primary" font-size="12" font-weight="650">Легенда</text>
+          <g data-legend-semantic-kind="emphasis" data-legend-x="40" data-legend-baseline="1169" data-legend-width="136">
+            <path d="M 40 1166 L 74 1166" class="a-emphasis" stroke-width="1.8" stroke-linecap="round" marker-end="url(#arrowhead-emphasis)"/>
+            <text x="83" y="1169" class="t-muted" font-size="10" font-weight="500">основной запрос</text>
           </g>
-          <g data-legend-semantic-kind="return" data-legend-x="198" data-legend-baseline="844" data-legend-width="87">
-            <path d="M 198 841 L 232 841" class="a-default" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="4,4" marker-end="url(#arrowhead)"/>
-            <text x="241" y="844" class="t-muted" font-size="10" font-weight="500">возврат</text>
+          <g data-legend-semantic-kind="return" data-legend-x="198" data-legend-baseline="1169" data-legend-width="87">
+            <path d="M 198 1166 L 232 1166" class="a-default" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="4,4" marker-end="url(#arrowhead)"/>
+            <text x="241" y="1169" class="t-muted" font-size="10" font-weight="500">возврат</text>
           </g>
-          <g data-legend-semantic-kind="default" data-legend-x="307" data-legend-baseline="844" data-legend-width="99">
-            <path d="M 307 841 L 341 841" class="a-default" stroke-width="1.4" stroke-linecap="round" marker-end="url(#arrowhead)"/>
-            <text x="350" y="844" class="t-muted" font-size="10" font-weight="500">сообщение</text>
+          <g data-legend-semantic-kind="default" data-legend-x="307" data-legend-baseline="1169" data-legend-width="99">
+            <path d="M 307 1166 L 341 1166" class="a-default" stroke-width="1.4" stroke-linecap="round" marker-end="url(#arrowhead)"/>
+            <text x="350" y="1169" class="t-muted" font-size="10" font-weight="500">сообщение</text>
           </g>
         </g>
       </svg>
@@ -8134,24 +8129,33 @@ Licensed under the SIL Open Font License, Version 1.1 (full text above).
       <div class="card">
         <div class="card-header">
           <div class="card-dot cyan"></div>
-          <h3>Поиск</h3>
+          <h3>Кто скачивает</h3>
         </div>
         <ul>
-          <li>Клиент ищет по внешним источникам напрямую; сервер даёт метаданные каталога.</li>
-          <li>Сервер не проксирует аудио: ответ с идентификатором источника подтверждает лишь разрешение ссылки.</li>
-          <li>Очередь поиска и проверка источников — features/discover-music.</li>
+          <li>Клиент получает метаданные, ставит durable storage_audio запрос; Worker ищет аудио сам, даже без дескриптора. Встроенный Storage может выполнять ту же роль.</li>
+          <li>Получатель повторно проверяет digest, длительность и FFprobe. Только он завершает fenced job. Отклонённый или отозванный билет не публикует файл.</li>
         </ul>
       </div>
 
       <div class="card">
         <div class="card-header">
           <div class="card-dot emerald"></div>
-          <h3>Загрузка</h3>
+          <h3>Кеш и исключения</h3>
         </div>
         <ul>
-          <li>Аудио скачивается источником на устройство и загружается в Storage (fallback PUT).</li>
-          <li>Сервер хранит только реестр: sha256, размер, состояние проверки.</li>
-          <li>Активна одна отменяемая загрузка на профиль; Storage пополняет диск по сохранённым дескрипторам.</li>
+          <li>Онлайн: playback-ticket и отдельный TTL/LRU кеш; постоянный запрос переиспользует проверенный digest без повторного extractor.</li>
+          <li>Улучшение качества публикует измеримо лучший файл, сохраняя прежний. VK — ручная ссылка; Monochrome — интерактивная авторизация.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot amber"></div>
+          <h3>Ожидание и ошибки</h3>
+        </div>
+        <ul>
+          <li>Временный pending не означает отсутствия источника; UI ждёт и опрашивает scoped status, серверная задача переживает timeout.</li>
+          <li>Нативный Windows Range-resume действует в рамках активного transfer; физическая приёмка ещё открыта.</li>
         </ul>
       </div>
     </div>
@@ -9222,7 +9226,7 @@ Licensed under the SIL Open Font License, Version 1.1 (full text above).
         if (fromUrl) return fromUrl;
         var saved = readStored();
         if (saved === 'light' || saved === 'dark') return saved;
-        return 'dark';
+        return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
       }
 
       function apply(theme) {
