@@ -62,6 +62,7 @@
 | `GET /v1/catalog/releases/{release_id}/recordings` | user | Записи релиза в disc/track порядке | — → 200 `Track` (страница) |
 | `PUT /v1/catalog/recordings/{recording_id}/embedding` | user | Загрузка вектора разрешённой модели; основной писатель — воркер аудиоанализа (пишет в базу напрямую, [ADR-20](DECISIONS.md)), маршрут остаётся для разрешённых внешних контрибьюторов | `EmbeddingInput` → 200 `Applied` |
 | `PUT /v1/catalog/recordings/{recording_id}/fingerprint` | user | Передача отпечатка | `FingerprintInput` → 200 `Applied` |
+| `GET /v1/me/media-work/{kind}` | active user | Личная read-only сводка общего состояния текстов или эмбеддингов; без сведений о чужих аккаунтах, устройствах и узлах. Счётчики по всей области, до 40 строк по приоритету состояния | `kind=lyrics/embeddings` → 200 `PersonalMediaWork` |
 | `GET /v1/me/likes` | user | Активные лайки аккаунта по убыванию даты изменения и ID | — → 200 `SavedEntity` (страница) |
 | `PUT /v1/me/likes/{recording_id}` | user | Задать состояние лайка. При конфликте версии `params.current` возвращает текущее состояние | `SetSaved` → 200 `SavedEntity` |
 | `GET /v1/me/albums` | user | Сохранённые группы релизов | — → 200 `SavedEntity` (страница) |

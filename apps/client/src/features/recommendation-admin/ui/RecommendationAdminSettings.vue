@@ -2,7 +2,7 @@
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { RecommendationSettings, RecommendationSettingsChange } from '../../../shared/platform'
 import type { Draft } from '../model/form'
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readRecommendationSettings, requiresProfileRefresh, saveRecommendationSettings } from '../../../shared/platform'
 import { UiButton, UiDisclosure, UiField, UiModal, UiPanel, UiSwitch } from '../../../shared/ui'
@@ -19,6 +19,9 @@ const draft = ref<Draft>()
 const busy = ref(false)
 const confirmReset = ref(false)
 const saved = ref(false)
+const headerAction = ref<HTMLElement>()
+const selectedSchedule = ref<Draft['rules'][number]['kind']>('daily_mix')
+const manualJobs = ref<InstanceType<typeof RecommendationManualJobs>>()
 const error = ref<'offline' | 'conflict' | 'denied' | 'invalid' | 'error' | 'refreshFailed'>()
 const proposed = computed(() => source.value && draft.value && changeFromDraft(draft.value, source.value.version))
 const dirty = computed(() => source.value && draft.value && JSON.stringify(draft.value) !== JSON.stringify(toDraft(source.value)))
@@ -29,7 +32,11 @@ const radioRules = computed(() => draft.value?.rules.filter(isRadio) ?? [])
 let alive = true
 let pending: { fingerprint: string; id: string } | undefined
 onBeforeUnmount(() => { alive = false })
-onMounted(load)
+onMounted(async () => {
+  await nextTick()
+  headerAction.value = document.getElementById('recommendation-header-action') ?? undefined
+  void load()
+})
 
 function handle(reason: unknown, writing: boolean) {
   const code = String(reason)
@@ -56,6 +63,7 @@ async function load() {
     if (!alive) return
     source.value = response
     draft.value = toDraft(response)
+    headerAction.value = document.getElementById('recommendation-header-action') ?? undefined
     pending = undefined
   } catch (reason) {
     if (alive) handle(reason, false)
@@ -110,74 +118,70 @@ async function submit(change: RecommendationSettingsChange | undefined) {
     </p>
     <template v-if="source && draft">
       <form :class="$style.form" @submit.prevent="submit(proposed || undefined)">
-        <div :class="[$style.actions, $style['save-bar']]">
-          <UiButton type="submit" variant="primary" :disabled="busy || !dirty || !proposed || error === 'conflict'">
-            {{ busy ? t('recAdmin.saving') : t('recAdmin.save') }}
-          </UiButton>
-          <UiButton :disabled="busy || error === 'conflict'" @click="confirmReset = true">
-            {{ t('recAdmin.reset') }}
-          </UiButton>
-          <UiButton v-if="error === 'conflict'" @click="load">
-            {{ t('recAdmin.reload') }}
-          </UiButton>
-          <span v-if="saved && !dirty" role="status">{{ t('recAdmin.saved') }}</span>
-          <span v-else-if="dirty && !proposed" role="status">{{ t('recAdmin.invalid') }}</span>
-        </div>
-        <section :class="$style.section" aria-labelledby="rec-general-heading">
-          <h2 id="rec-general-heading">
-            {{ t('recAdmin.general') }}
-          </h2>
-          <UiPanel :class="$style.options">
-            <div :class="$style.fields">
-              <UiField id="rec-zone" :model-value="draft.timezone ?? ''" :label="t('recAdmin.zone')" :placeholder="source.server_timezone" :max-length="64" :disabled="busy" @update:model-value="draft.timezone = $event" />
-              <p>{{ t('recAdmin.serverZone', { zone: source.server_timezone }) }}</p>
-              <p v-if="draft.timezone === null">
-                {{ t('recAdmin.mixedZones') }}
-                <UiButton variant="ghost" :disabled="busy" @click="draft.timezone = ''">
-                  {{ t('recAdmin.useServerZone') }}
-                </UiButton>
-              </p>
-            </div>
-            <div :class="$style['option-row']">
-              <div>
-                <label for="rec-custom">{{ t('recAdmin.custom') }}</label>
-                <p>{{ t('recAdmin.customHelp') }}</p>
+        <div :class="$style['schedule-layout']">
+          <nav :class="$style['schedule-nav']" :aria-label="t('recAdmin.schedule')">
+            <h2>{{ t('recAdmin.schedule') }}</h2>
+            <button v-for="rule in collectionRules" :key="rule.kind" type="button" :class="$style['schedule-picker']" :aria-pressed="selectedSchedule === rule.kind" :data-schedule-select="rule.kind" @click="selectedSchedule = rule.kind">
+              <strong>{{ t(`recAdmin.rule.${rule.kind}`) }}</strong>
+              <span>{{ rule.local_time || source.server_time }} · {{ rule.enabled ? t('recAdmin.automatic') : '—' }}</span>
+            </button>
+          </nav>
+          <section :class="[$style.section, $style.general]" aria-labelledby="rec-general-heading">
+            <h2 id="rec-general-heading">
+              {{ t('recAdmin.general') }}
+            </h2>
+            <UiPanel :class="$style.options">
+              <div :class="$style.fields">
+                <UiField id="rec-zone" :model-value="draft.timezone ?? ''" :label="t('recAdmin.zone')" :placeholder="source.server_timezone" :max-length="64" :disabled="busy" @update:model-value="draft.timezone = $event" />
+                <p>{{ t('recAdmin.serverZone', { zone: source.server_timezone }) }}</p>
+                <p v-if="draft.timezone === null">
+                  {{ t('recAdmin.mixedZones') }}
+                  <UiButton variant="ghost" :disabled="busy" @click="draft.timezone = ''">
+                    {{ t('recAdmin.useServerZone') }}
+                  </UiButton>
+                </p>
               </div>
-              <UiSwitch id="rec-custom" v-model="draft.custom" :label="t('recAdmin.custom')" :disabled="busy" />
+              <div :class="$style['option-row']">
+                <div>
+                  <label for="rec-custom">{{ t('recAdmin.custom') }}</label>
+                  <p>{{ t('recAdmin.customHelp') }}</p>
+                </div>
+                <UiSwitch id="rec-custom" v-model="draft.custom" :label="t('recAdmin.custom')" :disabled="busy" />
+              </div>
+            </UiPanel>
+          </section>
+          <section :class="[$style.section, $style.collection]" aria-labelledby="rec-collection-heading">
+            <h2 id="rec-collection-heading">
+              {{ t('recAdmin.schedule') }}
+            </h2>
+            <div :class="$style.cards">
+              <RecommendationScheduleCard v-for="rule in collectionRules" :key="rule.kind" :class="selectedSchedule !== rule.kind && $style['schedule-unselected']" :model-value="rule" :disabled="busy" :timezone="rule.timezone || source.server_timezone" :server-time="source.server_time" :timing="source.timing[rule.kind]">
+                <RecommendationPolicyFields
+                  v-if="ruleGenerationKeys[rule.kind]?.length" v-model="draft.generation"
+                  :fields="ruleGenerationKeys[rule.kind] ?? []" :disabled="busy || !draft.custom"
+                />
+              </RecommendationScheduleCard>
             </div>
-          </UiPanel>
-        </section>
-        <section :class="$style.section" aria-labelledby="rec-collection-heading">
-          <h2 id="rec-collection-heading">
-            {{ t('recAdmin.schedule') }}
-          </h2>
-          <div :class="$style.cards">
-            <RecommendationScheduleCard v-for="rule in collectionRules" :key="rule.kind" :model-value="rule" :disabled="busy" :timezone="rule.timezone || source.server_timezone" :server-time="source.server_time" :timing="source.timing[rule.kind]">
-              <RecommendationPolicyFields
-                v-if="ruleGenerationKeys[rule.kind]?.length" v-model="draft.generation"
-                :fields="ruleGenerationKeys[rule.kind] ?? []" :disabled="busy || !draft.custom"
-              />
-            </RecommendationScheduleCard>
-          </div>
-        </section>
-        <section :class="$style.section" aria-labelledby="rec-radio-heading">
-          <h2 id="rec-radio-heading">
-            {{ t('recAdmin.radioSettings') }}
-          </h2>
-          <UiPanel :class="$style.options">
-            <div :class="$style['group-intro']">
-              <h3>{{ t('recAdmin.radioPolicyTitle') }}</h3>
-              <p>{{ t('recAdmin.sharedRadioPolicy') }}</p>
+          </section>
+          <section :class="[$style.section, $style.radio]" aria-labelledby="rec-radio-heading">
+            <h2 id="rec-radio-heading">
+              {{ t('recAdmin.radioSettings') }}
+            </h2>
+            <UiPanel :class="$style.options">
+              <div :class="$style['group-intro']">
+                <h3>{{ t('recAdmin.radioPolicyTitle') }}</h3>
+                <p>{{ t('recAdmin.sharedRadioPolicy') }}</p>
+              </div>
+              <RecommendationPolicyFields v-model="draft.generation" :fields="radioGenerationKeys" :disabled="busy || !draft.custom" />
+            </UiPanel>
+            <div :class="$style.cards">
+              <RecommendationScheduleCard v-for="rule in radioRules" :key="rule.kind" :model-value="rule" :disabled="busy" :timezone="rule.timezone || source.server_timezone" :server-time="source.server_time" :timing="source.timing[rule.kind]">
+                <UiField v-if="rule.kind === 'radio_recording'" id="rec-recording" v-model="draft.recording" :label="t('recAdmin.recordingExpiry')" :max-length="2" :disabled="busy" />
+                <UiField v-else id="rec-artist" v-model="draft.artist" :label="t('recAdmin.artistExpiry')" :max-length="2" :disabled="busy" />
+              </RecommendationScheduleCard>
             </div>
-            <RecommendationPolicyFields v-model="draft.generation" :fields="radioGenerationKeys" :disabled="busy || !draft.custom" />
-          </UiPanel>
-          <div :class="$style.cards">
-            <RecommendationScheduleCard v-for="rule in radioRules" :key="rule.kind" :model-value="rule" :disabled="busy" :timezone="rule.timezone || source.server_timezone" :server-time="source.server_time" :timing="source.timing[rule.kind]">
-              <UiField v-if="rule.kind === 'radio_recording'" id="rec-recording" v-model="draft.recording" :label="t('recAdmin.recordingExpiry')" :max-length="2" :disabled="busy" />
-              <UiField v-else id="rec-artist" v-model="draft.artist" :label="t('recAdmin.artistExpiry')" :max-length="2" :disabled="busy" />
-            </RecommendationScheduleCard>
-          </div>
-        </section>
+          </section>
+        </div>
         <UiDisclosure :label="t('recAdmin.resources')">
           <div :class="$style.fields">
             <p>{{ t('recAdmin.priority') }}</p>
@@ -191,8 +195,26 @@ async function submit(change: RecommendationSettingsChange | undefined) {
             />
           </div>
         </UiDisclosure>
+        <div :class="[$style.actions, $style['save-bar']]">
+          <UiButton type="submit" variant="primary" :disabled="busy || !dirty || !proposed || error === 'conflict'">
+            {{ busy ? t('recAdmin.saving') : t('recAdmin.save') }}
+          </UiButton>
+          <UiButton :disabled="busy || error === 'conflict'" @click="confirmReset = true">
+            {{ t('recAdmin.reset') }}
+          </UiButton>
+          <UiButton v-if="error === 'conflict'" @click="load">
+            {{ t('recAdmin.reload') }}
+          </UiButton>
+          <span v-if="saved && !dirty" role="status">{{ t('recAdmin.saved') }}</span>
+          <span v-else-if="dirty && !proposed" role="status">{{ t('recAdmin.invalid') }}</span>
+        </div>
       </form>
-      <RecommendationManualJobs @open-collection="(kind, id) => emit('openCollection', kind, id)" />
+      <Teleport v-if="headerAction" :to="headerAction">
+        <UiButton variant="ghost" @click="manualJobs?.open()">
+          {{ t('recManual.title') }}
+        </UiButton>
+      </Teleport>
+      <RecommendationManualJobs ref="manualJobs" @open-collection="(kind, id) => emit('openCollection', kind, id)" />
       <RecommendationDiagnostics />
       <UiModal v-if="confirmReset" :aria-label="t('recAdmin.reset')" @close="confirmReset = false">
         <h2>{{ t('recAdmin.reset') }}</h2>
@@ -314,5 +336,100 @@ async function submit(change: RecommendationSettingsChange | undefined) {
   flex: 1 1 12rem;
   min-inline-size: 0;
   max-inline-size: 18rem;
+}
+
+.schedule-layout {
+  display: grid;
+  gap: var(--space-lg);
+}
+
+:global(:root[data-ambient-desktop]) .page {
+  max-inline-size: none;
+}
+
+:global(:root[data-ambient-desktop]) .schedule-layout {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  grid-template-areas: "nav collection" "general collection" "radio radio";
+  align-items: start;
+  gap: 20px;
+}
+
+.schedule-nav {
+  display: none;
+  gap: var(--space-xs);
+  min-inline-size: 0;
+}
+
+:global(:root[data-ambient-desktop]) .schedule-nav {
+  display: grid;
+  grid-area: nav;
+}
+
+.schedule-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--color-panel-border);
+  border-radius: var(--radius-control);
+  background: var(--color-field);
+  color: var(--color-text-primary);
+  cursor: pointer;
+
+  @include type.text-align-start;
+}
+
+.schedule-picker span {
+  color: var(--color-text-secondary);
+
+  @include type.text-style(secondary);
+}
+
+.schedule-picker[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  background: var(--color-selected);
+}
+
+:global(:root[data-ambient-desktop]) .general {
+  grid-area: general;
+}
+
+:global(:root[data-ambient-desktop]) .collection {
+  grid-area: collection;
+}
+
+:global(:root[data-ambient-desktop]) .radio {
+  grid-area: radio;
+}
+
+:global(:root[data-ambient-desktop]) .schedule-unselected {
+  display: none;
+}
+
+:global(:root[data-ambient-desktop]) .save-bar {
+  position: static;
+  background: transparent;
+  border-block-end: 0;
+  border-block-start: 1px solid var(--color-panel-border);
+  flex-direction: row-reverse;
+  justify-content: flex-start;
+  padding: var(--space-md) 0;
+}
+
+@container (max-width: 850px) {
+  :global(:root[data-ambient-desktop]) .schedule-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "general" "collection" "radio";
+  }
+
+  :global(:root[data-ambient-desktop]) .schedule-nav {
+    display: none;
+  }
+
+  :global(:root[data-ambient-desktop]) .schedule-unselected {
+    display: grid;
+  }
 }
 </style>

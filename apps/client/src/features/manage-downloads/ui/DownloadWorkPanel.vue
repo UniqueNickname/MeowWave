@@ -2,15 +2,18 @@
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { DownloadItem } from '../../../shared/platform'
 import type { EmbeddingAnalysisStatus, LyricsLibraryStatus, WorkTrack } from '../../../shared/platform/downloads'
+import { AudioLines, Minus, Plus, RotateCw } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { markLyricsMissing, readEmbeddingAnalysisStatus, readLyricsLibraryStatus, retryMissingLyrics, setEmbeddingParallelism } from '../../../shared/platform/downloads'
 import { lyricsBackfillActivity, lyricsBackfillWait } from '../../../shared/platform/lyrics-activity'
-import { UiButton, UiSelect } from '../../../shared/ui'
+import { UiButton, UiIconButton, UiSelect } from '../../../shared/ui'
+import DownloadDashboardLayout from './DownloadDashboardLayout.vue'
+import summary from './DownloadDashboardSummary.module.scss'
 import DownloadRow from './DownloadRow.vue'
 
 const props = defineProps<{ kind: 'lyrics' | 'embeddings'; profile: string; items: DownloadItem[] }>()
-const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const lyrics = ref<LyricsLibraryStatus>()
 const embeddings = ref<EmbeddingAnalysisStatus>()
 const unavailable = ref(false)
@@ -48,10 +51,21 @@ const rows = computed(() => {
   if (current) priority.push({ recording_id: current, phase: stage.value })
   if (latest && latest.recording_id !== current) priority.push(latest)
   const ids = new Set(priority.map(item => item.recording_id))
-  return [...priority, ...tracks.filter(item => !ids.has(item.recording_id) && ['queued', 'retry'].includes(item.phase))].slice(0, 40)
+  return [...priority, ...tracks.filter(item => !ids.has(item.recording_id) && (['queued', 'retry'].includes(item.phase) || pending.value > 0 && ['found', 'missing'].includes(item.phase)))].slice(0, 40)
 })
 const loaded = computed(() => isLyrics.value ? !!lyrics.value : !!embeddings.value)
 const known = computed(() => isLyrics.value || embeddings.value?.model_known === true)
+function rowSource(row: WorkTrack) {
+  if (isLyrics.value) {
+    if (row.recording_id === activeId.value) return t('downloadDashboardNow')
+    return row.phase === 'queued' ? t('downloadDashboardNext') : undefined
+  }
+  const track = trackById.value.get(row.recording_id)
+  if (!track) return undefined
+  const container = track.file_details?.audio?.container?.toUpperCase()
+  const size = t('downloadBytes', { size: (track.size_bytes / 1048576).toFixed(1) })
+  return container ? `${container} · ${size}` : size
+}
 
 function formatDuration(ms: number) {
   const seconds = Math.max(0, Math.ceil(ms / 1000))
@@ -157,6 +171,8 @@ async function retry() {
   }
 }
 
+defineExpose({ refresh })
+
 onMounted(() => {
   void refresh()
   timer = setInterval(refresh, 1500)
@@ -168,217 +184,165 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section :class="$style.work" :aria-label="t(isLyrics ? 'downloadsTab_lyrics' : 'downloadsTab_embeddings')">
+  <DownloadDashboardLayout
+    :title="t(isLyrics ? 'downloadDashboardWorkLyrics' : 'downloadDashboardWorkEmbeddings')"
+    :caption="t(isLyrics ? 'downloadDashboardTasks' : 'downloadDashboardNearby', { count: isLyrics ? pending : rows.length })"
+    :column-names="[t('downloadDashboardTrack'), t(isLyrics ? 'downloadDashboardCheck' : 'downloadDashboardFile'), t(isLyrics ? 'downloadDashboardState' : 'downloadDashboardAnalysisStage')]"
+    :summary-title="t(isLyrics ? 'downloadDashboardLyricsSummary' : 'downloadDashboardEmbeddingsSummary')"
+  >
     <div v-if="unavailable" role="alert" :class="$style.notice">
-      <span>{{ t('downloadWorkUnavailable') }}</span>
-      <UiButton variant="ghost" @click="refresh">
-        {{ t('downloadsRefresh') }}
-      </UiButton>
+      {{ t('downloadWorkUnavailable') }}
     </div>
-    <template v-if="loaded && !unavailable">
-      <div :class="$style.summary">
-        <div :class="$style['summary-header']">
-          <h2>{{ t(isLyrics ? 'downloadsTab_lyrics' : 'downloadsTab_embeddings') }}</h2>
-          <div v-if="!isLyrics && embeddings?.phase !== 'unsupported'" :class="$style.parallelism">
-            <span>{{ t('downloadWorkParallelism') }}</span>
-            <div :class="$style['parallelism-controls']">
-              <UiSelect
-                id="embedding-parallelism" :label="t('downloadWorkParallelism')" :options="parallelismOptions"
-                :model-value="String(embeddings?.parallelism ?? 1)" :disabled="savingParallelism"
-                @update:model-value="changeParallelism(Number($event))"
-              />
-            </div>
-          </div>
-        </div>
-        <p v-if="!isLyrics && blockedStages.includes(stage)" role="status" :class="$style.stage">
-          {{ label(stage) }}
-        </p>
-        <small v-if="parallelismFailed" role="alert">{{ t('downloadWorkParallelismFailed') }}</small>
-        <small v-if="!isLyrics && embeddings?.server_limit != null && embeddings.server_limit < embeddings.parallelism" :class="$style['capacity-note']">
-          {{ t('downloadWorkServerLimit', { count: embeddings.server_limit }) }}
-        </small>
+    <template v-else-if="loaded">
+      <ul v-if="rows.length && (known || activeId)" :class="$style.items">
+        <li v-for="row in rows" :key="row.recording_id">
+          <DownloadRow
+            :title="trackById.get(row.recording_id)?.title ?? t('downloadsCurrent')"
+            :artist="trackById.get(row.recording_id)?.artist"
+            :album="trackById.get(row.recording_id)?.album"
+            :artwork-key="trackById.get(row.recording_id)?.artwork_key"
+            :duration-ms="trackById.get(row.recording_id)?.duration_ms"
+            :recording-id="row.recording_id" :status="label(row.phase)" :tone="tone(row)" :source="rowSource(row)"
+          >
+            <progress v-if="isLyrics && activeStages.includes(row.phase)" :class="summary.progress" :aria-label="label(row.phase)" />
+            <span v-if="isLyrics && row.phase === 'retry' && row.last_error">{{ failureLabel(row) }} · {{ t('lyricsFailureAttempts', { count: row.failures ?? 0 }) }}</span>
+            <template #actions>
+              <AudioLines v-if="!isLyrics && activeStages.includes(row.phase)" :class="$style.wave" :size="30" aria-hidden="true" />
+              <UiButton v-if="isLyrics && row.phase === 'retry'" :id="`lyrics-mark-missing-${row.recording_id}`" variant="ghost" :disabled="Boolean(marking) || retrying" @click="markMissing(row.recording_id)">
+                {{ t('lyricsLibraryMarkMissing') }}
+              </UiButton>
+            </template>
+          </DownloadRow>
+        </li>
+      </ul>
+      <p v-else-if="!blockedStages.includes(stage)" :class="$style.empty">
+        {{ t('downloadWork_idle') }}
+      </p>
+    </template>
+    <p v-else :class="$style.empty">
+      {{ t('downloadsLoading') }}
+    </p>
+
+    <template #summary>
+      <template v-if="loaded && !unavailable">
         <template v-if="known">
-          <div :class="$style.metrics">
+          <div :class="summary.section">
+            <span :class="summary.label">{{ t(isLyrics ? 'downloadDashboardChecked' : 'downloadWorkDone') }}</span>
+            <div :class="summary.headline">
+              <strong>{{ done.toLocaleString(locale) }}</strong>
+              <span>{{ t('downloadDashboardOf', { count: (total ?? 0).toLocaleString(locale) }) }}</span>
+            </div>
+            <p :class="$style['visually-hidden']">
+              {{ t('downloadWorkProgress', { done, total: total ?? 0 }) }}
+            </p>
+            <progress v-if="total" :value="done" :max="total" :class="summary.progress" :aria-label="t('downloadWorkProgress', { done, total })" />
+          </div>
+          <div :class="[summary.section, summary.metrics]">
             <div v-if="isLyrics">
               <span>{{ t('lyricsLibraryFound') }}</span><strong>{{ lyrics?.found }}</strong>
             </div>
             <div v-if="isLyrics">
               <span>{{ t('lyricsLibraryMissing') }}</span><strong>{{ lyrics?.missing }}</strong>
             </div>
-            <div v-else>
-              <span>{{ t('downloadWorkDone') }}</span><strong>{{ done }}</strong>
-            </div>
             <div v-if="!isLyrics">
               <span>{{ t('downloadWorkAnalyzers') }}</span>
               <strong>{{ embeddings?.analyzing_count ?? 0 }} / {{ embeddings?.parallelism ?? 1 }}</strong>
               <small>{{ t('downloadWorkOtherActive', { count: Math.max(0, (embeddings?.active_count ?? 0) - (embeddings?.analyzing_count ?? 0)) }) }}</small>
             </div>
-            <div><span>{{ t('downloadWorkRemaining') }}</span><strong>{{ pending }}</strong></div>
-            <div><span>{{ t('downloadWork_retry') }}</span><strong>{{ retryCount }}</strong></div>
+            <div v-if="!isLyrics">
+              <span>{{ t('downloadWorkRemaining') }}</span>
+              <strong>{{ pending }}</strong>
+              <small>{{ t('downloadWorkEstimate') }}: {{ estimateLabel }}</small>
+            </div>
+            <div v-if="!isLyrics && retryCount">
+              <span>{{ t('downloadWork_retry') }}</span><strong :class="summary.error">{{ retryCount }}</strong>
+            </div>
           </div>
-          <progress v-if="total" :value="done" :max="total" :aria-label="t('downloadWorkProgress', { done, total })" />
-          <p>{{ t('downloadWorkProgress', { done, total: total ?? 0 }) }}</p>
+        </template>
+        <div v-if="!isLyrics" :class="summary.section">
+          <h3>{{ t('downloadDashboardModel') }}</h3>
+          <p v-if="blockedStages.includes(stage)" role="status" :class="summary.accent">
+            {{ label(stage) }}
+          </p>
+          <p v-else-if="known" :class="summary.accent">
+            {{ t('downloadDashboardModelKnown') }}
+          </p>
+          <p v-if="!known && embeddings?.phase !== 'unsupported'" :class="summary.detail">
+            {{ t('downloadWorkLocalTotal', { total: total ?? 0 }) }}
+          </p>
+          <div v-if="known" :class="summary['info-row']">
+            <span :class="summary.detail">{{ t('downloadWorkAverage') }}</span>
+            <strong>{{ averageLabel }}</strong>
+          </div>
+          <small v-if="known && timingSamples" :title="hasEstimate ? t('downloadWorkEstimateHint') : undefined">{{ t('downloadWorkTimingSamples', { count: timingSamples }) }}</small>
+        </div>
+        <div v-if="isLyrics && known" :class="summary.section">
+          <h3>{{ t(isLyrics ? 'downloadDashboardWorkLyrics' : 'downloadDashboardWorkEmbeddings') }}</h3>
           <div :class="$style.timing">
+            <div>
+              <span>{{ t('downloadWorkEstimate') }}</span>
+              <strong>{{ estimateLabel }}</strong>
+              <small v-if="rateLimited" role="status">{{ t('downloadWork_rate_limited') }}</small>
+            </div>
             <div>
               <span>{{ t(isLyrics ? 'downloadWorkLyricsAverage' : 'downloadWorkAverage') }}</span>
               <strong>{{ averageLabel }}</strong>
               <small v-if="timingSamples">{{ t('downloadWorkTimingSamples', { count: timingSamples }) }}</small>
             </div>
-            <div>
-              <span>{{ t('downloadWorkEstimate') }}</span>
-              <strong>{{ estimateLabel }}</strong>
-              <small v-if="hasEstimate">{{ t(isLyrics ? 'downloadWorkLyricsEstimateHint' : 'downloadWorkEstimateHint') }}</small>
-              <small v-if="rateLimited" role="status">{{ t('downloadWork_rate_limited') }}</small>
-            </div>
           </div>
-        </template>
-        <p v-else-if="embeddings?.phase !== 'unsupported'">
-          {{ t('downloadWorkLocalTotal', { total: total ?? 0 }) }}
-        </p>
-        <UiButton v-if="isLyrics && total" :disabled="retrying || Boolean(marking)" @click="retry">
-          {{ t('lyricsLibraryRetry') }}
-        </UiButton>
-        <p v-if="retryFailed" role="alert">
-          {{ t('lyricsLibraryRetryFailed') }}
-        </p>
-        <p v-if="markFailed" role="alert">
-          {{ t('lyricsLibraryMarkMissingFailed') }}
-        </p>
-      </div>
-      <div v-if="rows.length && (known || activeId)" :class="$style.group">
-        <h3>{{ t('downloadWorkTracks') }}</h3>
-        <ul :class="$style.items">
-          <li v-for="row in rows" :key="row.recording_id">
-            <DownloadRow
-              :title="trackById.get(row.recording_id)?.title ?? t('downloadsCurrent')"
-              :artist="trackById.get(row.recording_id)?.artist"
-              :album="trackById.get(row.recording_id)?.album"
-              :artwork-key="trackById.get(row.recording_id)?.artwork_key"
-              :duration-ms="trackById.get(row.recording_id)?.duration_ms"
-              :recording-id="row.recording_id" :status="label(row.phase)" :tone="tone(row)"
-            >
-              <progress v-if="activeStages.includes(row.phase)" :aria-label="label(row.phase)" />
-              <span v-if="isLyrics && row.phase === 'retry' && row.last_error">{{ failureLabel(row) }} · {{ t('lyricsFailureAttempts', { count: row.failures ?? 0 }) }}</span>
-              <template #actions>
-                <UiButton v-if="isLyrics && row.phase === 'retry'" :id="`lyrics-mark-missing-${row.recording_id}`" variant="ghost" :disabled="Boolean(marking) || retrying" @click="markMissing(row.recording_id)">
-                  {{ t('lyricsLibraryMarkMissing') }}
-                </UiButton>
-              </template>
-            </DownloadRow>
-          </li>
-        </ul>
+          <small v-if="hasEstimate">{{ t('downloadWorkLyricsEstimateHint') }}</small>
+          <progress v-if="total" :value="done" :max="total" :class="[summary.progress, summary.iris]" :aria-label="t('downloadWorkProgress', { done, total })" />
+          <div :class="summary['info-row']">
+            <span :class="summary.detail">{{ t('downloadWorkRemaining') }}: {{ pending }}</span>
+            <span v-if="retryCount" :class="summary.error">{{ t('downloadDashboardErrors') }}: {{ retryCount }}</span>
+          </div>
+          <div v-if="total" :class="summary.actions">
+            <UiButton variant="primary" :disabled="retrying || Boolean(marking)" @click="retry">
+              <RotateCw :size="19" aria-hidden="true" />
+              {{ t('lyricsLibraryRetry') }}
+            </UiButton>
+          </div>
+          <p v-if="retryFailed" role="alert" :class="summary.notice">
+            {{ t('lyricsLibraryRetryFailed') }}
+          </p>
+          <p v-if="markFailed" role="alert" :class="summary.notice">
+            {{ t('lyricsLibraryMarkMissingFailed') }}
+          </p>
+        </div>
+      </template>
+      <p v-else :class="summary.detail">
+        {{ t(unavailable ? 'downloadWorkUnavailable' : 'downloadsLoading') }}
+      </p>
+    </template>
+    <template v-if="loaded && !unavailable && !isLyrics && embeddings?.phase !== 'unsupported'" #summary-footer>
+      <div :class="[$style['analysis-footer'], summary.section]">
+        <div :class="summary['info-row']">
+          <strong>{{ t('downloadWorkParallelism') }}</strong>
+          <div :class="$style['parallelism-controls']">
+            <UiIconButton compact :label="t('downloadDashboardLessParallelism')" :disabled="savingParallelism || (embeddings?.parallelism ?? 1) <= 1" @click="changeParallelism((embeddings?.parallelism ?? 1) - 1)">
+              <Minus :size="17" aria-hidden="true" />
+            </UiIconButton>
+            <UiSelect
+              id="embedding-parallelism" :label="t('downloadWorkParallelism')" :options="parallelismOptions"
+              :model-value="String(embeddings?.parallelism ?? 1)" :disabled="savingParallelism"
+              @update:model-value="changeParallelism(Number($event))"
+            />
+            <UiIconButton compact :label="t('downloadDashboardMoreParallelism')" :disabled="savingParallelism || (embeddings?.parallelism ?? 1) >= 20" @click="changeParallelism((embeddings?.parallelism ?? 1) + 1)">
+              <Plus :size="17" aria-hidden="true" />
+            </UiIconButton>
+          </div>
+        </div>
+        <small v-if="parallelismFailed" role="alert">{{ t('downloadWorkParallelismFailed') }}</small>
+        <small v-if="embeddings?.server_limit != null && embeddings.server_limit < embeddings.parallelism" :class="summary.detail">
+          {{ t('downloadWorkServerLimit', { count: embeddings.server_limit }) }}
+        </small>
       </div>
     </template>
-    <p v-else-if="!unavailable">
-      {{ t('downloadsLoading') }}
-    </p>
-  </section>
+  </DownloadDashboardLayout>
 </template>
 
 <style module lang="scss">
 @use '../../../shared/styles/typography' as type;
-
-.work, .summary, .group {
-  display: grid;
-  gap: var(--space-md);
-  min-inline-size: 0;
-}
-
-.summary, .group {
-  padding: var(--space-md);
-  border: var(--border-width) solid var(--color-panel-border);
-  border-radius: var(--radius-panel);
-}
-
-.summary h2, .group h3, .summary p {
-  margin: 0;
-}
-
-.stage {
-  color: var(--color-accent);
-
-  @include type.text-weight(semibold);
-}
-
-.metrics {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
-  gap: var(--space-sm);
-}
-
-.metrics div {
-  display: grid;
-  gap: var(--space-xs);
-  padding: var(--space-sm);
-  border-radius: var(--radius-control);
-  background: var(--color-field);
-}
-
-.metrics small, .capacity-note {
-  color: var(--color-text-secondary);
-
-  @include type.text-style(compact);
-}
-
-.metrics span {
-  color: var(--color-text-secondary);
-
-  @include type.text-style(secondary);
-}
-
-.metrics strong {
-  @include type.text-style(title);
-  @include type.text-tabular;
-}
-
-.summary-header, .parallelism {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-sm);
-}
-
-.summary-header {
-  justify-content: space-between;
-}
-
-.parallelism {
-  color: var(--color-text-secondary);
-
-  @include type.text-style(secondary);
-}
-
-.parallelism-controls {
-  inline-size: 6rem;
-  flex: none;
-}
-
-.timing {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  gap: var(--space-sm) var(--space-lg);
-  border-block-start: var(--border-width) solid var(--color-panel-border);
-  padding-block-start: var(--space-sm);
-}
-
-.timing > div {
-  display: grid;
-  gap: var(--space-xs);
-  align-content: start;
-}
-
-.timing span, .timing small {
-  color: var(--color-text-secondary);
-
-  @include type.text-style(compact);
-}
-
-.timing strong {
-  color: var(--color-text-primary);
-
-  @include type.text-style(body);
-  @include type.text-tabular;
-}
 
 .items {
   padding: 0;
@@ -387,23 +351,69 @@ onUnmounted(() => {
 }
 
 .items li + li {
-  border-block-start: var(--border-width) solid var(--color-panel-border);
+  border-block-start: var(--border-width) solid var(--glass-border);
 }
 
-.work progress {
-  inline-size: 100%;
-  block-size: 0.35rem;
-  accent-color: var(--color-accent);
+.wave {
+  color: var(--color-iris);
+  margin-inline: var(--space-md);
 }
 
-.items progress {
-  inline-size: 5rem;
+.empty {
+  color: var(--color-text-secondary);
 }
 
 .notice {
-  display: flex;
-  flex-wrap: wrap;
+  color: var(--color-error);
+}
+
+.timing {
+  display: grid;
+  gap: var(--space-md);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.timing > div {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--space-xs);
+}
+
+.timing span, .timing small {
+  color: var(--color-text-secondary);
+
+  @include type.text-style(secondary);
+}
+
+.timing strong {
+  @include type.text-style(track-title);
+  @include type.text-weight(extra-bold);
+  @include type.text-tabular;
+}
+
+.analysis-footer {
+  border-block-start: var(--border-width) solid var(--glass-border);
+  padding-block-end: 0;
+}
+
+.parallelism-controls {
+  display: grid;
+  grid-template-columns: auto minmax(3.75rem, 1fr) auto;
   align-items: center;
-  gap: var(--space-sm);
+  min-inline-size: 8.5rem;
+  gap: var(--space-xs);
+  padding: var(--space-xs);
+  border: var(--border-width) solid var(--glass-border);
+  border-radius: var(--radius-pill);
+  background: var(--ag-control-fill, var(--color-field));
+}
+
+.visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 </style>

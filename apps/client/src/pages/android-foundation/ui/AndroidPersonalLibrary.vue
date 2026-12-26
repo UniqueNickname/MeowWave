@@ -73,34 +73,32 @@ onUnmounted(() => { observer?.disconnect(); generation++ })
 
 <template>
   <div :class="[$style.library, { [$style.home]: home }]">
-    <div :class="$style.heading">
-      <h2>{{ t('androidMobile.library') }}</h2>
-      <UiIconButton v-if="home" :label="t('androidMobile.library')" @click="$emit('playlists')">
-        <ChevronRight />
-      </UiIconButton>
-      <UiIconButton v-else :label="t('androidMobile.newPlaylist')" @click="modal = true">
+    <div v-if="!home" :class="$style.toolbar">
+      <div :class="$style.filters" :aria-label="t('androidMobile.library')">
+        <UiButton v-for="value in filters" :key="value" :variant="filter === value ? 'primary' : 'soft'" :aria-pressed="filter === value" @click="filter = value">
+          {{ t(`androidMobile.${value}`) }}
+        </UiButton>
+      </div>
+      <UiIconButton :label="t('androidMobile.newPlaylist')" @click="modal = true">
         <Plus />
       </UiIconButton>
     </div>
-    <div v-if="!home" :class="$style.filters">
-      <UiButton v-for="value in filters" :key="value" :variant="filter === value ? 'primary' : 'soft'" @click="filter = value">
-        {{ t(`androidMobile.${value}`) }}
-      </UiButton>
-    </div>
     <template v-if="home || filter === 'all' || filter === 'playlists'">
-      <div :class="$style.collections">
+      <div v-if="!home" :class="$style.collections">
         <button type="button" :class="$style.row" @click="$emit('liked')">
           <span :class="[$style.cover,$style.favorite]"><Heart fill="currentColor" /></span>
-          <span :class="$style.text"><strong>{{ t('androidMobile.liked') }}</strong><span>{{ likes }}</span></span>
+          <span :class="$style.text"><strong>{{ t('androidMobile.liked') }}</strong><span>{{ t('androidPersonal.trackCount',{count:likes}) }}</span></span>
+          <ChevronRight :class="$style.chevron" :size="20" />
         </button>
         <button type="button" :class="$style.row" @click="$emit('saved')">
           <span :class="[$style.cover,$style.saved]"><Download /></span>
-          <span :class="$style.text"><strong>{{ t('androidMobile.saved') }}</strong><span>{{ downloads }}</span></span>
+          <span :class="$style.text"><strong>{{ t('androidMobile.saved') }}</strong><span>{{ t('androidPersonal.trackCount',{count:downloads}) }}</span></span>
+          <ChevronRight :class="$style.chevron" :size="20" />
         </button>
       </div>
-      <div :class="$style.heading">
-        <h2>{{ t('androidMobile.yourPlaylists') }}</h2>
-        <UiIconButton v-if="home" :label="t('androidMobile.playlists')" @click="$emit('playlists')">
+      <div v-if="home" :class="$style.heading">
+        <h2>{{ t('androidMobile.playlists') }}</h2>
+        <UiIconButton :label="t('androidMobile.playlists')" @click="$emit('playlists')">
           <ChevronRight />
         </UiIconButton>
       </div>
@@ -117,13 +115,14 @@ onUnmounted(() => { observer?.disconnect(); generation++ })
       </p>
       <div :class="$style.collections">
         <button v-for="row in visible" :key="row.id" type="button" :class="$style.row" @click="$emit('playlist',row.id,row.title)">
-          <span :class="$style.cover"><AndroidMobileCover kind="playlist" :recording-id="row.cover" /></span><span :class="$style.text"><strong>{{ row.title }}</strong><span>{{ t('androidMobile.playlist') }} · {{ row.count }}</span></span>
+          <span :class="$style.cover"><AndroidMobileCover kind="playlist" :recording-id="row.cover" /></span><span :class="$style.text"><strong>{{ row.title }}</strong><span>{{ t('androidPersonal.trackCount',{count:row.count}) }}</span></span>
+          <ChevronRight v-if="!home" :class="$style.chevron" :size="20" />
         </button>
       </div>
       <div v-if="!home && next !== null" ref="sentinel" :class="$style.sentinel" aria-hidden="true" />
     </template>
-    <AndroidSavedShelf v-if="home || filter === 'all' || filter === 'albums'" kind="save_album" :home="home" :show-empty="filter === 'albums'" @open="(id,title) => $emit('release',id,title)" />
-    <AndroidSavedShelf v-if="home || filter === 'all' || filter === 'artists'" kind="follow_artist" :home="home" :show-empty="filter === 'artists'" @open="(id,name) => $emit('artist',id,name)" />
+    <AndroidSavedShelf v-if="!home && (filter === 'all' || filter === 'artists')" kind="follow_artist" :home="home" :show-empty="filter === 'artists'" @open="(id,name) => $emit('artist',id,name)" />
+    <AndroidSavedShelf v-if="!home && (filter === 'all' || filter === 'albums')" kind="save_album" :home="home" :show-empty="filter === 'albums'" @open="(id,title) => $emit('release',id,title)" />
   </div>
   <UiModal :open="modal" @close="modal = false">
     <form :class="$style.form" @submit.prevent="create">
@@ -141,17 +140,29 @@ onUnmounted(() => { observer?.disconnect(); generation++ })
 
 <style module lang="scss">
 @use '../../../shared/styles/typography' as type;
+@use './mobile-browse' as browse;
 
 .library {
+  @include browse.panel(12px 14px);
+
   display: grid;
-  gap: var(--space-sm);
+  gap: 0;
+  min-inline-size: 0;
+}
+
+.home {
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+  gap: 4px;
 }
 
 .heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-block-size: 48px;
+  min-block-size: 34px;
 }
 
 .heading h2, .form h2 {
@@ -162,13 +173,11 @@ onUnmounted(() => { observer?.disconnect(); generation++ })
 
 .collections {
   display: grid;
-  gap: 6px;
 }
 
 .row {
   display: flex;
   align-items: center;
-  gap: 0;
   padding: 6px 0;
   border: 0;
   background: transparent;
@@ -176,7 +185,8 @@ onUnmounted(() => { observer?.disconnect(); generation++ })
   min-inline-size: 0;
   min-block-size: 62px;
 
-  @include type.text-inherit; @include type.text-align-start;
+  @include type.text-inherit;
+  @include type.text-align-start;
 }
 
 .cover {
@@ -187,7 +197,9 @@ onUnmounted(() => { observer?.disconnect(); generation++ })
   color: var(--color-text-secondary);
   inline-size: 48px;
   block-size: 48px;
-  border-radius: 12px;
+  border-radius: 10px;
+
+  --mobile-cover-radius: 10px;
 }
 
 .favorite {
@@ -204,6 +216,8 @@ onUnmounted(() => { observer?.disconnect(); generation++ })
   display: grid;
   gap: 2px;
   min-inline-size: 0;
+  flex: 1;
+  margin-inline-start: 14px;
 }
 
 .text strong, .text span {
@@ -214,6 +228,7 @@ onUnmounted(() => { observer?.disconnect(); generation++ })
 
 .text strong {
   @include type.text-style(action);
+  @include type.text-weight(bold);
 }
 
 .text span {
@@ -222,16 +237,17 @@ onUnmounted(() => { observer?.disconnect(); generation++ })
   color: var(--color-text-secondary);
 }
 
+.chevron {
+  color: var(--color-text-secondary);
+  flex: none;
+  margin-inline: 8px;
+}
+
 .home .collections {
-  display: flex;
-  gap: 0;
-  overflow-x: auto;
-  margin-inline-end: -16px;
-  padding-inline-end: 16px;
+  @include browse.rail;
 }
 
 .home .row {
-  flex: 0 0 150px;
   display: grid;
   align-content: start;
   gap: 6px;
@@ -239,24 +255,47 @@ onUnmounted(() => { observer?.disconnect(); generation++ })
 }
 
 .home .cover {
+  --mobile-cover-radius: 16px;
+
   inline-size: 150px;
   block-size: 150px;
   border-radius: 16px;
 }
 
-.home .cover svg {
-  inline-size: 40px;
-  block-size: 40px;
+.home .text {
+  margin-inline-start: 0;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+  margin-block-end: 8px;
 }
 
 .filters {
-  display: grid;
-  grid-template-columns: repeat(2,minmax(0,1fr));
-  gap: 6px;
+  display: flex;
+  flex: 1;
+  min-inline-size: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .filters button {
+  flex: none;
   min-block-size: 48px;
+  border-radius: var(--radius-pill);
+}
+
+.filters button + button {
+  margin-inline-start: 8px;
+}
+
+.toolbar > button {
+  min-inline-size: 48px;
+  min-block-size: 48px;
+  border-radius: 50%;
+  color: var(--color-text-primary);
 }
 
 .sentinel {
@@ -266,17 +305,5 @@ onUnmounted(() => { observer?.disconnect(); generation++ })
 .form {
   display: grid;
   gap: var(--space-md);
-}
-
-.row > * + * {
-  margin-inline-start: 14px;
-}
-
-.home .collections > * + * {
-  margin-inline-start: 14px;
-}
-
-.home .row > * + * {
-  margin-inline-start: 0;
 }
 </style>

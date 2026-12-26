@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { AndroidArtist, AndroidDownloadControl, AndroidPlaybackSource, AndroidRelease, AndroidTrack } from '../../../shared/platform'
+import type { AndroidArtist, AndroidDownloadControl, AndroidDownloadRow, AndroidPlaybackSource, AndroidRelease, AndroidTrack } from '../../../shared/platform'
 import { Check, Download, Filter, Play, Plus, Radio, Search, Shuffle } from '@lucide/vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -10,7 +10,7 @@ import { useMobilePage } from '../model/useMobilePage'
 import AndroidMobileCover from './AndroidMobileCover.vue'
 import AndroidMobileTracks from './AndroidMobileTracks.vue'
 
-const props = defineProps<{ kind: 'artist' | 'release', id: string, busy: boolean, queue: (source: AndroidPlaybackSource, shuffle?: boolean, start?: string) => Promise<void>, download: (command: AndroidDownloadControl) => Promise<void> }>()
+const props = defineProps<{ kind: 'artist' | 'release', id: string, busy: boolean, currentRecordingId?: string, downloadRows?: AndroidDownloadRow[], likedIds?: ReadonlySet<string>, queue: (source: AndroidPlaybackSource, shuffle?: boolean, start?: string) => Promise<void>, download: (command: AndroidDownloadControl) => Promise<void> }>()
 defineEmits<{ artist: [id: string, name: string], release: [id: string, title: string], actions: [track: AndroidTrack], radio: [id: string, name: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const artist = ref<AndroidArtist>()
@@ -73,14 +73,21 @@ onMounted(() => {
         <AndroidMobileCover :id="id" :kind="kind" />
       </div>
       <div :class="$style.heading">
-        <span v-if="kind === 'release'">{{ t('androidMobile.album') }}</span><h2>{{ title }}</h2>
+        <div :class="$style['title-row']">
+          <h2>{{ title }}</h2>
+          <UiIconButton v-if="kind === 'artist'" :label="t('androidPersonal.openRadio')" :disabled="!title" @click="$emit('radio',id,title)">
+            <Radio :size="20" />
+          </UiIconButton>
+        </div>
         <span v-if="kind === 'artist'">{{ albumNext === null && !albumBusy ? t('androidMobile.releaseCount',{count:albumRows.length}) : t('androidMobile.artist') }}</span>
         <div v-if="release?.artists?.length" :class="$style.artists">
           <button v-for="person in release.artists" :key="person.id" type="button" @click="$emit('artist',person.id,person.name)">
             {{ person.name }}
           </button>
         </div>
-        <span v-if="release?.release_date">{{ release.release_date.slice(0,4) }}</span>
+        <span v-if="release">
+          {{ [release.release_date?.slice(0,4), !trackBusy && trackNext === null ? t('androidPersonal.trackCount',{count:trackRows.length}) : undefined].filter(Boolean).join(' · ') }}
+        </span>
       </div>
       <div :class="$style.actions">
         <UiButton variant="primary" :aria-label="t('androidPlayer.playAll')" :disabled="busy || !title" @click="queue(source)">
@@ -89,17 +96,15 @@ onMounted(() => {
         <UiIconButton :label="t('androidPlayer.shuffleAll')" :disabled="busy || !title" @click="queue(source,true)">
           <Shuffle />
         </UiIconButton>
-        <UiIconButton v-if="kind === 'release'" :label="t('androidMobile.downloadAlbum')" :disabled="busy || !title" @click="download({action:'enqueue_release',release_id:id,allow_metered:false})">
-          <Download />
-        </UiIconButton>
-        <UiIconButton v-if="kind === 'artist'" :label="t('androidPersonal.openRadio')" :disabled="!title" @click="$emit('radio',id,title)">
-          <Radio />
-        </UiIconButton>
-        <UiButton v-if="kind === 'artist'" :variant="personal ? 'soft' : 'ghost'" :disabled="personalBusy || !collectionId" @click="toggle">
+
+        <UiButton v-if="kind === 'artist'" variant="soft" :aria-pressed="personal" :disabled="personalBusy || !collectionId" @click="toggle">
           <Check v-if="personal" :size="18" /><Plus v-else :size="18" />{{ t(personal ? 'androidMobile.unfollow' : 'androidMobile.follow') }}
         </UiButton>
         <UiIconButton v-else :label="t(personal ? 'androidMobile.removeAlbum' : 'androidMobile.saveAlbum')" :pressed="personal" :disabled="personalBusy || !collectionId" @click="toggle">
           <Check v-if="personal" /><Plus v-else />
+        </UiIconButton>
+        <UiIconButton v-if="kind === 'release'" :label="t('androidMobile.downloadAlbum')" :disabled="busy || !title" @click="download({action:'enqueue_release',release_id:id,allow_metered:false})">
+          <Download />
         </UiIconButton>
       </div>
     </div>
@@ -114,7 +119,7 @@ onMounted(() => {
           {{ t('androidMobile.discography') }}
         </button>
         <button type="button" :aria-pressed="tab === 'tracks'" @click="selectTab('tracks')">
-          {{ t('androidMobile.tracks') }}
+          {{ t('androidMobile.popularTracks') }}
         </button>
       </div>
       <h2 v-else :class="$style['list-heading']">
@@ -157,9 +162,16 @@ onMounted(() => {
           {{ t('androidMobile.noResults') }}
         </p>
         <div :class="$style.grid">
-          <button v-for="row in visibleAlbums" :key="row.id" type="button" :class="$style.card" @click="$emit('release',row.id,row.title)">
-            <AndroidMobileCover :id="row.id" kind="release" /><strong>{{ row.title }}</strong><span>{{ row.release_date?.slice(0,4) }}</span>
-          </button>
+          <article v-for="row in visibleAlbums" :key="row.id" :class="$style['release-card']">
+            <button type="button" :class="$style.card" @click="$emit('release',row.id,row.title)">
+              <AndroidMobileCover :id="row.id" kind="release" />
+              <strong>{{ row.title }}</strong>
+              <span>{{ [row.release_date?.slice(0,4), t(`albumEditor.${['album','single','ep','compilation'].includes(row.type.toLocaleLowerCase()) ? row.type.toLocaleLowerCase() : 'other'}`)].filter(Boolean).join(' · ') }}</span>
+            </button>
+            <UiIconButton :class="$style['card-play']" :label="t('androidPlayer.play')" :disabled="busy" @click="queue({ source: 'release', release_id: row.id })">
+              <Play :size="17" fill="currentColor" />
+            </UiIconButton>
+          </article>
         </div>
         <div v-if="albumNext !== null" ref="albumSentinel" :class="$style.sentinel" aria-hidden="true" />
       </template>
@@ -175,7 +187,7 @@ onMounted(() => {
         <p v-else-if="!trackRows.length">
           {{ t('androidMobile.noTracks') }}
         </p>
-        <AndroidMobileTracks :rows="trackRows" :busy="busy" @play="row => queue(source,false,row.id)" @actions="row => $emit('actions',row)" />
+        <AndroidMobileTracks :rows="trackRows" :busy="busy" :current-recording-id="currentRecordingId" :download-rows="downloadRows" :liked-ids="likedIds" @play="row => queue(source,false,row.id)" @actions="row => $emit('actions',row)" />
         <div v-if="trackNext !== null" ref="trackSentinel" :class="$style.sentinel" aria-hidden="true" />
       </template>
     </div>
@@ -184,6 +196,7 @@ onMounted(() => {
 
 <style module lang="scss">
 @use '../../../shared/styles/typography' as type;
+@use './mobile-browse' as browse;
 
 .page {
   display: grid;
@@ -191,21 +204,18 @@ onMounted(() => {
 }
 
 .hero {
+  @include browse.panel;
+
   display: grid;
   grid-template-columns: minmax(0,132px) minmax(0,1fr);
   align-items: center;
-  gap: 14px;
-  padding: 14px;
-  border: 1px solid var(--glass-border);
-  border-radius: 24px;
-  background: var(--fill-panel);
+  gap: 16px 14px;
 }
 
 .artist-hero {
   grid-template-columns: 74px minmax(0,1fr);
-  padding: 12px;
-  gap: 8px;
-  min-block-size: 152px;
+  gap: 8px 16px;
+  padding-block: 12px;
 }
 
 .heading {
@@ -214,14 +224,30 @@ onMounted(() => {
   gap: 4px;
 }
 
+.title-row {
+  display: flex;
+  align-items: center;
+}
+
 .heading h2 {
   margin: 0;
+  flex: 1;
+  min-inline-size: 0;
   overflow-wrap: anywhere;
 
+  @include type.text-heading(section);
+}
+
+.artist-hero .heading h2 {
   @include type.text-heading(title);
 }
 
-.heading span, .card span {
+.title-row > button {
+  min-inline-size: 48px;
+  min-block-size: 48px;
+}
+
+.heading > span, .heading .artists {
   color: var(--color-text-secondary);
 
   @include type.text-style(secondary);
@@ -233,44 +259,43 @@ onMounted(() => {
 }
 
 .artists button {
-  color: var(--color-text-secondary);
+  color: var(--color-accent);
   border: 0;
   background: transparent;
-  padding: 0 6px 0 0;
-  min-block-size: 32px;
+  padding: 2px 6px 2px 0;
+  min-block-size: 24px;
 
-  @include type.text-style(secondary);
+  @include type.text-style(action);
+  @include type.text-weight(bold);
 }
 
 .actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0;
-  grid-column: 1 / -1;
+  @include browse.collection-buttons;
 }
 
-.actions button {
-  min-block-size: 48px;
+.artist-hero .actions > button:last-child {
+  flex: 1 1 auto;
+  padding-inline: 8px;
 }
 
 .tabs {
   display: flex;
-  gap: 0;
-  overflow-x: auto;
-  border-block-end: 1px solid var(--color-border);
+  margin-inline: 5px;
+  border-block-end: 1px solid var(--glass-border);
 }
 
 .tabs button {
-  flex: 1;
+  flex: 1 1 0;
+  min-inline-size: 0;
   min-block-size: 48px;
   border: 0;
   background: transparent;
-  padding: 0;
+  padding: 0 2px;
   color: var(--color-text-secondary);
   border-block-end: 2px solid transparent;
 
-  @include type.text-style(action); @include type.text-weight(bold);
+  @include type.text-style(action);
+  @include type.text-weight(bold);
 }
 
 .tabs button[aria-pressed='true'] {
@@ -281,38 +306,41 @@ onMounted(() => {
 .grid {
   display: grid;
   grid-template-columns: repeat(2,minmax(0,1fr));
-  gap: 22px;
+  gap: 18px 22px;
+  padding: 8px 11px 12px;
+}
+
+.release-card {
+  position: relative;
+  min-inline-size: 0;
 }
 
 .card {
-  display: grid;
-  gap: 4px;
-  min-inline-size: 0;
-  padding: 0;
-  background: transparent;
-  border: 0;
-  color: inherit;
+  @include browse.card;
 
-  @include type.text-inherit; @include type.text-align-start;
+  inline-size: 100%;
 }
 
-.card strong, .card span {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.card-play {
+  position: absolute;
+  inset-inline-end: 6px;
+  inset-block-end: 55px;
+  color: var(--color-text-primary);
+  background: var(--color-elevated);
+  border-radius: 50%;
+  min-block-size: 42px;
+  min-inline-size: 42px;
 }
 
 .panel {
+  @include browse.panel(6px);
+
   display: grid;
   gap: 6px;
-  padding: 8px 17px 16px;
-  border: 1px solid var(--glass-border);
-  border-radius: 24px;
-  background: var(--fill-panel);
 }
 
 .list-heading {
-  margin: 0;
+  margin: 6px 11px 0;
   min-block-size: 30px;
 
   @include type.text-heading(section);
@@ -321,12 +349,25 @@ onMounted(() => {
 .filters {
   display: flex;
   align-items: center;
-  gap: 0;
-  min-block-size: 48px;
+  flex-wrap: wrap;
+  margin-inline: 5px;
 }
 
 .filters > button {
   min-block-size: 48px;
+  border-radius: var(--radius-pill);
+  padding-inline: 12px;
+}
+
+.filters > button[data-ui-icon-button] {
+  min-inline-size: 48px;
+  padding: 0;
+  border: 1px solid var(--glass-border);
+  background: var(--color-field);
+}
+
+.filters > button + button {
+  margin-inline-start: 4px;
 }
 
 .filters > :not(button) {
@@ -343,15 +384,18 @@ onMounted(() => {
   block-size: 1px;
 }
 
-.actions > * + * {
-  margin-inline-start: 4px;
-}
+@media (width <= 345px) {
+  .hero:not(.artist-hero) {
+    grid-template-columns: minmax(0,104px) minmax(0,1fr);
+    gap: 12px;
+  }
 
-.tabs > * + * {
-  margin-inline-start: 8px;
-}
+  .artist-hero .heading h2 {
+    @include type.text-heading(section);
+  }
 
-.filters > * + * {
-  margin-inline-start: 4px;
+  .actions > button:first-child {
+    padding-inline: 10px;
+  }
 }
 </style>

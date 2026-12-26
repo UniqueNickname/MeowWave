@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { DirectoryProgress } from '../../../shared/platform/downloads'
+import { CheckCircle, FolderInput } from '@lucide/vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiModal } from '../../../shared/ui'
@@ -32,11 +33,14 @@ function formatBytes(bytes: number) {
 </script>
 
 <template>
-  <UiModal blur :dismissible="false" aria-labelledby="profile-move-title" size="wide">
+  <UiModal :class="$style.dialog" blur :dismissible="false" aria-labelledby="profile-move-title" size="wide">
     <div :class="$style.content">
-      <h2 id="profile-move-title">
-        {{ t('autoDownloadMoveTitle') }}
-      </h2>
+      <div :class="$style.heading">
+        <span :class="$style.icon" aria-hidden="true"><CheckCircle v-if="ready" :size="28" /><FolderInput v-else :size="28" /></span>
+        <h2 id="profile-move-title">
+          {{ t('autoDownloadMoveTitle') }}
+        </h2>
+      </div>
       <p role="status" :class="$style.status">
         {{ label }}
       </p>
@@ -167,5 +171,33 @@ function formatBytes(bytes: number) {
 
 .error {
   color: var(--color-error);
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 56px;
+  block-size: 56px;
+  border-radius: var(--radius-control);
+  background: var(--color-field);
+  color: var(--color-accent);
+}
+
+:global(:root[data-ambient-desktop]) .dialog {
+  inline-size: min(668px, calc(100% - 2rem));
+  padding: 28px;
+}
+
+:global(:root[data-ambient-desktop]) .paths {
+  grid-template-columns: minmax(0, 1fr);
+  border: 1px solid var(--color-panel-border);
+  padding: 16px;
 }
 </style>

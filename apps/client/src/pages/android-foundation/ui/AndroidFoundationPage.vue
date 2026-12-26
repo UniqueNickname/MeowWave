@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import { QrCode } from '@lucide/vue'
+import { CircleCheck, LogOut, QrCode } from '@lucide/vue'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import defaultBackground from '../../../shared/background/assets/ambient-aurora.png'
@@ -50,49 +50,63 @@ async function changePassword() {
     :playlist-count="syncStatus?.playlists ?? 0" :profile-identity="account.server_id + account.account_id" :offline="account.offline || syncStatus?.state === 'offline' || syncStatus?.state === 'offline_empty'" @sync="requestSync"
   >
     <template #settings>
-      <UiPanel :class="$style.panel" :aria-busy="busy">
-        <h2>{{ account.username }}</h2>
-        <p role="status">
-          {{ t(account.offline ? 'androidAccount.offline' : 'androidAccount.connected') }}
-        </p>
-        <p>{{ account.server_url }}</p>
-        <p v-if="syncError" role="alert">
-          {{ t(syncError) }}
-        </p>
-        <p v-else-if="!syncStatus || syncStatus.state === 'syncing'" role="status">
-          {{ t('syncSnapshotLoading') }} {{ syncStatus?.staged || '' }}
-        </p>
-        <p v-else role="status">
-          {{ t(syncStatus.state === 'offline' ? 'androidAccount.syncOffline' : syncStatus.state === 'offline_empty' ? 'androidAccount.syncOfflineEmpty' : 'syncSnapshotUpdated') }}
-        </p>
-        <dl v-if="syncStatus">
-          <dt>{{ t('androidAccount.catalogCount') }}</dt><dd>{{ syncStatus.recordings }}</dd>
-          <dt>{{ t('androidAccount.playlistCount') }}</dt><dd>{{ syncStatus.playlists }}</dd>
-          <dt>{{ t('androidAccount.likeCount') }}</dt><dd>{{ syncStatus.likes }}</dd>
-          <dt v-if="syncStatus.pending">
-            {{ t('androidAccount.pendingCount') }}
-          </dt><dd v-if="syncStatus.pending">
-            {{ syncStatus.pending }}
-          </dd>
-        </dl>
-        <p v-if="account.notice" :class="$style.error">
-          {{ t(accountError(account.notice)) }}
-        </p>
-        <p v-if="error" role="alert" :class="$style.error">
-          {{ t(error) }}
-        </p>
-        <UiButton v-if="syncError" @click="requestSync">
-          {{ t('authRetry') }}
-        </UiButton>
-        <AndroidSyncConflicts v-if="syncStatus?.conflicts" :refresh="requestSync" />
+      <div :class="$style['account-page']">
+        <UiPanel :class="$style['account-card']" :aria-busy="busy">
+          <div :class="$style.identity">
+            <span :class="$style['account-avatar']" aria-hidden="true">{{ account.username.slice(0, 1).toUpperCase() }}</span>
+            <div>
+              <h2>{{ account.username }}</h2>
+              <p role="status">
+                {{ t(account.offline ? 'androidAccount.offline' : 'androidAccount.connected') }}
+              </p>
+            </div>
+          </div>
+          <div :class="$style['connection-row']">
+            <p>{{ account.server_url }}</p>
+            <UiButton variant="ghost" :disabled="busy" @click="run(androidAccount.status)">
+              {{ t('androidAccount.checkConnection') }}
+            </UiButton>
+          </div>
+          <p v-if="account.notice" :class="$style.error">
+            {{ t(accountError(account.notice)) }}
+          </p>
+          <p v-if="error" role="alert" :class="$style.error">
+            {{ t(error) }}
+          </p>
+        </UiPanel>
         <AndroidAccountSettings :server-url="account.server_url" :device-id="account.device_id" :busy="busy" :change-server="(url, secret) => run(() => androidAccount.changeServer(url, secret))" />
-        <UiButton :disabled="busy" @click="run(androidAccount.status)">
-          {{ t('androidAccount.checkConnection') }}
+        <UiPanel :class="$style['account-card']">
+          <h2>{{ t('androidPersonal.syncHeading') }}</h2>
+          <p v-if="syncError" role="alert">
+            {{ t(syncError) }}
+          </p>
+          <p v-else-if="!syncStatus || syncStatus.state === 'syncing'" role="status">
+            {{ t('syncSnapshotLoading') }} {{ syncStatus?.staged || '' }}
+          </p>
+          <p v-else role="status" :class="{ [$style['sync-ready']]: syncStatus.state === 'ready' }">
+            <CircleCheck v-if="syncStatus.state === 'ready'" :size="21" aria-hidden="true" />
+            <span>{{ t(syncStatus.state === 'offline' ? 'androidAccount.syncOffline' : syncStatus.state === 'offline_empty' ? 'androidAccount.syncOfflineEmpty' : 'syncSnapshotUpdated') }}</span>
+          </p>
+          <dl v-if="syncStatus" :class="$style.counts">
+            <dt>{{ t('androidAccount.catalogCount') }}</dt><dd>{{ syncStatus.recordings }}</dd>
+            <dt>{{ t('androidAccount.playlistCount') }}</dt><dd>{{ syncStatus.playlists }}</dd>
+            <dt>{{ t('androidAccount.likeCount') }}</dt><dd>{{ syncStatus.likes }}</dd>
+            <dt v-if="syncStatus.pending">
+              {{ t('androidAccount.pendingCount') }}
+            </dt>
+            <dd v-if="syncStatus.pending">
+              {{ syncStatus.pending }}
+            </dd>
+          </dl>
+          <UiButton v-if="syncError" @click="requestSync">
+            {{ t('authRetry') }}
+          </UiButton>
+        </UiPanel>
+        <AndroidSyncConflicts v-if="syncStatus?.conflicts" :refresh="requestSync" />
+        <UiButton :class="$style.signout" variant="ghost" :disabled="busy" @click="run(androidAccount.logout)">
+          <LogOut :size="20" aria-hidden="true" />{{ t('authSignOut') }}
         </UiButton>
-        <UiButton variant="ghost" :disabled="busy" @click="run(androidAccount.logout)">
-          {{ t('authSignOut') }}
-        </UiButton>
-      </UiPanel>
+      </div>
     </template>
   </AndroidMobileShell>
   <div v-else :class="$style.screen">
@@ -224,6 +238,96 @@ async function changePassword() {
 <style module lang="scss">
 @use '../../../shared/styles/typography' as type;
 
+.account-page {
+  display: grid;
+  gap: 14px;
+}
+
+.account-card {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+}
+
+.account-card h2, .account-card p, .account-card dl, .account-card dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.account-card h2 {
+  @include type.text-style(lead);
+  @include type.text-weight(bold);
+}
+
+.account-card p, .counts dt {
+  color: var(--color-text-secondary);
+
+  @include type.text-style(secondary);
+}
+
+.identity {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  min-inline-size: 0;
+}
+
+.identity h2 {
+  @include type.text-style(section);
+}
+
+.account-avatar {
+  display: grid;
+  place-items: center;
+  inline-size: 52px;
+  block-size: 52px;
+  border-radius: 50%;
+  color: var(--color-on-accent);
+  background: var(--ag-mobile-avatar-fill);
+
+  @include type.text-style(title);
+  @include type.text-weight(bold);
+}
+
+.connection-row {
+  display: grid;
+  gap: 4px;
+  border-block-start: 1px solid var(--glass-border);
+  padding-block-start: 8px;
+}
+
+.connection-row button {
+  justify-self: start;
+  padding-inline-start: 0;
+}
+
+.account-card .sync-ready {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-positive);
+
+  @include type.text-style(body);
+  @include type.text-weight(bold);
+}
+
+.sync-ready svg {
+  flex: 0 0 auto;
+}
+
+.counts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 12px;
+}
+
+.signout {
+  justify-self: center;
+  color: var(--color-negative);
+  min-block-size: 48px;
+}
+
 .screen {
   position: relative;
   isolation: isolate;
@@ -296,7 +400,7 @@ async function changePassword() {
   color: var(--color-positive);
 }
 
-.panel .error {
+.panel .error, .account-card .error {
   color: var(--color-negative);
 }
 

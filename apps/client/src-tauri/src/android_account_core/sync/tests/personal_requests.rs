@@ -29,6 +29,33 @@ fn android_personal_radio_is_fixed_and_cached_reads_do_not_contact_server() {
 }
 
 #[test]
+fn android_media_work_uses_session_and_never_caches_diagnostics() {
+    let io = StoreTest::new();
+    io.login(Uuid::new_v4(), Uuid::new_v4());
+    let core = AccountCore(&io);
+    let request = || personal::Personal::MediaWork {
+        kind: personal::MediaWorkKind::Lyrics,
+    };
+    io.auth
+        .reply(200, json!({"enabled":true,"total":1,"items":[]}));
+    assert_eq!(core.personal(request()).unwrap()["total"], 1);
+    let last = io.calls.borrow().last().unwrap().clone();
+    assert_eq!(last.0, "https://music.example.test/v1/me/media-work/lyrics");
+    assert!(last.1.is_none() && last.2.is_none());
+    assert_eq!(
+        io.auth.calls.borrow().last().unwrap().1.as_deref(),
+        Some("A".repeat(43).as_str())
+    );
+    assert!(io.personal_cache.borrow().is_empty());
+    io.auth.error(AccountError("SERVER_UNREACHABLE"));
+    assert_eq!(
+        core.personal(request()).unwrap_err(),
+        AccountError("SERVER_UNREACHABLE")
+    );
+    assert!(io.personal_cache.borrow().is_empty() && io.pending.borrow().is_empty());
+}
+
+#[test]
 fn android_background_lookup_uses_raw_digest_and_never_requests_generation() {
     let io = StoreTest::new();
     io.login(Uuid::new_v4(), Uuid::new_v4());

@@ -55,9 +55,29 @@ impl Dimension {
     }
 }
 
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum MediaWorkKind {
+    Lyrics,
+    Embeddings,
+    Artwork,
+}
+impl MediaWorkKind {
+    fn path(self) -> &'static str {
+        match self {
+            Self::Lyrics => "v1/me/media-work/lyrics",
+            Self::Embeddings => "v1/me/media-work/embeddings",
+            Self::Artwork => "v1/storage/background-artwork/queue",
+        }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum Personal {
+    MediaWork {
+        kind: MediaWorkKind,
+    },
     Collections {
         kind: CollectionKind,
         cursor: Option<String>,
@@ -142,6 +162,15 @@ impl Personal {
             })
         };
         Ok(match self {
+            // Diagnostics must be live. Do not write a persistent cache that
+            // could make a finished or abandoned background task look active.
+            Self::MediaWork { kind } => Plan {
+                path: kind.path().into(),
+                cache: None,
+                cache_only: false,
+                operation: None,
+                body: None,
+            },
             Self::Collections {
                 kind,
                 cursor,
@@ -306,6 +335,32 @@ impl<I: SyncIo> AccountCore<'_, I> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn media_work_is_authenticated_read_only_and_fixed_to_three_routes() {
+        for (kind, path) in [
+            ("lyrics", "v1/me/media-work/lyrics"),
+            ("embeddings", "v1/me/media-work/embeddings"),
+            ("artwork", "v1/storage/background-artwork/queue"),
+        ] {
+            let plan =
+                serde_json::from_value::<Personal>(json!({"action":"media_work","kind":kind}))
+                    .unwrap()
+                    .plan()
+                    .unwrap();
+            assert_eq!(plan.path, path);
+            assert!(plan.operation.is_none() && plan.body.is_none() && plan.cache.is_none());
+        }
+        for request in [
+            json!({"action":"media_work","kind":"admin"}),
+            json!({"action":"media_work","kind":"../jobs"}),
+            json!({"action":"media_work","kind":"lyrics","path":"v1/admin/jobs"}),
+            json!({"action":"media_work","kind":"embeddings","operation":"claim"}),
+            json!({"action":"media_work","kind":"artwork","cache_only":true}),
+        ] {
+            assert!(serde_json::from_value::<Personal>(request).is_err());
+        }
+    }
+
     #[test]
     fn routes_exclude_wave_and_untrusted_parameters() {
         let id = Uuid::new_v4();

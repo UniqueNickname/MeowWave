@@ -2231,6 +2231,24 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/me/media-work/{kind}":
+    "get":
+      "operationId": "getPersonalMediaWork"
+      "summary": "Персональная сводка текстов и эмбеддингов без операций записи"
+      "description": "Активная сессия любого устройства. Только текущая библиотека аккаунта и его собственные локальные копии/запросы; не возвращает идентификаторы заданий, других устройств или узлов, токены, тексты и векторы. Сводка полная, выборка ограничена 40 строками. pending означает доступную для проверки задачу текста, но не захваченную аренду."
+      "security": [{"deviceToken":[]}]
+      "parameters":
+        - {"name":"kind","in":"path","required":true,"schema":{"type":"string","enum":["lyrics","embeddings"]}}
+      "responses":
+        "200":
+          "description": "Состояние и ограниченная выборка; enabled=false, нулевые счётчики при отключённых общих текстах или отсутствии допущенной модели"
+          "content":
+            "application/json":
+              "schema": {"$ref":"#/components/schemas/PersonalMediaWork"}
+        "400": {"$ref":"#/components/responses/Error400"}
+        "401": {"$ref":"#/components/responses/Error401"}
+        "403": {"$ref":"#/components/responses/Error403"}
+        "503": {"$ref":"#/components/responses/Error503"}
   "/v1/me/embedding-analysis/model":
     "get":
       "operationId": "getActiveAnalysisModel"
@@ -8045,6 +8063,34 @@
     "StorageDeletion": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","format":"uuid"},"object_key":{"type":"string"},"size_bytes":{"type":"integer"},"audio":{"type":"boolean"},"artwork":{"type":"boolean"}},"required":["id","object_key","size_bytes","audio","artwork"]}
     "StorageDeletionResult": {"type":"object","additionalProperties":false,"properties":{"removal":{"anyOf":[{"$ref":"#/components/schemas/StorageDeletion"},{"type":"null"}]}},"required":["removal"]}
     "StorageReadInput": {"type":"object","additionalProperties":false,"properties":{"recording_id":{"type":"string","format":"uuid"}},"required":["recording_id"]}
+    PersonalMediaWork:
+      type: object
+      additionalProperties: false
+      required: [enabled, total, complete, active, pending, failed, missing, not_queued, items]
+      properties:
+        enabled: {type: boolean}
+        total: {type: integer, minimum: 0}
+        complete: {type: integer, minimum: 0, description: "Готовый действующий результат"}
+        active: {type: integer, minimum: 0, description: "Действующая аренда анализа; тексты не имеют аренды"}
+        pending: {type: integer, minimum: 0, description: "Текст доступен к проверке или задача анализа ожидает выполнения"}
+        failed: {type: integer, minimum: 0, description: "Ошибка или ожидает повторной попытки"}
+        missing: {type: integer, minimum: 0, description: "Проверка текста не нашла результат"}
+        not_queued: {type: integer, minimum: 0, description: "Нет действующего задания или доступного кандидата"}
+        items:
+          type: array
+          maxItems: 40
+          items: {$ref: "#/components/schemas/PersonalMediaWorkItem"}
+    PersonalMediaWorkItem:
+      type: object
+      additionalProperties: false
+      required: [recording_id, title, artist, album, duration_ms, phase]
+      properties:
+        recording_id: {type: string, format: uuid}
+        title: {type: string, maxLength: 160}
+        artist: {type: [string, "null"], maxLength: 160}
+        album: {type: [string, "null"], maxLength: 160}
+        duration_ms: {type: [integer, "null"], minimum: 1}
+        phase: {type: string, enum: [ready, missing, retry, pending, queued, running, failed, not_queued]}
     BackgroundArtworkQueue:
       type: object
       additionalProperties: false

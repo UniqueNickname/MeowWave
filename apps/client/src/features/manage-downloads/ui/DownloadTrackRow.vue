@@ -31,10 +31,10 @@ const size = computed(() => (props.item.size_bytes / 1048576).toFixed(1))
     :title="item.title" :artist="item.artist" :album="item.album" :artwork-key="item.artwork_key"
     :recording-id="item.recording_id" :duration-ms="item.duration_ms" :status="t(label)" :tone="availability === 'ready' ? 'ready' : availability === 'missing' ? 'error' : undefined" :selected="active" known-metadata
     :aria-current="active ? 'true' : undefined"
+    :source="sourceLabel" :source-description="availability === 'ready' ? t('fileSource.saved', { source: sourceLabel }) : undefined"
   >
     <time v-if="saved" :datetime="saved.toISOString()">{{ date }}</time>
     <span>{{ t('downloadBytes', { size }) }}</span>
-    <span v-if="availability === 'ready'">{{ t('fileSource.saved', { source: sourceLabel }) }}</span>
     <template #actions>
       <UiIconButton
         compact :label="t(isPlaying ? 'trackPause' : 'downloadPlayTrack', { title: item.title })"

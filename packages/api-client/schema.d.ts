@@ -1394,6 +1394,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/media-work/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Персональная сводка текстов и эмбеддингов без операций записи
+         * @description Активная сессия любого устройства. Только текущая библиотека аккаунта и его собственные локальные копии/запросы; не возвращает идентификаторы заданий, других устройств или узлов, токены, тексты и векторы. Сводка полная, выборка ограничена 40 строками. pending означает доступную для проверки задачу текста, но не захваченную аренду.
+         */
+        get: operations["getPersonalMediaWork"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/embedding-analysis/model": {
         parameters: {
             query?: never;
@@ -5749,6 +5769,33 @@ export interface components {
             /** Format: uuid */
             recording_id: string;
         };
+        PersonalMediaWork: {
+            enabled: boolean;
+            total: number;
+            /** @description Готовый действующий результат */
+            complete: number;
+            /** @description Действующая аренда анализа; тексты не имеют аренды */
+            active: number;
+            /** @description Текст доступен к проверке или задача анализа ожидает выполнения */
+            pending: number;
+            /** @description Ошибка или ожидает повторной попытки */
+            failed: number;
+            /** @description Проверка текста не нашла результат */
+            missing: number;
+            /** @description Нет действующего задания или доступного кандидата */
+            not_queued: number;
+            items: components["schemas"]["PersonalMediaWorkItem"][];
+        };
+        PersonalMediaWorkItem: {
+            /** Format: uuid */
+            recording_id: string;
+            title: string;
+            artist: string | null;
+            album: string | null;
+            duration_ms: number | null;
+            /** @enum {string} */
+            phase: "ready" | "missing" | "retry" | "pending" | "queued" | "running" | "failed" | "not_queued";
+        };
         BackgroundArtworkQueue: {
             total: number;
             ready: number;
@@ -8785,6 +8832,32 @@ export interface operations {
             401: components["responses"]["Error401"];
             403: components["responses"]["Error403"];
             429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    getPersonalMediaWork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "lyrics" | "embeddings";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Состояние и ограниченная выборка; enabled=false, нулевые счётчики при отключённых общих текстах или отсутствии допущенной модели */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalMediaWork"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
             503: components["responses"]["Error503"];
         };
     };

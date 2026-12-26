@@ -35,7 +35,11 @@ for (const fixture of [{ width: 390, height: 844, locale: 'ru', library: 'Мед
             if(request.action==='radio')return {items,station_id:'station',snapshot_revision:1,cached:request.cache_only}
             if(request.action==='items')return {items,collection,has_more:false,cached:request.cache_only}
             if(request.action==='save_radio')return playlist
-            if(request.action==='history')return {items:[{id:'attempt',recording_id:'track',started_at:'2026-12-23T00:00:00Z',listened_ms:120000}],has_more:false}
+            if(request.action==='history')return {items:[
+              {id:'attempt',recording_id:'track',started_at:'2026-12-23T00:00:00Z',listened_ms:120000,context:{kind:'playlist',id:'playlist'}},
+              {id:'attempt2',recording_id:'second',started_at:'2026-12-22T00:00:00Z',listened_ms:60000,context:{kind:'artist',id:'artist'}},
+              {id:'attempt3',recording_id:'track',started_at:'2026-12-21T00:00:00Z',listened_ms:30000,context:{kind:'album',id:'release'}},
+            ],has_more:false}
             if(request.action==='stats')return {items:[{key:'track',dimension:'recording',listened_ms:120000,qualified:1}],has_more:false}
           }
           if(name === 'android_background_read')return {result:Reflect.get(window,'ambientBackground')}
@@ -72,10 +76,14 @@ for (const fixture of [{ width: 390, height: 844, locale: 'ru', library: 'Мед
     }, { ...fixture, artwork })
     await page.goto('/')
     await expect(page.getByRole('heading', { name: fixture.home, exact: true })).toBeVisible()
-    await expect(page.getByText('Anime On Replay', { exact: true })).toBeVisible()
-    if (artwork.playlist) await expect(page.getByRole('button', { name: /Anime On Replay/ }).locator('img')).toBeVisible()
+    await expect(page.getByText('Anime On Replay', { exact: true }).first()).toBeVisible()
+    if (artwork.playlist) {
+      const playlistCard = page.getByRole('button', { name: /Anime On Replay/ }).first()
+      await playlistCard.scrollIntoViewIfNeeded()
+      await expect(playlistCard.locator('img')).toBeVisible()
+    }
     await page.screenshot({ animations: 'disabled', path: info.outputPath('mobile-home.png') })
-    await page.getByRole('button', { name: /Anime On Replay/ }).click()
+    await page.getByRole('button', { name: /Anime On Replay/ }).first().click()
     await expect(page.getByText('Go-Getters', { exact: true })).toBeVisible()
     await page.screenshot({ animations: 'disabled', path: info.outputPath('mobile-playlist.png') })
     await page.getByRole('button', { name: fixture.play, exact: true }).click()
@@ -153,6 +161,7 @@ for (const fixture of [{ width: 390, height: 844, locale: 'ru', library: 'Мед
       Reflect.set(window,'ambientBackground',{artwork:canvas.toDataURL('image/webp')})
     })
     await page.getByRole('button',{name:fixture.home,exact:true}).click()
+    await page.screenshot({ animations:'disabled',path:info.outputPath('mobile-home-playing.png') })
     await expect.poll(async()=>await backgroundImage.getAttribute('src')).toMatch(/^data:image\/webp;base64,/)
     await page.getByRole('button',{name:fixture.open,exact:true}).click()
     await page.getByRole('button',{name:fixture.locale==='ru'?'Текст':'Lyrics',exact:true}).click()
@@ -162,10 +171,19 @@ for (const fixture of [{ width: 390, height: 844, locale: 'ru', library: 'Мед
     await page.getByRole('button',{name:'Second fixture line',exact:true}).click()
     await expect.poll(()=>page.evaluate(()=>Reflect.get(window,'ambientCommands').some((row:{name:string,args:{control?:{action:string,position_ms?:number}}})=>row.name==='android_playback_control'&&row.args.control?.action==='seek'&&row.args.control.position_ms===39900))).toBe(true)
     await page.screenshot({ animations:'disabled',path:info.outputPath('mobile-lyrics.png') })
+    await expect(page.getByRole('button',{name:fixture.home,exact:true})).toHaveCount(0)
+    await page.getByRole('button',{name:fixture.back,exact:true}).click()
+    await page.getByRole('button',{name:fixture.locale==='ru'?'Закрыть плеер':'Close player',exact:true}).click()
     await page.getByRole('button',{name:fixture.home,exact:true}).click()
     await page.getByRole('button',{name:fixture.locale==='ru'?'Настройки':'Settings',exact:true}).click()
-    await page.getByRole('button',{name:fixture.locale==='ru'?'Фон трека: Вкл.':'Track background: On',exact:true}).click()
-    await page.getByRole('button',{name:fixture.locale==='ru'?'Фон страницы: Вкл.':'Page background: On',exact:true}).click()
+    await page.screenshot({ animations:'disabled',path:info.outputPath('mobile-settings.png') })
+    await page.getByRole('button',{name:fixture.locale==='ru'?/Общие настройки/:/General settings/}).click()
+    await page.locator('#mobile-track-backdrop').click()
+    await expect(page.locator('#mobile-track-backdrop')).toHaveAttribute('aria-checked','false')
+    await page.locator('#mobile-collection-backdrop').click()
+    await expect(page.locator('#mobile-collection-backdrop')).toHaveAttribute('aria-checked','false')
+    await page.screenshot({ animations:'disabled',path:info.outputPath('mobile-general-settings.png') })
+    await page.getByRole('button',{name:fixture.back,exact:true}).click()
     await expect.poll(async()=>await backgroundImage.getAttribute('src')).not.toMatch(/^data:image\//)
     const backgroundRequests = await page.evaluate(()=>Reflect.get(window,'ambientCommands').filter((row:{name:string})=>row.name==='android_background_read').length)
     await page.getByRole('button',{name:fixture.locale==='ru'?'История прослушиваний':'Listening history',exact:true}).click()

@@ -125,14 +125,50 @@ async function runCheck() {
 
 <template>
   <section :class="$style.page" :aria-label="t('aiAdmin.title')" :aria-busy="busy">
-    <p :class="$style.lead">
-      {{ t('aiAdmin.description') }}
-    </p>
     <p v-if="error" role="alert" :class="$style.error">
       {{ t(`aiAdmin.${error}`) }}
     </p>
     <template v-if="source">
       <form :class="$style.form" @submit.prevent="submit(proposed || undefined)">
+        <div :class="$style.columns">
+          <UiPanel :class="[$style.options, $style.assistant]">
+            <div :class="$style['option-row']">
+              <div>
+                <label for="ai-enabled">{{ t('aiAdmin.enabled') }}</label>
+                <p>{{ t('aiAdmin.enabledHelp') }}</p>
+              </div>
+              <UiSwitch id="ai-enabled" v-model="draft.enabled" :label="t('aiAdmin.enabled')" :disabled="busy" />
+            </div>
+            <p :class="$style.lead">
+              {{ t('aiAdmin.description') }}
+            </p>
+          </UiPanel>
+          <UiPanel :class="$style.options">
+            <div :class="$style.fields">
+              <UiField
+                id="ai-base-url" :model-value="draft.base_url" type="url" :label="t('aiAdmin.baseUrl')" placeholder="https://api.openai.com/v1"
+                :max-length="2048" :disabled="busy" @update:model-value="edit('base_url', $event)"
+              />
+              <p>{{ t('aiAdmin.baseUrlHelp') }}</p>
+              <UiField
+                id="ai-api-key" :model-value="draft.api_key" type="password" :label="t('aiAdmin.apiKey')" :max-length="512" :disabled="busy"
+                reveal-label="AI" conceal-label="AI" @update:model-value="edit('api_key', $event)"
+              />
+              <p>{{ t('aiAdmin.apiKeyHelp') }}</p>
+              <UiField
+                id="ai-model" :model-value="draft.model" :label="t('aiAdmin.model')" :max-length="128" :disabled="busy"
+                @update:model-value="edit('model', $event)"
+              />
+            </div>
+            <div :class="$style.actions">
+              <UiButton id="ai-check" :disabled="busy || checking || !proposed || !draft.model.trim()" @click="runCheck">
+                {{ checking ? t('aiAdmin.checking') : t('aiAdmin.check') }}
+              </UiButton>
+              <span v-if="check?.ok" role="status">{{ t('aiAdmin.checkOk', { ms: check.latency_ms }) }}</span>
+              <span v-else-if="check && !check.ok" role="alert" :class="$style.error">{{ t('aiAdmin.checkFailed', { reason: check.reason }) }}</span>
+            </div>
+          </UiPanel>
+        </div>
         <div :class="[$style.actions, $style['save-bar']]">
           <UiButton id="ai-save" type="submit" variant="primary" :disabled="busy || checking || !dirty || !proposed || error === 'conflict'">
             {{ busy ? t('aiAdmin.saving') : t('aiAdmin.save') }}
@@ -146,38 +182,6 @@ async function runCheck() {
           <span v-if="saved && !dirty" role="status">{{ t('aiAdmin.saved') }}</span>
           <span v-else-if="dirty && !proposed" role="status">{{ t('aiAdmin.invalid') }}</span>
         </div>
-        <UiPanel :class="$style.options">
-          <div :class="$style['option-row']">
-            <div>
-              <label for="ai-enabled">{{ t('aiAdmin.enabled') }}</label>
-              <p>{{ t('aiAdmin.enabledHelp') }}</p>
-            </div>
-            <UiSwitch id="ai-enabled" v-model="draft.enabled" :label="t('aiAdmin.enabled')" :disabled="busy" />
-          </div>
-          <div :class="$style.fields">
-            <UiField
-              id="ai-base-url" :model-value="draft.base_url" type="url" :label="t('aiAdmin.baseUrl')" placeholder="https://api.openai.com/v1"
-              :max-length="2048" :disabled="busy" @update:model-value="edit('base_url', $event)"
-            />
-            <p>{{ t('aiAdmin.baseUrlHelp') }}</p>
-            <UiField
-              id="ai-api-key" :model-value="draft.api_key" type="password" :label="t('aiAdmin.apiKey')" :max-length="512" :disabled="busy"
-              reveal-label="AI" conceal-label="AI" @update:model-value="edit('api_key', $event)"
-            />
-            <p>{{ t('aiAdmin.apiKeyHelp') }}</p>
-            <UiField
-              id="ai-model" :model-value="draft.model" :label="t('aiAdmin.model')" :max-length="128" :disabled="busy"
-              @update:model-value="edit('model', $event)"
-            />
-          </div>
-          <div :class="$style.actions">
-            <UiButton id="ai-check" :disabled="busy || checking || !proposed || !draft.model.trim()" @click="runCheck">
-              {{ checking ? t('aiAdmin.checking') : t('aiAdmin.check') }}
-            </UiButton>
-            <span v-if="check?.ok" role="status">{{ t('aiAdmin.checkOk', { ms: check.latency_ms }) }}</span>
-            <span v-else-if="check && !check.ok" role="alert" :class="$style.error">{{ t('aiAdmin.checkFailed', { reason: check.reason }) }}</span>
-          </div>
-        </UiPanel>
       </form>
       <UiModal v-if="confirmReset" :aria-label="t('aiAdmin.reset')" @close="confirmReset = false">
         <h2>{{ t('aiAdmin.reset') }}</h2>
@@ -283,5 +287,43 @@ async function runCheck() {
   padding-block: var(--space-xs);
   border-block-end: var(--border-width) solid var(--color-border);
   background: var(--workspace-surface, var(--color-surface));
+}
+
+:global(:root[data-ambient-desktop]) .page {
+  max-inline-size: none;
+}
+
+.columns {
+  display: grid;
+  gap: var(--space-md);
+}
+
+:global(:root[data-ambient-desktop]) .columns {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  align-items: start;
+  gap: 48px;
+}
+
+:global(:root[data-ambient-desktop]) .options {
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+
+:global(:root[data-ambient-desktop]) .assistant {
+  padding: var(--space-lg);
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--color-panel-border);
+  background: var(--color-elevated);
+}
+
+:global(:root[data-ambient-desktop]) .save-bar {
+  position: static;
+  justify-content: flex-start;
+  flex-direction: row-reverse;
+  border-block-end: 0;
+  border-block-start: 1px solid var(--color-panel-border);
+  background: transparent;
+  padding-block-start: var(--space-lg);
 }
 </style>

@@ -2,18 +2,20 @@
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { DownloadItem } from '../../../shared/platform'
 import type { DownloadStatus, QueuedDownload } from '../../../shared/platform/downloads'
-import { ArrowDownToLine, CircleCheck, Link2, RotateCw, Trash2, X } from '@lucide/vue'
+import { ArrowDownToLine, AudioLines, Image, Link2, ListMusic, RotateCw, Trash2, X } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { cancelDownload } from '../../../shared/platform'
 import { discardDownload, importDownloadFile, isPendingDownload, isStorageDownloadWaiting, retryDownload, startDownload } from '../../../shared/platform/downloads'
-import { notify, UiButton, UiIconButton, UiPanel } from '../../../shared/ui'
+import { notify, UiButton, UiIconButton } from '../../../shared/ui'
 import { reasons } from '../model/downloadFailureReasons'
 import { useDownloadHistory } from '../model/useDownloadHistory'
 import { useProvidedDownloadInventory } from '../model/useDownloadInventory'
 import { useDownloadPages } from '../model/useDownloadPages'
 import { useMonochromeChallengeRetry } from '../model/useStorageMonochromeChallenge'
 import DownloadArtworkPanel from './DownloadArtworkPanel.vue'
+import DownloadDashboardLayout from './DownloadDashboardLayout.vue'
+import summary from './DownloadDashboardSummary.module.scss'
 import DownloadPageControls from './DownloadPageControls.vue'
 import DownloadRow from './DownloadRow.vue'
 import DownloadTrackRow from './DownloadTrackRow.vue'
@@ -21,8 +23,11 @@ import DownloadWorkPanel from './DownloadWorkPanel.vue'
 import ManualYoutubeDownloadDialog from './ManualYoutubeDownloadDialog.vue'
 const props = defineProps<{ historyProfile: string; audioBusy: boolean; downloadBusy?: boolean; activeRecordingId?: string; playing?: boolean; albumQueue?: QueuedDownload[]; discardAlbum?: (id: string) => Promise<boolean>; canRetryYoutube?: (item: QueuedDownload) => boolean; retryYoutube?: (item: QueuedDownload, id: string, ignoreDuration: boolean) => boolean; collections?: { id: string; title: string; count: number; fetching: boolean }[] }>()
 const emit = defineEmits<{ play: [item: DownloadItem]; remove: [item: DownloadItem]; retryAlbum: [id: string]; cancelCollection: [id: string] }>()
-const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const tabs = ['audio', 'lyrics', 'embeddings', 'artwork'] as const
+const tabIcons = { audio: ArrowDownToLine, lyrics: ListMusic, embeddings: AudioLines, artwork: Image }
+const artworkPanel = ref<InstanceType<typeof DownloadArtworkPanel>>()
+const workPanel = ref<InstanceType<typeof DownloadWorkPanel>>()
 const tab = ref<typeof tabs[number]>('audio')
 function selectTab(name: typeof tabs[number]) {
   tab.value = name
@@ -123,6 +128,8 @@ function clearHistory() {
   if (!history.clear(items.value, jobs.value, status.value)) notify.error(t('downloadsClearHistoryFailed'))
 }
 function refresh() {
+  if (tab.value === 'artwork') return artworkPanel.value?.refresh()
+  if (tab.value !== 'audio') return workPanel.value?.refresh()
   actionError.value = false
   return Promise.all([inventory.refresh(true), inventory.refreshJobs()])
 }
@@ -190,8 +197,17 @@ const providers: Record<string, string> = { youtube: 'YouTube', soundcloud: 'Sou
 function provider(item?: QueuedDownload | DownloadItem) {
   if (item && 'source_key' in item && item.source_key === 'local-file:youtube') return 'YouTube'
   if (item && 'source_key' in item && item.source_key === 'local-file') return t('downloadManualFileSource')
+  if (item && 'source_key' in item && item.source_key === 'storage') return t('fileSource.delivery.storage')
   const key = item && 'source_key' in item ? item.source_key?.split(':')[1] : undefined
   return key ? providers[key] : undefined
+}
+function sourceName(job: Pick<DownloadStatus, 'attempt'>, track?: QueuedDownload | DownloadItem) {
+  const attempt = job.attempt
+  if (attempt?.kind === 'storage_provider' || attempt?.kind === 'provider') return t(`sources.names.${attempt.provider}`)
+  return attempt ? t(`fileSource.delivery.${attempt.kind}`) : provider(track)
+}
+function sourceDetail(job: Pick<DownloadStatus, 'attempt'>) {
+  return job.attempt?.kind === 'storage_provider' ? t(`downloadStorageStage_${job.attempt.stage}`) : undefined
 }
 function attemptLabel(job: Pick<DownloadStatus, 'attempt'>) {
   const attempt = job.attempt
@@ -200,6 +216,36 @@ function attemptLabel(job: Pick<DownloadStatus, 'attempt'>) {
     : attempt ? t(`fileSource.delivery.${attempt.kind}`) : undefined
   return value ? t('fileSource.active', { source: value }) : undefined
 }
+const queueCount = computed(() => pending.value.filter(isPendingDownload).length +
+  Number(Boolean(visibleStatus.value && !['failed', 'canceled'].includes(visibleStatus.value.phase))))
+const displayedCount = computed(() => pending.value.length + Number(!!visibleStatus.value))
+const savedCount = computed(() => listComplete.value
+  ? items.value.length - (inventory.unavailable.value?.size ?? 0)
+  : inventory.previewTotal.value)
+const savedSpace = computed(() => {
+  if (!listComplete.value) return undefined
+  const bytes = items.value.filter(item => availability(item.recording_id) !== 'missing').reduce((total, item) => total + item.size_bytes, 0)
+  const gib = bytes >= 1073741824
+  const size = new Intl.NumberFormat(locale.value, { maximumFractionDigits: 2 }).format(bytes / (gib ? 1073741824 : 1048576))
+  return t(gib ? 'downloadDashboardStorageBytes' : 'downloadBytes', { size })
+})
+const savedCountText = computed(() => savedCount.value == null ? '—' : new Intl.NumberFormat(locale.value).format(Math.max(0, savedCount.value)))
+const activeSummary = computed(() => {
+  const active = visibleStatus.value
+  if (active && !['failed', 'canceled'].includes(active.phase)) return {
+    title: statusTrack.value?.title ?? t('downloadsCurrent'), label: t(`download_${active.phase}`),
+    source: sourceName(active, statusTrack.value), bytes: active.bytes,
+    processing: active.phase === 'downloading' || active.attempt?.kind === 'storage_provider' && active.attempt.stage === 'downloading',
+  }
+  const job = pending.value.find(row => !row.error && row.attempt?.kind === 'storage_provider')
+  if (job) return {
+    title: job.title, label: sourceDetail(job), source: sourceName(job, job), bytes: job.progress_bytes,
+    processing: job.attempt?.kind === 'storage_provider' && job.attempt.stage === 'downloading',
+  }
+  return undefined
+})
+const nextRetry = computed(() => pending.value.find(row => row.phase === 'retry'))
+const canRetry = computed(() => !!nextRetry.value || visibleStatus.value?.phase === 'failed')
 function reason(code: string) {
   return reasons[code] ? t(reasons[code]) : t('downloadErrorCode', { code })
 }
@@ -207,30 +253,33 @@ onScopeDispose(() => { disposed = true })
 </script>
 
 <template>
-  <UiPanel id="downloads-panel" :class="$style.panel">
-    <nav :class="$style.tabs" :aria-label="t('downloadsTitle')">
-      <UiButton v-for="name in tabs" :id="`downloads-tab-${name}`" :key="name" variant="ghost" :class="$style.tab" :aria-pressed="tab === name" @click="selectTab(name)">
-        {{ t(`downloadsTab_${name}`) }}
+  <section id="downloads-panel" :class="$style.panel" :aria-label="t(`downloadsTab_${tab}`)">
+    <header :class="$style.header">
+      <h1 id="workspace-heading" tabindex="-1">
+        {{ t('downloadsTitle') }}
+      </h1>
+      <nav :class="$style.tabs" :aria-label="t('downloadsTitle')">
+        <UiButton v-for="name in tabs" :id="`downloads-tab-${name}`" :key="name" variant="ghost" :class="$style.tab" :aria-pressed="tab === name" @click="selectTab(name)">
+          <component :is="tabIcons[name]" :size="20" aria-hidden="true" />
+          {{ t(`downloadsTab_${name}`) }}
+        </UiButton>
+      </nav>
+      <UiButton variant="ghost" :class="$style.refresh" :aria-label="t('downloadsRefresh')" @click="refresh">
+        <RotateCw :size="19" aria-hidden="true" />
+        {{ t('downloadsRefresh') }}
       </UiButton>
-    </nav>
-    <DownloadArtworkPanel v-if="tab === 'artwork'" :key="`${historyProfile}:artwork`" />
-    <DownloadWorkPanel v-else-if="tab !== 'audio'" :key="`${historyProfile}:${tab}`" :kind="tab" :profile="historyProfile" :items="items" />
-    <template v-else>
+    </header>
+    <DownloadArtworkPanel v-if="tab === 'artwork'" :key="`${historyProfile}:artwork`" ref="artworkPanel" />
+    <DownloadWorkPanel v-else-if="tab !== 'audio'" :key="`${historyProfile}:${tab}`" ref="workPanel" :kind="tab" :profile="historyProfile" :items="items" />
+    <DownloadDashboardLayout
+      v-else :title="t('downloadsQueue')" :caption="t('downloadDashboardTasks', { count: displayedCount })"
+      :column-names="[t('downloadDashboardTrack'), t('downloadDashboardSource'), t('downloadDashboardState')]"
+      :summary-title="t('downloadDashboardOnDevice')"
+    >
       <div v-if="error" :class="$style.notice" role="alert">
-        <span>{{ t('downloadListFailed') }}</span>
-        <UiButton variant="ghost" @click="refresh">
-          {{ t('downloadsRefresh') }}
-        </UiButton>
+        {{ t('downloadListFailed') }}
       </div>
-
-      <div v-if="canClearHistory" :class="$style.toolbar">
-        <UiButton id="clear-download-history" variant="ghost" @click="clearHistory">
-          <Trash2 :size="17" aria-hidden="true" />
-          {{ t('downloadsClearHistory') }}
-        </UiButton>
-      </div>
-
-      <p v-if="loaded && savedPages.rows.value.some(item => availability(item.recording_id) === 'checking')" role="status">
+      <p v-if="loaded && savedPages.rows.value.some(item => availability(item.recording_id) === 'checking')" role="status" :class="$style.notice">
         {{ t(error ? 'downloadsInventoryStale' : 'downloadsInventoryChecking') }}
       </p>
 
@@ -248,25 +297,19 @@ onScopeDispose(() => { disposed = true })
       </section>
 
       <section v-if="pending.length || visibleStatus" aria-labelledby="download-queue-heading" :class="$style.group">
-        <header :class="$style['group-header']">
-          <ArrowDownToLine :size="19" aria-hidden="true" />
-          <h2 id="download-queue-heading">
-            {{ t('downloadsQueue') }}
-          </h2>
-          <span :class="$style.count">{{ pending.length + Number(!!visibleStatus) }}</span>
-          <span v-if="failedCount" :class="$style['problem-count']">{{ t('downloadsErrorCount', { count: failedCount }) }}</span>
-        </header>
+        <h2 id="download-queue-heading" :class="$style['visually-hidden']">
+          {{ t('downloadsQueue') }}
+        </h2>
         <ul id="download-queue-list" :class="$style.items">
           <li v-if="visibleStatus">
             <DownloadRow
               :title="statusTrack?.title ?? t('downloadsCurrent')" :artist="statusTrack?.artist" :album="statusTrack?.album"
               :artwork-key="statusTrack?.artwork_key" :recording-id="visibleStatus.recording_id" :duration-ms="statusTrack?.duration_ms"
+              :source="sourceName(visibleStatus, statusTrack)" :source-description="attemptLabel(visibleStatus) ?? (provider(statusTrack) ? t('fileSource.planned', { source: provider(statusTrack) }) : undefined)" :source-detail="sourceDetail(visibleStatus)"
               :status="t(`download_${visibleStatus.phase}`)" :tone="visibleStatus.error ? 'error' : 'active'" role="status"
             >
-              <span v-if="attemptLabel(visibleStatus)">{{ attemptLabel(visibleStatus) }}</span>
-              <span v-else-if="provider(statusTrack)">{{ t('fileSource.planned', { source: provider(statusTrack) }) }}</span>
               <span v-if="visibleStatus.bytes > 0">{{ t('downloadBytes', { size: size(visibleStatus.bytes) }) }}</span>
-              <progress v-if="visibleStatus.phase === 'downloading'" :class="$style.progress" :aria-label="t('download_downloading')" />
+              <progress v-if="visibleStatus.phase === 'downloading'" :class="[summary.progress, $style.progress]" :aria-label="t('download_downloading')" />
               <template v-if="visibleStatus.error" #feedback>
                 <span :class="$style.problem" :title="visibleStatus.error">{{ reason(visibleStatus.error) }}</span>
               </template>
@@ -296,10 +339,9 @@ onScopeDispose(() => { disposed = true })
             <DownloadRow
               :title="item.title" :artist="item.artist" :album="item.album"
               :artwork-key="item.artwork_key" :recording-id="item.recording_id" :duration-ms="item.duration_ms" :status="t(`download_${item.phase}`)"
+              :source="sourceName(item, item)" :source-description="attemptLabel(item) ?? (provider(item) ? t('fileSource.planned', { source: provider(item) }) : undefined)" :source-detail="sourceDetail(item)"
               :tone="item.error ? 'error' : ['resolving', 'waiting', 'committing'].includes(item.phase) ? 'active' : undefined"
             >
-              <span v-if="attemptLabel(item)">{{ attemptLabel(item) }}</span>
-              <span v-else-if="provider(item)">{{ t('fileSource.planned', { source: provider(item) }) }}</span>
               <span v-if="item.progress_bytes && item.progress_bytes > 0">{{ t('downloadBytes', { size: size(item.progress_bytes) }) }}</span>
               <template v-if="item.error" #feedback>
                 <span :class="$style.problem" :title="item.error">{{ reason(item.error) }}</span>
@@ -325,13 +367,9 @@ onScopeDispose(() => { disposed = true })
       </section>
 
       <section v-if="visibleItems.length" aria-labelledby="download-saved-heading" :class="$style.group">
-        <header :class="$style['group-header']">
-          <CircleCheck :size="19" aria-hidden="true" />
-          <h2 id="download-saved-heading">
-            {{ t('downloadsSaved') }}
-          </h2>
-          <span v-if="listComplete" :class="$style.count">{{ visibleItems.length }}</span>
-        </header>
+        <h2 id="download-saved-heading" :class="$style['visually-hidden']">
+          {{ t('downloadsSaved') }}
+        </h2>
         <ul id="download-saved-list" :class="$style.items">
           <li v-for="item in savedPages.rows.value" :key="item.recording_id">
             <DownloadTrackRow
@@ -350,146 +388,46 @@ onScopeDispose(() => { disposed = true })
         <ArrowDownToLine :size="29" aria-hidden="true" />
         <p>{{ t(loaded && listComplete ? 'downloadsHistoryEmpty' : 'downloadsLoading') }}</p>
       </div>
-    </template>
+      <template #summary>
+        <div :class="summary.section">
+          <span :class="summary.label">{{ t('downloadDashboardDownloaded') }}</span>
+          <div :class="summary.headline">
+            <strong>{{ savedCountText }}</strong>
+            <span v-if="savedSpace != null">{{ savedSpace }}</span>
+          </div>
+          <small v-if="!inventory.checked.value">{{ t('downloadDashboardRegistry') }}</small>
+        </div>
+        <div :class="[summary.section, summary.metrics]">
+          <div><span>{{ t('downloadDashboardQueued') }}</span><strong>{{ queueCount }}</strong></div>
+          <div><span>{{ t('downloadDashboardErrors') }}</span><strong :class="failedCount > 0 ? summary.error : undefined">{{ failedCount }}</strong></div>
+        </div>
+        <div :class="summary.section">
+          <h3>{{ t('downloadsCurrent') }}</h3>
+          <template v-if="activeSummary">
+            <strong>{{ activeSummary.title }}</strong>
+            <progress v-if="activeSummary.processing" :class="[summary.progress, summary.iris]" :aria-label="t('download_downloading')" />
+            <div :class="summary['info-row']">
+              <span :class="summary.detail">{{ activeSummary.label }}</span>
+              <span v-if="activeSummary.bytes" :class="summary.accent">{{ t('downloadBytes', { size: size(activeSummary.bytes) }) }}</span>
+            </div>
+            <span v-if="activeSummary.source" :class="summary.detail">{{ activeSummary.source }}</span>
+          </template>
+          <span v-else :class="summary.detail">{{ t('downloadDashboardNoActive') }}</span>
+          <div v-if="canRetry || canClearHistory" :class="summary.actions">
+            <UiButton v-if="canRetry" variant="primary" :title="nextRetry?.title ?? statusTrack?.title" :disabled="Boolean(retrying) || (!nextRetry && downloadBusy)" @click="retry(nextRetry)">
+              <RotateCw :size="19" aria-hidden="true" />
+              {{ t('downloadRetry') }}
+            </UiButton>
+            <UiButton v-if="canClearHistory" id="clear-download-history" variant="ghost" @click="clearHistory">
+              <Trash2 :size="17" aria-hidden="true" />
+              {{ t('downloadsClearHistory') }}
+            </UiButton>
+          </div>
+        </div>
+      </template>
+    </DownloadDashboardLayout>
     <ManualYoutubeDownloadDialog v-if="manualTarget" :title="manualTarget.title" :item="manualTarget" :submit-source="submitManualSource" :submit-file="submitManualFile" @queued="reviewQueued" @close="manualTarget = undefined" />
-  </UiPanel>
+  </section>
 </template>
 
-<style module lang="scss">
-@use '../../../shared/styles/typography' as type;
-
-.panel {
-  display: grid;
-  gap: var(--space-md);
-  container-type: inline-size;
-}
-
-.tabs {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-md);
-  border-block-end: var(--border-width) solid var(--color-panel-border);
-}
-
-.tabs .tab {
-  min-block-size: 2rem;
-  padding: var(--space-xs) var(--space-xs);
-  margin-block-end: calc(-1 * var(--border-width));
-  border: 0;
-  border-block-end: 2px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  color: var(--color-text-secondary);
-
-  @include type.text-style(secondary);
-  @include type.text-weight(medium);
-}
-
-.tabs .tab:hover {
-  background: transparent;
-  color: var(--color-text-primary);
-}
-
-.tabs .tab[aria-pressed='true'] {
-  border-block-end-color: var(--color-accent);
-  color: var(--color-accent);
-
-  @include type.text-weight(semibold);
-}
-
-.tabs .tab:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-}
-
-.toolbar {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.group {
-  min-inline-size: 0;
-  padding: var(--space-sm);
-  border: var(--border-width) solid var(--color-panel-border);
-  border-radius: var(--radius-panel);
-}
-
-.group-header, .notice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-sm);
-}
-
-.group-header {
-  padding: var(--space-xs) var(--space-sm) var(--space-sm);
-  color: var(--color-accent);
-}
-
-.group-header h2 {
-  margin: 0;
-  color: var(--color-text-primary);
-
-  @include type.text-style(body);
-  @include type.text-weight(extra-bold);
-}
-
-.count, .problem-count {
-  padding: 0.125rem var(--space-sm);
-  border-radius: var(--radius-pill);
-  background: var(--color-field);
-  color: var(--color-text-secondary);
-
-  @include type.text-style(compact);
-  @include type.text-tabular;
-}
-
-.problem-count, .problem {
-  color: var(--color-error);
-}
-
-.problem {
-  @include type.text-style(secondary);
-
-  overflow-wrap: anywhere;
-}
-
-.items {
-  display: grid;
-  padding: 0;
-  margin: 0;
-  list-style: none;
-}
-
-.items li + li {
-  border-block-start: var(--border-width) solid var(--color-panel-border);
-}
-
-.progress {
-  inline-size: clamp(2.5rem, 11vw, 8rem);
-  block-size: 0.35rem;
-  accent-color: var(--color-accent);
-}
-
-.empty {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-sm);
-  padding: var(--space-xl) var(--space-md);
-  color: var(--color-text-secondary);
-
-  @include type.text-align-center;
-}
-
-.empty p {
-  margin: 0;
-}
-
-@media (width <= 38rem) {
-  .panel, .group {
-    padding: var(--space-sm);
-  }
-}
-</style>
+<style module lang="scss" src="./DownloadsPanel.module.scss" />

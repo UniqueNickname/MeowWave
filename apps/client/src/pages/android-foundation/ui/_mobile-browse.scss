@@ -1,0 +1,84 @@
+@use '../../../shared/styles/typography' as type;
+
+// Desktop has its own Penpot roles. These are geometry only and the same
+// semantic glass surfaces are used on the mobile screen.
+@mixin panel($padding: 14px) {
+  padding: $padding;
+  border: 1px solid var(--glass-border);
+  border-radius: 28px;
+  background: var(--fill-panel);
+}
+
+@mixin collection-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+
+  > button {
+    min-block-size: 48px;
+    border-radius: var(--radius-pill);
+    white-space: nowrap;
+
+    @include type.text-style(action);
+  }
+
+  > button + button {
+    margin-inline-start: 4px;
+  }
+
+  > button[data-ui-icon-button] {
+    min-inline-size: 48px;
+    border: 1px solid var(--glass-border);
+    background: var(--color-field);
+    color: var(--color-text-primary);
+  }
+
+  > button:first-child {
+    flex: 1 1 auto;
+  }
+}
+
+@mixin card {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  min-inline-size: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+
+  @include type.text-inherit;
+  @include type.text-align-start;
+
+  strong, > span:not(:first-child) {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  strong {
+    @include type.text-style(action);
+    @include type.text-weight(bold);
+  }
+
+  > span:not(:first-child) {
+    color: var(--color-text-secondary);
+
+    @include type.text-style(secondary);
+  }
+}
+
+@mixin rail {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 150px;
+  align-items: start;
+  gap: 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-inline-end: -16px;
+  padding-inline-end: 16px;
+}

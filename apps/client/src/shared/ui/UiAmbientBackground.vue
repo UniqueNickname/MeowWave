@@ -50,7 +50,7 @@ watch(() => props.candidates, async (candidates, _, onCleanup) => {
   inline-size: 100%;
   block-size: 100%;
   object-fit: cover;
-  object-position: center;
+  object-position: var(--ambient-image-position, center);
 }
 
 .scrim {
@@ -58,6 +58,10 @@ watch(() => props.candidates, async (candidates, _, onCleanup) => {
   inset: 0;
   z-index: 2;
   background: var(--ambient-background-scrim, linear-gradient(180deg, rgb(0 0 0 / 15%), rgb(0 0 0 / 94%)));
+}
+
+.contextual .image {
+  object-position: center;
 }
 
 .contextual .scrim {

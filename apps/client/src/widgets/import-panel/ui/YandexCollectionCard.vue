@@ -80,4 +80,18 @@ const emit = defineEmits<{ open: [] }>()
 
   @include type.text-style(secondary);
 }
+
+:global(:root[data-ambient-desktop]) .card {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding: var(--space-sm);
+  gap: var(--space-sm);
+}
+
+:global(:root[data-ambient-desktop]) .card > button {
+  grid-column: auto;
+}
+
+:global(:root[data-ambient-desktop]) .artwork {
+  inline-size: 3rem;
+}
 </style>

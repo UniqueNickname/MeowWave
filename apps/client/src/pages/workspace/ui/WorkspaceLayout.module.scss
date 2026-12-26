@@ -147,3 +147,19 @@
     gap: 20px;
   }
 }
+
+@media (width > 46rem) {
+  :root[data-ambient-desktop] .workspace:is([data-workspace-section='general-settings'], [data-workspace-section='storage-settings'], [data-workspace-section='recommendation-settings'], [data-workspace-section='ai-settings'], [data-workspace-section='account']) .main {
+    inline-size: min(100%, 1220px);
+    justify-self: center;
+    container-type: inline-size;
+  }
+
+  :root[data-ambient-desktop] .workspace[data-workspace-section='import'] .main {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    gap: 20px;
+    container-type: inline-size;
+  }
+}

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { AndroidCollectionKind } from '../../../shared/platform'
+import { ChevronRight } from '@lucide/vue'
 import { computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { androidAccount } from '../../../shared/platform'
@@ -32,7 +33,9 @@ onMounted(() => { void load(true) })
 
 <template>
   <section v-if="showEmpty || rows.length || busy || error" :class="[$style.shelf,{[$style.home]:home}]">
-    <h2>{{ label }}</h2>
+    <h2 v-if="home || showEmpty">
+      {{ label }}
+    </h2>
     <p v-if="error" role="alert">
       {{ t('androidMobile.error') }} <UiButton @click="load(true)">
         {{ t('authRetry') }}
@@ -48,6 +51,7 @@ onMounted(() => { void load(true) })
       <button v-for="row in rows" :key="row.id" type="button" :class="$style.row" @click="$emit('open',row.id,row.title)">
         <span :class="$style.cover"><AndroidMobileCover :id="row.id" :kind="type" /></span>
         <span :class="$style.text"><strong>{{ row.title }}</strong><span>{{ row.subtitle }}</span></span>
+        <ChevronRight v-if="!home" :class="$style.chevron" :size="20" />
       </button>
       <div v-if="next !== null" ref="sentinel" :class="$style.sentinel" aria-hidden="true" />
     </div>
@@ -59,7 +63,7 @@ onMounted(() => { void load(true) })
 
 .shelf {
   display: grid;
-  gap: 8px;
+  gap: 0;
 }
 
 .shelf h2 {
@@ -70,7 +74,7 @@ onMounted(() => { void load(true) })
 
 .list {
   display: grid;
-  gap: 6px;
+  gap: 0;
 }
 
 .row {
@@ -89,18 +93,43 @@ onMounted(() => { void load(true) })
 
 .cover {
   flex: 0 0 48px;
+
+  --mobile-cover-radius: 10px;
 }
 
 .text {
   display: grid;
   min-inline-size: 0;
+  flex: 1;
   gap: 2px;
+}
+
+.text strong {
+  @include type.text-style(action);
+  @include type.text-weight(bold);
+}
+
+.chevron {
+  color: var(--color-text-secondary);
+  flex: none;
+  margin-inline-end: 8px;
 }
 
 .text strong, .text span {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.text strong {
+  @include type.text-style(action);
+  @include type.text-weight(bold);
+}
+
+.chevron {
+  color: var(--color-text-secondary);
+  flex: none;
+  margin-inline-end: 8px;
 }
 
 .text span {
@@ -111,7 +140,7 @@ onMounted(() => { void load(true) })
 
 .home .list {
   display: flex;
-  gap: 14px;
+  gap: 0;
   overflow-x: auto;
   margin-inline-end: -16px;
   padding-inline-end: 16px;
@@ -126,6 +155,8 @@ onMounted(() => { void load(true) })
 }
 
 .home .cover {
+  --mobile-cover-radius: 16px;
+
   inline-size: 150px;
 }
 
@@ -136,6 +167,10 @@ onMounted(() => { void load(true) })
 }
 
 .row > * + * {
+  margin-inline-start: 14px;
+}
+
+.home .list > * + * {
   margin-inline-start: 14px;
 }
 

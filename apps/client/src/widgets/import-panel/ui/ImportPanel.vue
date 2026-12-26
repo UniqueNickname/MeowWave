@@ -2,9 +2,9 @@
 import type { ImportErrorCode } from '../../../features/import-collection'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { LocalAudioDraft } from '../../../shared/platform'
-import { FileText, Music } from '@lucide/vue'
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
 import { fileImportItems, useImportCollection } from '../../../features/import-collection'
 import { getNativeRuntime } from '../../../shared/platform'
 import { UiButton, UiFileUpload, UiPanel } from '../../../shared/ui'
@@ -13,6 +13,7 @@ import { useLocalAudioImport } from '../model/localAudioImportSession'
 import ImportConfirmation from './ImportConfirmation.vue'
 import ImportFormatGuide from './ImportFormatGuide.vue'
 import ImportJobsPanel from './ImportJobsPanel.vue'
+import ImportSourceButtons from './ImportSourceButtons.vue'
 import LocalAudioScanPanel from './LocalAudioScanPanel.vue'
 import YandexImportPanel from './YandexImportPanel.vue'
 
@@ -22,10 +23,31 @@ defineEmits<{ localAudioDraft: [value: LocalAudioDraft] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { preview, error, busy, pickFile, dropFiles, addText, removeRow, clear } = useImportCollection()
 const manager = useImportJobs()
-const { openJob, openId } = manager
+const { openJob, openId, jobs } = manager
 const pasted = ref('')
 const { source } = useLocalAudioImport()
 const localSupported = ref(false)
+const sourceTarget = shallowRef<HTMLElement>()
+const historyTarget = shallowRef<HTMLElement>()
+const desktopHeader = computed(() => !!sourceTarget.value)
+const historyVisible = ref(false)
+// Expose persisted jobs when returning to the importer, while keeping the
+// empty history out of the way. A manual collapse stays in effect.
+let historyInitialized = false
+watch(() => jobs.value.length, count => {
+  if (!historyInitialized && count) {
+    historyInitialized = true
+    if (!openJob.value) historyVisible.value = true
+  }
+}, { immediate: true })
+const route = useRoute()
+async function updateHeader() {
+  await nextTick()
+  sourceTarget.value = document.getElementById('import-source-tabs') ?? undefined
+  historyTarget.value = document.getElementById('import-history-action') ?? undefined
+}
+onMounted(updateHeader)
+watch(() => route?.name, updateHeader, { flush: 'post' })
 onMounted(() => { void getNativeRuntime().then(runtime => { localSupported.value = runtime?.platform === 'windows' }, () => {}) })
 const fileItems = computed(() => fileImportItems(preview.value?.rows ?? []))
 const sourceAlbums = computed(() => Object.fromEntries((preview.value?.rows ?? []).filter(row => !row.pathOutsideRoot).flatMap((row, index) => {
@@ -70,11 +92,16 @@ function submitPasted() {
 
 <template>
   <section :class="$style.panel" :aria-label="t('importTitle')">
-    <header :class="$style.header">
+    <header v-if="!desktopHeader" :class="$style.header">
       <h1>{{ t('importTitle') }}</h1>
       <p>{{ t('importPageSubtitle') }}</p>
     </header>
-    <ImportJobsPanel v-if="source !== 'local'" />
+    <Teleport v-if="historyTarget" :to="historyTarget">
+      <UiButton variant="ghost" :aria-expanded="historyVisible" @click="historyVisible = !historyVisible">
+        {{ t('importJobsHeading') }}
+      </UiButton>
+    </Teleport>
+    <ImportJobsPanel v-if="source !== 'local'" v-show="!desktopHeader || historyVisible" />
     <template v-if="openJob && source !== 'local'">
       <UiButton variant="ghost" @click="clear(); openId = null">
         {{ t('importNewJob') }}
@@ -82,22 +109,13 @@ function submitPasted() {
       <ImportConfirmation :key="openJob.id" :job="openJob" :source="openJob.source" :items="openJob.items" :initial-title="openJob.initialTitle" :source-albums="openJob.sourceAlbums" />
     </template>
     <template v-else>
-      <div :class="$style.actions" role="group" :aria-label="t('importSourceHeading')">
-        <UiButton :variant="source === 'yandex' ? 'primary' : 'soft'" :aria-pressed="source === 'yandex'" @click="source = 'yandex'">
-          <Music :size="18" aria-hidden="true" />
-          {{ t('importYandexTitle') }}
-        </UiButton>
-        <UiButton :variant="source === 'file' ? 'primary' : 'soft'" :aria-pressed="source === 'file'" @click="source = 'file'">
-          <FileText :size="18" aria-hidden="true" />
-          {{ t('importFileSource') }}
-        </UiButton>
-        <UiButton v-if="localSupported" :variant="source === 'local' ? 'primary' : 'soft'" :aria-pressed="source === 'local'" @click="source = 'local'">
-          {{ t('localAudioScan.title') }}
-        </UiButton>
-      </div>
+      <Teleport v-if="sourceTarget" :to="sourceTarget">
+        <ImportSourceButtons v-model="source" :local-supported="localSupported" />
+      </Teleport>
+      <ImportSourceButtons v-else v-model="source" :local-supported="localSupported" />
       <YandexImportPanel v-if="source === 'yandex'" />
       <LocalAudioScanPanel v-else-if="source === 'local'" :can-propose="canProposeLocalAudio" @draft="$emit('localAudioDraft', $event)" />
-      <template v-else>
+      <div v-else :class="$style['file-layout']">
         <UiPanel :class="$style.panel" aria-labelledby="import-file-heading">
           <div :class="$style.header">
             <h2 id="import-file-heading">
@@ -184,8 +202,8 @@ function submitPasted() {
           </div>
           <ImportConfirmation :source="preview.format" :items="fileItems" :initial-title="playlistTitle" :source-albums="sourceAlbums" />
         </UiPanel>
-        <ImportFormatGuide />
-      </template>
+        <ImportFormatGuide :class="$style.guide" />
+      </div>
     </template>
   </section>
 </template>
@@ -212,12 +230,6 @@ function submitPasted() {
   color: var(--color-text-secondary);
 
   @include type.text-style(secondary);
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
 }
 
 .paste {
@@ -292,5 +304,40 @@ function submitPasted() {
   @include type.text-style(compact);
 
   background: var(--color-selected);
+}
+
+.file-layout {
+  display: grid;
+  align-items: start;
+  gap: var(--space-md);
+  min-inline-size: 0;
+}
+
+:global(:root[data-ambient-desktop]) .file-layout {
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+}
+
+:global(:root[data-ambient-desktop]) .file-layout > * {
+  min-inline-size: 0;
+}
+
+:global(:root[data-ambient-desktop]) .guide {
+  grid-column: 1;
+}
+
+:global(:root[data-ambient-desktop]) .file-layout > [aria-labelledby="import-file-preview-heading"] {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+@container (max-width: 850px) {
+  :global(:root[data-ambient-desktop]) .file-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :global(:root[data-ambient-desktop]) .file-layout > [aria-labelledby="import-file-preview-heading"] {
+    grid-column: 1;
+    grid-row: auto;
+  }
 }
 </style>

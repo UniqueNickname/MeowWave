@@ -54,7 +54,7 @@ async function resolve(entry: AndroidConflict) {
 </script>
 
 <template>
-  <UiDisclosure :label="t('androidAccount.conflicts')">
+  <UiDisclosure :class="$style.card" :label="t('androidAccount.conflicts')">
     <UiButton :disabled="busy" @click="load">
       {{ t('androidAccount.reviewConflicts') }}
     </UiButton>
@@ -90,6 +90,16 @@ async function resolve(entry: AndroidConflict) {
 
 <style module lang="scss">
 @use '../../../shared/styles/typography' as type;
+
+.card {
+  border-radius: var(--radius-control);
+  background: var(--workspace-surface, var(--color-surface));
+  background-image: var(--fill-panel);
+}
+
+.card :global(summary), .card :global(button) {
+  min-block-size: 48px;
+}
 
 .entry {
   display: grid;

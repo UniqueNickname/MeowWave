@@ -252,140 +252,144 @@ onBeforeUnmount(() => {
 
 <template>
   <section :class="$style.panel" :aria-label="t('importYandexTitle')">
-    <UiPanel :class="$style.hero">
-      <div :class="$style['provider-mark']" aria-hidden="true">
-        <Music :size="30" />
-      </div>
-      <div :class="$style['hero-copy']">
-        <h2>{{ t('importYandexTitle') }}</h2>
-        <p>{{ t('importYandexDescription') }}</p>
-      </div>
-      <div v-if="login" :class="$style.account">
-        <div :class="$style['account-icon']" aria-hidden="true">
-          <UserRound :size="20" />
+    <div :class="$style.left">
+      <UiPanel :class="$style.hero">
+        <div :class="$style['provider-mark']" aria-hidden="true">
+          <Music :size="30" />
         </div>
-        <div :class="$style['account-copy']">
-          <strong>{{ login }}</strong>
-          <span :class="$style.connected" role="status">
-            <CheckCircle :size="15" aria-hidden="true" />
-            {{ t('importYandexAccountConnected') }}
-          </span>
+        <div :class="$style['hero-copy']">
+          <h2>{{ t('importYandexTitle') }}</h2>
+          <p>{{ t('importYandexDescription') }}</p>
         </div>
-        <div :class="$style.actions">
-          <UiButton :disabled="busy" @click="run(refreshCollections)">
-            <RefreshCw :size="16" aria-hidden="true" />
-            {{ t('importYandexRefresh') }}
-          </UiButton>
-          <UiButton variant="ghost" :disabled="busy" @click="disconnect">
-            {{ t('importYandexDisconnect') }}
-          </UiButton>
+        <div v-if="login" :class="$style.account">
+          <div :class="$style['account-icon']" aria-hidden="true">
+            <UserRound :size="20" />
+          </div>
+          <div :class="$style['account-copy']">
+            <strong>{{ login }}</strong>
+            <span :class="$style.connected" role="status">
+              <CheckCircle :size="15" aria-hidden="true" />
+              {{ t('importYandexAccountConnected') }}
+            </span>
+          </div>
+          <div :class="$style.actions">
+            <UiButton :disabled="busy" @click="run(refreshCollections)">
+              <RefreshCw :size="16" aria-hidden="true" />
+              {{ t('importYandexRefresh') }}
+            </UiButton>
+            <UiButton variant="ghost" :disabled="busy" @click="disconnect">
+              {{ t('importYandexDisconnect') }}
+            </UiButton>
+          </div>
         </div>
-      </div>
-    </UiPanel>
-    <section v-if="snapshot" ref="previewSection" :class="$style.group" aria-labelledby="import-snapshot-heading">
-      <h2 id="import-snapshot-heading">
-        {{ t('importYandexPreview') }}
-      </h2>
-      <p>{{ t('importYandexSnapshot', { title: isLikes ? t('importYandexLikes') : snapshot.title, count: items.length, omitted: snapshot.omitted }) }}</p>
-      <p v-if="!items.length">
-        {{ t('importErrorEmpty') }}
-      </p>
-      <ImportConfirmation v-else :key="snapshotKey" source="yandex" :items="items" :source-albums="sourceAlbums" :initial-title="isLikes ? t('importYandexLikesPlaylistTitle') : snapshot.title" />
-    </section>
-    <template v-if="login">
-      <section :class="$style.group" aria-labelledby="import-personal-heading">
-        <div :class="$style['group-heading']">
-          <h2 id="import-personal-heading">
-            {{ t('importYandexPersonal') }}
-          </h2>
-          <p>{{ t('importYandexPersonalHint') }}</p>
-        </div>
-        <div :class="$style.grid">
-          <YandexCollectionCard
-            v-for="item in personalCollections" :key="item.id"
-            :title="t(item.id === 'likes' ? 'importYandexLikes' : 'importYandexWave')"
-            :description="t(item.id === 'likes' ? 'importYandexLikesHint' : 'importYandexWaveHint')"
-            :kind="item.id === 'likes' ? 'likes' : 'wave'"
-            :action="t('importYandexPreview')" :disabled="busy" :selected="collection === item.id"
-            @open="loadCollection(item.id)"
-          />
-        </div>
-      </section>
-      <section :class="$style.group" aria-labelledby="import-playlists-heading">
-        <div :class="$style['group-heading']">
-          <h2 id="import-playlists-heading">
-            {{ t('importYandexPlaylists') }}
-          </h2>
-          <p>{{ t('importYandexPlaylistsCount', { count: playlists.length }) }}</p>
-        </div>
-        <div v-if="playlists.length" :class="$style.grid">
-          <YandexCollectionCard
-            v-for="item in playlists" :key="item.id"
-            :title="item.title" :description="item.count === null ? t('importYandexPlaylistHint') : t('importYandexTrackCount', { count: item.count })"
-            kind="playlist" :action="t('importYandexPreview')" :disabled="busy" :selected="collection === item.id"
-            @open="loadCollection(item.id)"
-          />
-        </div>
-        <p v-else-if="!busy">
-          {{ t('importYandexNoPlaylists') }}
+      </UiPanel>
+      <template v-if="login">
+        <section :class="$style.group" aria-labelledby="import-personal-heading">
+          <div :class="$style['group-heading']">
+            <h2 id="import-personal-heading">
+              {{ t('importYandexPersonal') }}
+            </h2>
+            <p>{{ t('importYandexPersonalHint') }}</p>
+          </div>
+          <div :class="$style.grid">
+            <YandexCollectionCard
+              v-for="item in personalCollections" :key="item.id"
+              :title="t(item.id === 'likes' ? 'importYandexLikes' : 'importYandexWave')"
+              :description="t(item.id === 'likes' ? 'importYandexLikesHint' : 'importYandexWaveHint')"
+              :kind="item.id === 'likes' ? 'likes' : 'wave'"
+              :action="t('importYandexPreview')" :disabled="busy" :selected="collection === item.id"
+              @open="loadCollection(item.id)"
+            />
+          </div>
+        </section>
+        <section :class="$style.group" aria-labelledby="import-playlists-heading">
+          <div :class="$style['group-heading']">
+            <h2 id="import-playlists-heading">
+              {{ t('importYandexPlaylists') }}
+            </h2>
+            <p>{{ t('importYandexPlaylistsCount', { count: playlists.length }) }}</p>
+          </div>
+          <div v-if="playlists.length" :class="$style.grid">
+            <YandexCollectionCard
+              v-for="item in playlists" :key="item.id"
+              :title="item.title" :description="item.count === null ? t('importYandexPlaylistHint') : t('importYandexTrackCount', { count: item.count })"
+              kind="playlist" :action="t('importYandexPreview')" :disabled="busy" :selected="collection === item.id"
+              @open="loadCollection(item.id)"
+            />
+          </div>
+          <p v-else-if="!busy">
+            {{ t('importYandexNoPlaylists') }}
+          </p>
+        </section>
+        <YandexSavedPanel :key="login" />
+      </template>
+      <UiPanel v-else :class="$style.group">
+        <label v-if="rememberSupported">
+          <input v-model="remember" type="checkbox" :disabled="busy || !!code">
+          {{ t('importYandexRemember') }}
+        </label>
+        <UiButton v-if="deviceLogin && !code" variant="primary" :disabled="busy" @click="start">
+          {{ t('importYandexLogin') }}
+        </UiButton>
+        <p v-if="configLoaded && !deviceLogin">
+          {{ t('importYandexConfigMissing') }}
         </p>
+        <div v-if="code" :class="$style.device">
+          <p>{{ t('importYandexCodeInstructions') }}</p>
+          <strong :class="$style.code">{{ code.user_code }}</strong>
+          <div :class="$style['device-actions']">
+            <UiButton @click="copyCode">
+              {{ t(copied ? 'importYandexCopied' : 'importYandexCopyCode') }}
+            </UiButton>
+            <UiButton v-if="openBrowserSupported" variant="primary" @click="openDevicePage">
+              {{ t('importYandexOpenDevice') }}
+            </UiButton>
+          </div>
+          <p>{{ t('importYandexWaiting', { time: countdown }) }}</p>
+          <div :class="$style['device-actions']">
+            <UiButton variant="ghost" :disabled="busy" @click="cancelLogin">
+              {{ t('importYandexCancelLogin') }}
+            </UiButton>
+            <UiButton variant="ghost" :disabled="busy" @click="start">
+              {{ t('importYandexNewCode') }}
+            </UiButton>
+          </div>
+        </div>
+        <UiDisclosure v-if="!code" :label="t('importYandexAdvanced')">
+          <form :class="$style.panel" @submit.prevent="attach">
+            <UiField id="import-yandex-token" v-model="token" type="password" autocomplete="off" :max-length="4096" :label="t('importYandexToken')" :disabled="busy" />
+            <UiButton type="submit" :disabled="busy || !token.trim()">
+              {{ t('importYandexConnect') }}
+            </UiButton>
+          </form>
+        </UiDisclosure>
+      </UiPanel>
+    </div>
+    <div :class="$style.right">
+      <section v-if="snapshot" ref="previewSection" :class="$style.group" aria-labelledby="import-snapshot-heading">
+        <h2 id="import-snapshot-heading">
+          {{ t('importYandexPreview') }}
+        </h2>
+        <p>{{ t('importYandexSnapshot', { title: isLikes ? t('importYandexLikes') : snapshot.title, count: items.length, omitted: snapshot.omitted }) }}</p>
+        <p v-if="!items.length">
+          {{ t('importErrorEmpty') }}
+        </p>
+        <ImportConfirmation v-else :key="snapshotKey" source="yandex" :items="items" :source-albums="sourceAlbums" :initial-title="isLikes ? t('importYandexLikesPlaylistTitle') : snapshot.title" />
       </section>
-      <YandexSavedPanel :key="login" />
-    </template>
-    <template v-else>
-      <label v-if="rememberSupported">
-        <input v-model="remember" type="checkbox" :disabled="busy || !!code">
-        {{ t('importYandexRemember') }}
-      </label>
-      <UiButton v-if="deviceLogin && !code" variant="primary" :disabled="busy" @click="start">
-        {{ t('importYandexLogin') }}
-      </UiButton>
-      <p v-if="configLoaded && !deviceLogin">
-        {{ t('importYandexConfigMissing') }}
-      </p>
-      <div v-if="code" :class="$style.device">
-        <p>{{ t('importYandexCodeInstructions') }}</p>
-        <strong :class="$style.code">{{ code.user_code }}</strong>
-        <div :class="$style['device-actions']">
-          <UiButton @click="copyCode">
-            {{ t(copied ? 'importYandexCopied' : 'importYandexCopyCode') }}
-          </UiButton>
-          <UiButton v-if="openBrowserSupported" variant="primary" @click="openDevicePage">
-            {{ t('importYandexOpenDevice') }}
-          </UiButton>
+      <UiPanel :class="$style.group">
+        <div :class="$style['group-heading']">
+          <h2>{{ t('importYandexPublicHeading') }}</h2>
+          <p>{{ t('importYandexPublicHint') }}</p>
         </div>
-        <p>{{ t('importYandexWaiting', { time: countdown }) }}</p>
-        <div :class="$style['device-actions']">
-          <UiButton variant="ghost" :disabled="busy" @click="cancelLogin">
-            {{ t('importYandexCancelLogin') }}
-          </UiButton>
-          <UiButton variant="ghost" :disabled="busy" @click="start">
-            {{ t('importYandexNewCode') }}
-          </UiButton>
-        </div>
-      </div>
-      <UiDisclosure v-if="!code" :label="t('importYandexAdvanced')">
-        <form :class="$style.panel" @submit.prevent="attach">
-          <UiField id="import-yandex-token" v-model="token" type="password" autocomplete="off" :max-length="4096" :label="t('importYandexToken')" :disabled="busy" />
-          <UiButton type="submit" :disabled="busy || !token.trim()">
-            {{ t('importYandexConnect') }}
+        <form :class="$style['public-form']" @submit.prevent="loadPublic">
+          <UiField id="import-yandex-url" v-model="url" type="url" :label="t('importYandexPublic')" :disabled="busy" />
+          <UiButton type="submit" :disabled="busy || !url.trim()">
+            <Link :size="16" aria-hidden="true" />
+            {{ t('importYandexPreview') }}
           </UiButton>
         </form>
-      </UiDisclosure>
-    </template>
-    <UiPanel :class="$style.group">
-      <div :class="$style['group-heading']">
-        <h2>{{ t('importYandexPublicHeading') }}</h2>
-        <p>{{ t('importYandexPublicHint') }}</p>
-      </div>
-      <form :class="$style['public-form']" @submit.prevent="loadPublic">
-        <UiField id="import-yandex-url" v-model="url" type="url" :label="t('importYandexPublic')" :disabled="busy" />
-        <UiButton type="submit" :disabled="busy || !url.trim()">
-          <Link :size="16" aria-hidden="true" />
-          {{ t('importYandexPreview') }}
-        </UiButton>
-      </form>
-    </UiPanel>
+      </UiPanel>
+    </div>
     <p v-if="busy && !code" role="status">
       {{ t('importWorking') }}
     </p>
