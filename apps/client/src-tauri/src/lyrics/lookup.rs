@@ -157,6 +157,48 @@ mod tests {
     use sqlx::Connection;
 
     #[test]
+    fn response_retry_migration_requeues_only_incompatible_lrclib_responses() {
+        tauri::async_runtime::block_on(async {
+            let mut db = SqliteConnection::connect("sqlite::memory:").await.unwrap();
+            sqlx::raw_sql(include_str!("../../migrations/0047_lyrics_checks.sql"))
+                .execute(&mut db)
+                .await
+                .unwrap();
+            sqlx::raw_sql(include_str!(
+                "../../migrations/0055_lyrics_retry_diagnostics.sql"
+            ))
+            .execute(&mut db)
+            .await
+            .unwrap();
+            sqlx::raw_sql(
+                "INSERT INTO lyrics_checks(recording_id,provider,query,status,next_attempt_at,failures,last_error,checked_at) VALUES
+                ('parse','lrclib','{}','retry',100,16,'response',10),
+                ('size','lrclib','{}','retry',100,16,'response_size',10),
+                ('manual','lrclib','{}','missing',9223372036854775807,0,NULL,10),
+                ('missing','lrclib','{}','missing',100,0,NULL,10),
+                ('network','lrclib','{}','retry',100,5,'network',10),
+                ('plain','lrclib','{}','plain',100,0,NULL,10),
+                ('other','other','{}','retry',100,16,'response',10);"
+            ).execute(&mut db).await.unwrap();
+            sqlx::raw_sql(include_str!(
+                "../../migrations/0084_lrclib_response_retry.sql"
+            ))
+            .execute(&mut db)
+            .await
+            .unwrap();
+            let remaining: Vec<String> =
+                sqlx::query_scalar("SELECT recording_id FROM lyrics_checks ORDER BY recording_id")
+                    .fetch_all(&mut db)
+                    .await
+                    .unwrap();
+            assert_eq!(
+                remaining,
+                ["manual", "missing", "network", "other", "plain"]
+            );
+        });
+    }
+
+    #[test]
     fn absence_is_persistent_but_metadata_changes_invalidate_it() {
         tauri::async_runtime::block_on(async {
             let mut db = SqliteConnection::connect("sqlite::memory:").await.unwrap();

@@ -235,3 +235,51 @@ fn punctuation_equivalence_does_not_remove_version_markers() {
         )
         .is_err());
 }
+
+#[test]
+fn lightweight_search_selects_unique_verified_candidate_only() {
+    let adapter = LrclibAdapter::new(true);
+    let summary = |id, title, duration, album, synced| {
+        json!({
+            "id": id, "trackName": title, "artistName": "Artist", "albumName": album,
+            "duration": duration, "instrumental": false, "hasPlainLyrics": true,
+            "hasSyncedLyrics": synced, "hasLyricsfile": true
+        })
+    };
+    let good = summary(3, "Song", 180.0, "Album", true);
+    let rows = json!([
+        summary(1, "Song (live)", 180.0, "Album", true),
+        summary(2, "Song", 185.0, "Album", true),
+        summary(4, "Song", 180.0, "Album", false),
+        good.clone(),
+        summary(5, "Song", 180.0, "Other album", true)
+    ]);
+    assert_eq!(
+        adapter.summary_candidate(&query(), rows.to_string().as_bytes()),
+        Ok(Some(3))
+    );
+    let tied = json!([good, summary(6, "Song", 180.0, "Album", true)]);
+    assert_eq!(
+        adapter.summary_candidate(&query(), tied.to_string().as_bytes()),
+        Ok(None)
+    );
+    assert_eq!(
+        adapter.summary_candidate(&query(), b"<html>"),
+        Err(LyricsError::LyricsUnavailable)
+    );
+}
+
+#[test]
+fn word_sync_payload_is_ignored_when_decoding_v1_record() {
+    let adapter = LrclibAdapter::new(true);
+    let mut row = fixture(1, "Song", 180.0, Some("[00:01.00]Synthetic"));
+    row["name"] = json!("Song");
+    row["hasWordSync"] = json!(true);
+    row["lyricsfile"] = json!("synthetic metadata\n".repeat(65_536));
+    let body = row.to_string();
+    assert!(body.len() > 512 * 1024);
+    let resolved = adapter.decode_exact(&query(), body.as_bytes()).unwrap();
+    assert_eq!(resolved.text.lines[0].text, "Synthetic");
+    assert!(!resolved.original.contains("lyricsfile"));
+    assert!(resolved.original.len() < 1024);
+}

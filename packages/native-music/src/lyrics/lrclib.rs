@@ -86,6 +86,67 @@ impl LrclibAdapter {
         select_track(query, vec![track], false)
     }
 
+    /// The v2 index returns only metadata and availability flags. Do not select
+    /// tied IDs without comparing their actual lyrics in the stable v1 index.
+    pub(super) fn summary_candidate(
+        &self,
+        query: &LyricsQuery,
+        bytes: &[u8],
+    ) -> Result<Option<u64>, LyricsError> {
+        self.policy.check_query(query)?;
+        validate_query(query)?;
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Summary {
+            #[serde(flatten)]
+            track: Track,
+            has_plain_lyrics: bool,
+            has_synced_lyrics: bool,
+        }
+        let rows: Vec<serde_json::Value> =
+            serde_json::from_slice(json_body(bytes)).map_err(|error| {
+                eprintln!(
+                    "Lyrics: LRCLIB summary JSON {:?} at {}:{}",
+                    error.classify(),
+                    error.line(),
+                    error.column()
+                );
+                LyricsError::LyricsUnavailable
+            })?;
+        let mut best = None;
+        let mut tied = false;
+        for row in rows {
+            // A malformed summary cannot establish a unique best candidate.
+            let Ok(summary) = serde_json::from_value::<Summary>(row) else {
+                return Ok(None);
+            };
+            if !summary.has_plain_lyrics && !summary.has_synced_lyrics {
+                continue;
+            }
+            let Some(distance) = match_distance(query, &summary.track) else {
+                continue;
+            };
+            let rank = (
+                other_album(query, &summary.track),
+                distance,
+                !summary.has_synced_lyrics,
+            );
+            let id = summary.track.id;
+            match best {
+                None => best = Some((rank, id)),
+                Some((previous, _)) if rank < previous => {
+                    best = Some((rank, id));
+                    tied = false;
+                }
+                Some((previous, previous_id)) if rank == previous && id != previous_id => {
+                    tied = true;
+                }
+                _ => {}
+            }
+        }
+        Ok(best.filter(|_| !tied).map(|(_, id)| id))
+    }
+
     pub fn new(enabled: bool) -> Self {
         Self {
             policy: lrclib_provider(enabled),
@@ -269,10 +330,14 @@ impl LyricsProvider for LrclibAdapter {
     }
 }
 
+// Full responses may contain much more YAML than the plain/LRC data we
+// cache. Keep the existing per-record bound for the stored content.
+const CACHED_RECORD_LIMIT: usize = 512 * 1024;
+
 fn select_track(
     query: &LyricsQuery,
     tracks: Vec<Track>,
-    incomplete: bool,
+    mut incomplete: bool,
 ) -> Result<ResolvedLyrics, LyricsError> {
     type MatchRank = (bool, u64, bool);
     let mut best: Option<(MatchRank, LyricsText, Track)> = None;
@@ -281,16 +346,23 @@ fn select_track(
         let Some(distance) = match_distance(query, &track) else {
             continue;
         };
+        let text_bytes = track
+            .plain_lyrics
+            .as_ref()
+            .map_or(0, String::len)
+            .saturating_add(track.synced_lyrics.as_ref().map_or(0, String::len));
+        if text_bytes > CACHED_RECORD_LIMIT {
+            incomplete = true;
+            continue;
+        }
         let Some(text) = track_text(&track) else {
             continue;
         };
-        let other_album = query.album.as_deref().is_some_and(|album| {
-            track
-                .album_name
-                .as_deref()
-                .is_none_or(|candidate| normalized(album) != normalized(candidate))
-        });
-        let rank = (other_album, distance, text.format != LyricsFormat::Lrc);
+        let rank = (
+            other_album(query, &track),
+            distance,
+            text.format != LyricsFormat::Lrc,
+        );
         match best.as_ref() {
             None => best = Some((rank, text, track)),
             Some((previous, old_text, _)) => {
@@ -312,7 +384,19 @@ fn select_track(
         LyricsError::LyricsNotFound
     })?;
     let original = serde_json::to_string(&track).map_err(|_| LyricsError::LyricsUnavailable)?;
+    if original.len() > CACHED_RECORD_LIMIT {
+        return Err(LyricsError::LyricsUnavailable);
+    }
     Ok(ResolvedLyrics { text, original })
+}
+
+fn other_album(query: &LyricsQuery, track: &Track) -> bool {
+    query.album.as_deref().is_some_and(|album| {
+        track
+            .album_name
+            .as_deref()
+            .is_none_or(|candidate| normalized(album) != normalized(candidate))
+    })
 }
 
 fn match_distance(query: &LyricsQuery, track: &Track) -> Option<u64> {
