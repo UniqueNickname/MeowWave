@@ -22,7 +22,20 @@ pub async fn open_database(path: &Path) -> Result<SqlitePool, sqlx::Error> {
         .max_connections(1)
         .connect_with(sqlite_options(path))
         .await?;
-    MIGRATIONS.run(&database).await?;
+    if let Err(error) = MIGRATIONS.run(&database).await {
+        if !matches!(error, sqlx::migrate::MigrateError::VersionMismatch(175)) {
+            return Err(error.into());
+        }
+        // The first phone release embedded 0175 with CRLF instead of LF.
+        sqlx::query(
+            "UPDATE _sqlx_migrations SET checksum = X'CEF08F2CB02763A5FF099FD8F8C0AC5CABE848F763FB939576513180D54DAFFD2FF9C571DECEB4971F8B2A0BA163F2FB'
+             WHERE version = 175 AND success = 1
+             AND checksum = X'0899A8D222C6C7A9945D9E987AD7952EC11E8BA6456CDA724BF865E4632597592F2472D80323555B2088283878A6DC7E'",
+        )
+        .execute(&database)
+        .await?;
+        MIGRATIONS.run(&database).await?;
+    }
     crate::sync::backfill_playback_attempts(&database).await?;
     crate::sync::backfill_listening_daily(&database).await?;
     Ok(database)
