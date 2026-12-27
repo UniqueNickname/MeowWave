@@ -60,6 +60,13 @@ fn plan_scoped<'a>(
                 .insert(source);
         }
     }
+    // Avoid nominating competing reissues from the same storefront.
+    let mut singles = BTreeMap::new();
+    for (_, source, title, kind) in days.values().flatten() {
+        if kind == "single" {
+            *singles.entry((source, title)).or_insert(0usize) += 1;
+        }
+    }
     let mut pairs = Vec::new();
     for (&date, rows) in &days {
         for gap in 0..=31 {
@@ -104,7 +111,12 @@ fn plan_scoped<'a>(
                         ("ep", "single") | ("single", "ep")
                     );
                     let embedded = embedded_title(&a.title, &b.title);
-                    if (gap > 7 && !(ep_variant && localized) && !embedded)
+                    let regional_single = ka == "single"
+                        && kb == "single"
+                        && la == lb
+                        && singles.get(&(sa, la)) == Some(&1)
+                        && singles.get(&(sb, lb)) == Some(&1);
+                    if (gap > 7 && !regional_single && !(ep_variant && localized) && !embedded)
                         || (gap > 1
                             && ((date.year() != near.year() && !embedded)
                                 || (!same && !localized && (ka == "single" || kb == "single"))))

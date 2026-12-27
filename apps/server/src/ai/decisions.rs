@@ -287,7 +287,7 @@ async fn album_page_with_focus(
         .collect();
     let request = json!({"cards":cards,"pairs":pairs_json});
     let system = if focused {
-        format!("{PAGE_ALBUM_SYSTEM} This smaller second review contains potentially equivalent titles embedded in a bilingual storefront label. Examine every pair independently; an extra regional brand or translated subtitle is not by itself a different release. Do not merge distinct versions.")
+        format!("{PAGE_ALBUM_SYSTEM} Review matching titles and bilingual variants again. For the same linked artist, identical single titles across stores with compatible dates and credits favor the same edition. Different provider IDs are expected. Check track evidence for conflicting recordings. Examine every pair independently; an extra regional brand or translated subtitle is not by itself a different release. Do not merge distinct versions.")
     } else {
         PAGE_ALBUM_SYSTEM.to_owned()
     };

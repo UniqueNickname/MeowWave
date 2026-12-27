@@ -125,6 +125,25 @@ fn comparable(a: &mut Release, b: &mut Release) -> bool {
     ai_review::semantic_rejection_with_regional_date(a, b, "", "", false).is_none()
 }
 
+// Stores can reverse the lead and guest on a collaborative single.
+fn shared_single_credit(a: &Release, b: &Release) -> bool {
+    let ([x], [y]) = (a.tracks.as_slice(), b.tracks.as_slice()) else {
+        return false;
+    };
+    let label = search_cards::label;
+    a.kind == "single"
+        && b.kind == "single"
+        && a.date.is_some()
+        && a.date == b.date
+        && label(&a.title) == label(&b.title)
+        && label(&x.title) == label(&y.title)
+        && x.duration_ms.abs_diff(y.duration_ms) <= 1000
+        && x.credits.iter().any(|left| {
+            let name = label(left);
+            !name.is_empty() && y.credits.iter().any(|right| label(right) == name)
+        })
+}
+
 async fn confirm(
     catalog: &Catalog,
     cache: &RequestCache,
@@ -174,7 +193,7 @@ async fn confirm(
             .iter()
             .zip(&y.tracks)
             .all(|(l, r)| l.duration_ms.abs_diff(r.duration_ms) <= 1000);
-    if !independently_matched && !semantic_candidate {
+    if !independently_matched && !semantic_candidate && !shared_single_credit(&x, &y) {
         return Some(false);
     }
     let (left, right) = tokio::join!(
@@ -229,4 +248,38 @@ pub(super) async fn verify(
         .map(|(a, b, _)| (a.0.id.clone(), b.0.id.clone()))
         .collect();
     (pairs, partial)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::artist_evidence::Track;
+
+    #[test]
+    fn berserk_with_reversed_leads_can_reach_cover_and_model_review() {
+        let mut mono = Release {
+            title: "БЕРСЕРК".into(),
+            kind: "single".into(),
+            date: Some("2022-08-12".into()),
+            standard_id: None,
+            tracks: vec![Track {
+                title: "БЕРСЕРК".into(),
+                position: (1, 1),
+                duration_ms: 204247,
+                credits: vec!["ТЕППО".into(), "Лжедмитрий IV".into()],
+                isrc: None,
+            }],
+        };
+        let mut deezer = mono.clone();
+        deezer.tracks[0].duration_ms = 204000;
+        deezer.tracks[0].credits.remove(0);
+        assert!(comparable(&mut mono, &mut deezer));
+        assert!(shared_single_credit(&mono, &deezer));
+        assert!(shared_single_credit(&deezer, &mono));
+        deezer.tracks[0].credits = vec!["Другой артист".into()];
+        assert!(!shared_single_credit(&mono, &deezer));
+        deezer.tracks[0].credits = mono.tracks[0].credits.clone();
+        deezer.tracks[0].duration_ms += 2000;
+        assert!(!shared_single_credit(&mono, &deezer));
+    }
 }

@@ -1395,6 +1395,7 @@
   "releaseEditLocalCatalog": "Local catalog",
   "releaseEditUnknownSource": "Unknown source",
   "artistDeduplicationAction": "Find and merge duplicates",
+  "discographyAiDisabled": "AI is off. Discography analysis will use standard rules.",
   "artistDeduplicationRunning": "Analyzing artist and albums…",
   "artistDeduplicationDone": "Analysis complete. Confirmed duplicates merged.",
   "artistDeduplicationPartial": "Analysis partly complete. Some sources or comparisons were unavailable.",
