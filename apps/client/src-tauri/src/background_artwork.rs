@@ -19,6 +19,7 @@ use zeroize::Zeroizing;
 mod cache;
 pub(crate) mod download_intents;
 mod log;
+mod metadata;
 pub(crate) mod queue;
 #[cfg(windows)]
 mod worker;
@@ -297,6 +298,7 @@ pub(crate) async fn ambient_background_variant(
     state: State<'_, AuthClient>,
     artwork: String,
     pin: bool,
+    context: Option<metadata::Label>,
 ) -> Result<Option<String>, AuthError> {
     let scope = profile_scope(&state).await?;
     let input = tauri::async_runtime::spawn_blocking(move || {
@@ -329,6 +331,9 @@ pub(crate) async fn ambient_background_variant(
         ),
     );
 
+    if let Some(label) = context {
+        let _ = metadata::remember(&state, &scope, label, &bytes).await;
+    }
     resolve(&state, &scope, bytes, pin, false).await
 }
 
@@ -361,6 +366,7 @@ async fn cache_downloaded(
         )
         .await?;
         if let Some(bytes) = artwork.as_deref().and_then(decode) {
+            let _ = metadata::recording(state, scope, &id, &bytes).await;
             resolve(state, scope, bytes, true, true).await?;
         }
         *cursor = id;

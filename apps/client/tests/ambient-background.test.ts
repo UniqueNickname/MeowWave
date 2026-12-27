@@ -27,6 +27,20 @@ describe('ambient background', () => {
     expect(requestedBackgroundArtwork({ ...context, isPlaying: false }, { onCollection: false, onTrack: true })).toBeUndefined()
   })
 
+  it('records each track association even when two tracks share the same exact cover', async () => {
+    const ctx = ref({ trackArtwork: 'data:image/png;base64,shared', isPlaying: true, trackDownloaded: true,
+      trackLabel: { kind: 'recording' as const, entity_id: 'one', title: 'Track one', album: 'Album' } })
+    vi.mocked(readBackgroundVariant).mockResolvedValue('enhanced')
+    const scope = effectScope()
+    try {
+      scope.run(() => useSharedBackgroundVariant(() => ctx.value, () => ({ onCollection: false, onTrack: true }), () => 'profile'))
+      await vi.waitFor(() => expect(readBackgroundVariant).toHaveBeenLastCalledWith(ctx.value.trackArtwork, true, ctx.value.trackLabel))
+      ctx.value.trackLabel = { ...ctx.value.trackLabel, entity_id: 'two', title: 'Track two' }
+      await vi.waitFor(() => expect(readBackgroundVariant).toHaveBeenLastCalledWith(ctx.value.trackArtwork, true, ctx.value.trackLabel))
+      expect(readBackgroundVariant).toHaveBeenCalledTimes(2)
+    } finally { scope.stop() }
+  })
+
   it('drops old results when the track or context preference changes', async () => {
     const ctx = ref({ trackArtwork: 'data:image/png;base64,first', isPlaying: true, trackDownloaded: true })
     const settings = ref({ onCollection: false, onTrack: false })

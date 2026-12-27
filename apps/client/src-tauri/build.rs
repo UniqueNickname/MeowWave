@@ -47,6 +47,7 @@ fn main() {
             "ambient_background_clear",
             "ambient_background_variant",
             "ambient_background_queue",
+            "ambient_background_queue_preview",
             "local_audio_scan",
             "auth_connect",
             "auth_profile",

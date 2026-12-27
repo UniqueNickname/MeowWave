@@ -21,6 +21,7 @@ import { notify, UiIconButton, UiMediaPicker, UiModal } from '../../../shared/ui
 import { LibraryPanel } from '../../../widgets/library-panel'
 import { LocalPlayer, PlaybackSession } from '../../../widgets/local-player'
 import { PlaybackPanel } from '../../../widgets/playback-panel'
+import { backgroundContext } from '../model/backgroundLabels'
 import { prepareRadioRecording } from '../model/radioRecording'
 import { isLibrarySection } from '../model/section'
 import { useCatalog } from '../model/useCatalog'
@@ -113,12 +114,8 @@ const {
   playlists: () => playlists.items.value,
   updateLibrary,
 })
-watchEffect(() => emit('backgroundContext', {
-  ...(section === 'catalog' && selectedPlaylist.value ? playlistBackground.value : { collectionArtwork: section === 'catalog' && (view.value.kind === 'release' || (view.value.kind === 'discovery' && view.value.scope === 'release')) ? workspaceHeading.value?.displayedArtwork : undefined }),
-  trackArtwork: player.value?.presentation.controller.artwork.value,
-  isPlaying: player.value?.playing,
-  trackDownloaded: Boolean(player.value?.activeRecordingId && inventory.downloadedIds.value.has(player.value.activeRecordingId)),
-}))
+watchEffect(() => emit('backgroundContext', backgroundContext(section, view.value, selectedPlaylist.value, player.value, collectionSubtitle.value, playlistBackground.value,
+  workspaceHeading.value?.displayedArtwork, Boolean(player.value?.activeRecordingId && inventory.downloadedIds.value.has(player.value.activeRecordingId)))))
 watch([() => selectedPlaylist.value?.id, () => view.value.kind, () => 'id' in view.value ? view.value.id : undefined], () => {
   updateCollectionSubtitle('')
 }, { immediate: true, flush: 'sync' })
