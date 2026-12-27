@@ -1,6 +1,8 @@
+mod build_desktop;
 mod build_yandex;
 
 fn main() {
+    build_desktop::generate().expect("failed to configure Windows client");
     build_yandex::generate().expect("failed to configure Yandex device login");
     println!("cargo:rerun-if-changed=migrations");
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
