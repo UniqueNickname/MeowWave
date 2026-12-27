@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { LyricsWorkspace } from '../../../features/lyrics'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import { Maximize, Minimize, Music2 } from '@lucide/vue'
-import { computed, nextTick, watch } from 'vue'
+import { ChevronLeft, Maximize, Minimize, Music2 } from '@lucide/vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { LyricsPanel } from '../../../features/lyrics'
 import { UiIconButton, UiModal, UiPlayerBar } from '../../../shared/ui'
@@ -15,15 +15,33 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const showExpandedLyrics = computed(() => props.showLyrics && (props.lyricsWorkspace.loading.value || Boolean(props.lyricsWorkspace.text.value?.lines.length)))
 
 let openerId = 'toggle-fullscreen-player'
+const closePosition = ref<{ right: string; bottom: string; width: string; height: string }>()
 
-watch(expanded, (open) => {
-  if (open) openerId = document.activeElement?.id === 'player-artwork' ? 'player-artwork' : 'toggle-fullscreen-player'
+// Read the actual normal control before Vue replaces the bar with the modal.
+// Keep its right/bottom viewport offsets even when the artwork was the opener.
+watch(expanded, async (open) => {
+  if (open) {
+    openerId = document.activeElement?.id === 'player-artwork' ? 'player-artwork' : 'toggle-fullscreen-player'
+    const rect = document.getElementById('toggle-fullscreen-player')?.getBoundingClientRect()
+    closePosition.value = rect?.width && rect.height ? {
+      right: `${Math.max(0, document.documentElement.clientWidth - rect.right)}px`,
+      bottom: `${Math.max(0, Math.min(document.documentElement.clientHeight - rect.height, document.documentElement.clientHeight - rect.bottom))}px`,
+      width: `${rect.width}px`, height: `${rect.height}px`,
+    } : undefined
+  } else {
+    await nextTick()
+    if (!expanded.value && !document.querySelector('dialog[open]')) document.getElementById(openerId)?.focus({ preventScroll: true })
+  }
 }, { flush: 'sync' })
 
-async function close() {
+function close() {
   expanded.value = false
-  await nextTick()
-  document.getElementById(openerId)?.focus()
+}
+
+function backKey(event: KeyboardEvent) {
+  if (!expanded.value || (event.key !== 'BrowserBack' && !(event.altKey && event.key === 'ArrowLeft'))) return
+  event.preventDefault()
+  close()
 }
 
 watch(() => props.title, (title) => {
@@ -32,13 +50,16 @@ watch(() => props.title, (title) => {
 </script>
 
 <template>
-  <component :is="expanded ? UiModal : 'div'" v-bind="expanded ? { id: 'fullscreen-player', size: 'fullscreen', flush: true, 'aria-label': t('audioPlayer') } : {}" @close="close">
+  <component :is="expanded ? UiModal : 'div'" v-bind="expanded ? { id: 'fullscreen-player', size: 'fullscreen', flush: true, 'aria-label': t('audioPlayer') } : {}" @close="close" @keydown="backKey">
     <div :class="expanded ? [$style.stage, { [$style['with-lyrics']]: showExpandedLyrics }] : undefined">
       <template v-if="expanded">
         <img v-if="artwork" :class="$style.background" :src="artwork" alt="" aria-hidden="true" @error="emit('artworkError')">
         <div v-if="artwork" :class="$style.shade" aria-hidden="true" />
-        <UiIconButton id="close-fullscreen-player" :class="$style.close" :label="t('audioCloseFullscreen')" @click="close">
-          <Minimize :size="22" aria-hidden="true" />
+        <UiIconButton :class="$style.back" :label="t('back')" @click="close">
+          <ChevronLeft :size="22" aria-hidden="true" />
+        </UiIconButton>
+        <UiIconButton id="close-fullscreen-player" compact :class="$style.close" :style="closePosition" :label="t('audioCloseFullscreen')" @click="close">
+          <Minimize :size="18" aria-hidden="true" />
         </UiIconButton>
       </template>
       <div :class="expanded ? $style['player-column'] : undefined">
