@@ -48,6 +48,11 @@ internal object DownloadUpgrades {
         db.execSQL("UPDATE download_upgrades SET state='canceled',attempt=?,digest=NULL,bytes=0,size=0,error=NULL WHERE recording_id=? AND state IN ($activeSql)",
             arrayOf(uuid(),id))
     }
+    fun cancelAll(db:SQLiteDatabase){
+        val ids=mutableListOf<String>()
+        db.rawQuery("SELECT recording_id FROM download_upgrades WHERE state IN ($activeSql)",null).use{while(it.moveToNext())ids.add(it.getString(0))}
+        for(id in ids)cancel(db,id)
+    }
     fun snapshot(db:SQLiteDatabase,id:String):JSONObject?=find(db,id)?.let{row->
         JSONObject().put("state",row.getString("state")).put("bytes",row.getLong("bytes"))
             .put("size",row.getLong("size")).put("error",row.opt("error")?:JSONObject.NULL)

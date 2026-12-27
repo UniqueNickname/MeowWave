@@ -102,6 +102,10 @@ export async function readDownloadStatus(): Promise<DownloadStatus | null> {
   return status
 }
 
+export function cancelAllDownloads(): Promise<void> {
+  return invoke('download_cancel_all')
+}
+
 export function cancelDownload(recordingId: string): Promise<boolean> {
   return invoke('download_cancel', { recordingId })
 }

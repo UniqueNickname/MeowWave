@@ -6,7 +6,7 @@ import { ArrowDownToLine, AudioLines, Image, Link2, ListMusic, RotateCw, Trash2,
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { cancelDownload } from '../../../shared/platform'
-import { discardDownload, importDownloadFile, isPendingDownload, isStorageDownloadWaiting, retryDownload, startDownload } from '../../../shared/platform/downloads'
+import { cancelAllDownloads, discardDownload, importDownloadFile, isPendingDownload, isStorageDownloadWaiting, retryDownload, startDownload } from '../../../shared/platform/downloads'
 import { notify, UiButton, UiIconButton } from '../../../shared/ui'
 import { reasons } from '../model/downloadFailureReasons'
 import { useDownloadHistory } from '../model/useDownloadHistory'
@@ -21,7 +21,7 @@ import DownloadRow from './DownloadRow.vue'
 import DownloadTrackRow from './DownloadTrackRow.vue'
 import DownloadWorkPanel from './DownloadWorkPanel.vue'
 import ManualYoutubeDownloadDialog from './ManualYoutubeDownloadDialog.vue'
-const props = defineProps<{ historyProfile: string; audioBusy: boolean; downloadBusy?: boolean; activeRecordingId?: string; playing?: boolean; albumQueue?: QueuedDownload[]; discardAlbum?: (id: string) => Promise<boolean>; canRetryYoutube?: (item: QueuedDownload) => boolean; retryYoutube?: (item: QueuedDownload, id: string, ignoreDuration: boolean) => boolean; collections?: { id: string; title: string; count: number; fetching: boolean }[] }>()
+const props = defineProps<{ historyProfile: string; audioBusy: boolean; downloadBusy?: boolean; activeRecordingId?: string; playing?: boolean; albumQueue?: QueuedDownload[]; discardAlbum?: (id: string) => Promise<boolean>; cancelAlbumQueue?: () => Promise<void>; canRetryYoutube?: (item: QueuedDownload) => boolean; retryYoutube?: (item: QueuedDownload, id: string, ignoreDuration: boolean) => boolean; collections?: { id: string; title: string; count: number; fetching: boolean }[] }>()
 const emit = defineEmits<{ play: [item: DownloadItem]; remove: [item: DownloadItem]; retryAlbum: [id: string]; cancelCollection: [id: string] }>()
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const tabs = ['audio', 'lyrics', 'embeddings', 'artwork'] as const
@@ -77,9 +77,29 @@ const visibleStatus = computed(() => {
 const failedCount = computed(() => pending.value.filter(item => item.error).length + (visibleStatus.value?.error ? 1 : 0))
 let disposed = false
 const canClearHistory = computed(() => listComplete.value && (visibleItems.value.length > 0 || failedCount.value > 0 || visibleStatus.value?.phase === 'canceled' || visibleStatus.value?.phase === 'failed'))
+const manualTarget = ref<QueuedDownload>()
+const cancelingAll = ref(false)
+const canCancelAll = computed(() => jobsError.value || jobs.value.length > 0 || Boolean(props.collections?.length)
+  || Boolean(status.value && ['resolving', 'waiting', 'downloading', 'verifying'].includes(status.value.phase)))
+async function cancelAll() {
+  if (cancelingAll.value || !canCancelAll.value) return
+  cancelingAll.value = true
+  actionError.value = false
+  const profile = props.historyProfile
+  try {
+    manualTarget.value = undefined
+    if (props.cancelAlbumQueue) await props.cancelAlbumQueue()
+    else await cancelAllDownloads()
+    if (!disposed && profile === props.historyProfile) notify.success(t('downloadsCanceledAll'))
+  } catch {
+    if (!disposed && profile === props.historyProfile) notify.error(t('downloadsCancelAllFailed'))
+  } finally {
+    if (!disposed && profile === props.historyProfile) await inventory.refreshJobs()
+    cancelingAll.value = false
+  }
+}
 const retrying = ref<string>()
 const discarding = ref<string>()
-const manualTarget = ref<QueuedDownload>()
 const manualStatus = computed<QueuedDownload | undefined>(() => visibleStatus.value?.phase === 'failed' ? {
   operation_id: `status:${visibleStatus.value.recording_id}`,
   recording_id: visibleStatus.value.recording_id,
@@ -293,7 +313,7 @@ onScopeDispose(() => { disposed = true })
       <section v-if="collections?.length" id="download-collections-list" :class="$style.group" :aria-label="t('collectionDownloadManage')">
         <div v-for="collection in collectionsPages.rows.value" :key="collection.id" :class="$style['group-header']">
           <span>{{ collection.title }} · {{ t('collectionDownloadTasks', { count: collection.count }) }}</span>
-          <UiButton variant="ghost" @click="emit('cancelCollection', collection.id)">
+          <UiButton variant="ghost" :disabled="cancelingAll" @click="emit('cancelCollection', collection.id)">
             {{ t('collectionDownloadCancel') }}
           </UiButton>
         </div>
@@ -323,13 +343,13 @@ onScopeDispose(() => { disposed = true })
               <template #actions>
                 <UiIconButton
                   v-if="!visibleStatus.deferred && ['resolving', 'waiting', 'downloading', 'verifying'].includes(visibleStatus.phase)"
-                  id="cancel-active-download" compact :label="t('downloadCancel')" @click="cancel"
+                  id="cancel-active-download" compact :disabled="cancelingAll" :label="t('downloadCancel')" @click="cancel"
                 >
                   <X :size="17" aria-hidden="true" />
                 </UiIconButton>
                 <UiIconButton
                   v-if="visibleStatus.phase === 'failed'" compact :label="t('downloadRetry')"
-                  :disabled="Boolean(retrying) || downloadBusy" @click="retry()"
+                  :disabled="cancelingAll || Boolean(retrying) || downloadBusy" @click="retry()"
                 >
                   <RotateCw :size="17" aria-hidden="true" />
                 </UiIconButton>
@@ -354,13 +374,13 @@ onScopeDispose(() => { disposed = true })
                 <span :class="$style.problem" :title="item.error">{{ reason(item.error) }}</span>
               </template>
               <template #actions>
-                <UiIconButton v-if="item.phase === 'retry'" compact :label="t('downloadRetry')" :disabled="Boolean(retrying)" @click="retry(item)">
+                <UiIconButton v-if="item.phase === 'retry'" compact :label="t('downloadRetry')" :disabled="cancelingAll || Boolean(retrying)" @click="retry(item)">
                   <RotateCw :size="17" aria-hidden="true" />
                 </UiIconButton>
                 <UiIconButton v-if="canManual(item)" compact :label="t(['DOWNLOAD_IDENTITY_MISMATCH', 'DOWNLOAD_SOURCE_REVIEW_REQUIRED'].includes(item.error ?? '') ? 'downloadReviewSources' : 'downloadManualSource')" @click="manualTarget = item">
                   <Link2 :size="17" aria-hidden="true" />
                 </UiIconButton>
-                <UiIconButton v-if="!['resolving', 'committing'].includes(item.phase)" compact :label="t('downloadDiscard')" :disabled="Boolean(discarding)" @click="discard(item)">
+                <UiIconButton v-if="!['resolving', 'committing'].includes(item.phase)" compact :label="t('downloadDiscard')" :disabled="cancelingAll || Boolean(discarding)" @click="discard(item)">
                   <Trash2 :size="17" aria-hidden="true" />
                 </UiIconButton>
               </template>
@@ -420,8 +440,12 @@ onScopeDispose(() => { disposed = true })
             <span v-if="activeSummary.source" :class="summary.detail">{{ activeSummary.source }}</span>
           </template>
           <span v-else :class="summary.detail">{{ t('downloadDashboardNoActive') }}</span>
-          <div v-if="canRetry || canClearHistory" :class="summary.actions">
-            <UiButton v-if="canRetry" variant="primary" :title="nextRetry?.title ?? statusTrack?.title" :disabled="Boolean(retrying) || (!nextRetry && downloadBusy)" @click="retry(nextRetry)">
+          <div v-if="canRetry || canClearHistory || canCancelAll || cancelingAll" :class="summary.actions">
+            <UiButton v-if="canCancelAll || cancelingAll" id="cancel-all-downloads" variant="ghost" :disabled="cancelingAll || Boolean(retrying) || Boolean(discarding)" @click="cancelAll">
+              <X :size="19" aria-hidden="true" />
+              {{ t(cancelingAll ? 'downloadsCancelingAll' : 'downloadsCancelAll') }}
+            </UiButton>
+            <UiButton v-if="canRetry" variant="primary" :title="nextRetry?.title ?? statusTrack?.title" :disabled="cancelingAll || Boolean(retrying) || (!nextRetry && downloadBusy)" @click="retry(nextRetry)">
               <RotateCw :size="19" aria-hidden="true" />
               {{ t('downloadRetry') }}
             </UiButton>

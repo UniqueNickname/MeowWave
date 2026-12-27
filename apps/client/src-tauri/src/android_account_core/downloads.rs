@@ -25,6 +25,7 @@ pub(crate) enum DownloadControl {
         release_id: Uuid,
         allow_metered: bool,
     },
+    CancelAll,
     Cancel {
         recording_id: Uuid,
     },

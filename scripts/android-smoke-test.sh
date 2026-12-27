@@ -162,8 +162,8 @@ instrument=$(timeout 240 "$adb" shell am instrument -w \
   -e class app.meowwave.client.AccountProjectionTest,app.meowwave.client.PlaybackNativeTest,app.meowwave.client.DownloadNativeTest,app.meowwave.client.PersonalAssetsNativeTest \
   -e notClass "$scheduler_case" "$runner")
 printf '%s\n' "$instrument"
-# 23 non-scheduler cases, including durable per-device source preferences.
-grep -Fq 'OK (23 tests)' <<<"$instrument"
+# 24 non-scheduler cases, including durable per-device source preferences.
+grep -Fq 'OK (24 tests)' <<<"$instrument"
 # Run the real registration and cancellation test in its own fresh process.
 "$adb" shell am force-stop app.meowwave.client
 scheduler=$(timeout 240 "$adb" shell am instrument -w -e class "$scheduler_case" "$runner")

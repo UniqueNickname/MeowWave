@@ -63,6 +63,7 @@ for (const fixture of [
             ]
             if (command.action === 'upgrade') items.find(item => item.recording_id === 'track')!.upgrade = { state: 'not_better', bytes: 0, size: 0, error: null }
             if (command.action === 'configure') Object.assign(settings, command)
+            if (command.action === 'cancel_all') items = items.map(item => item.state === 'ready' ? item : { ...item, state: 'canceled', bytes: 0, error: null })
             if (command.action === 'remove') items = items.filter(item => item.recording_id !== command.recording_id)
             const ready = items.filter(item => item.state === 'ready').length
             return { items, settings, ready_count: ready, saved_bytes: ready * 6400000, total: items.length, next_offset: null }
@@ -140,6 +141,10 @@ for (const fixture of [
     await expect(page.getByText('Synthetic lyric pending', { exact: true })).toHaveCount(0)
     await page.getByRole('tab', { name: fixture.locale === 'ru' ? 'Песни' : 'Songs', exact: true }).click()
     await expect(page.getByText('Synthetic transfer', { exact: true })).toBeVisible()
+    await page.locator('#android-cancel-all-downloads').click()
+    await expect(page.locator('#android-cancel-all-downloads')).toHaveCount(0)
+    expect((await page.evaluate(() => Reflect.get(window, 'downloadCalls'))).at(-1).command).toEqual({ action: 'cancel_all' })
+    await page.screenshot({ path: info.outputPath('android-download-canceled.png'), fullPage: true })
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   })
 }

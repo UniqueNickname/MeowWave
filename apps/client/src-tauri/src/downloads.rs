@@ -101,6 +101,22 @@ pub(crate) async fn download_cancel(
     }
 }
 
+#[tauri::command]
+pub(crate) async fn download_cancel_all(
+    service: State<'_, DownloadService>,
+    auth: State<'_, AuthClient>,
+) -> Result<(), AudioError> {
+    #[cfg(windows)]
+    {
+        service.cancel_all(&auth).await
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (service, auth);
+        Err(AudioError::AudioUnavailable)
+    }
+}
+
 #[cfg(windows)]
 #[tauri::command]
 pub(crate) async fn download_remove(

@@ -265,6 +265,7 @@ pub fn run() {
             downloads::embedding_analysis_status,
             downloads::set_embedding_parallelism,
             downloads::download_cancel,
+            downloads::download_cancel_all,
             downloads::download_list,
             downloads::download_inventory_revision,
             downloads::download_inventory_snapshot,

@@ -87,6 +87,7 @@ export type NativeCommand =
   | 'discovery_source_hint'
   | 'discovery_track_states'
   | 'download_cancel'
+  | 'download_cancel_all'
   | 'download_discard'
   | 'download_import_file'
   | 'download_inventory_revision'

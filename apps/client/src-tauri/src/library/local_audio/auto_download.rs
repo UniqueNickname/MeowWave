@@ -8,11 +8,13 @@ use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 use super::{AudioError, AuthClient, LocalAudioProfile};
 use crate::library::local_profile::ProfileScope;
 
+mod cancel_all;
 mod manual;
 mod playlists;
 mod policy;
 pub(crate) mod storage_discovery;
 pub(crate) mod waiting;
+pub(crate) use cancel_all::cancel_all;
 pub(crate) use manual::{discard, finish_manual, next_manual, queue, retry};
 pub(crate) use playlists::{playlist_enabled, set_playlist_enabled};
 pub(crate) use policy::{cleanup_enabled, read, write};

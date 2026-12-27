@@ -172,6 +172,7 @@ fn main() {
             "embedding_analysis_status",
             "set_embedding_parallelism",
             "download_cancel",
+            "download_cancel_all",
             "download_list",
             "download_inventory_revision",
             "download_inventory_snapshot",

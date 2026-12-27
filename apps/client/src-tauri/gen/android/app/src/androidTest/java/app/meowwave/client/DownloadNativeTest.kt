@@ -149,6 +149,35 @@ class DownloadNativeTest {
         }finally{cleanup()}
     }
 
+    @Test fun cancelAllFencesAttemptsAndPreservesSavedAudioAcrossPages(){
+        activate()
+        try {
+            val ready=UUID.randomUUID().toString()
+            val pending=List(32){UUID.randomUUID().toString()}
+            seed(ready,*pending.toTypedArray())
+            val original=wav(22050);enqueue(ready)
+            finish(prepare(checkNotNull(claim()),original),original)
+            pending.forEach{enqueue(it)}
+            val active=checkNotNull(claim())
+            control(command("upgrade").put("recording_id",ready).put("allow_metered",false))
+            assertEquals(33,read().getInt("pending_count"))
+            control(command("cancel_all"))
+            assertEquals(0,read().getInt("pending_count"))
+            val all=control(command("read").put("offset",0).put("limit",100)).getJSONArray("items")
+            assertEquals(33,all.length())
+            for(i in 0 until all.length()) {
+                val row=all.getJSONObject(i)
+                if(row.getString("recording_id")==ready) {
+                    assertEquals("ready",row.getString("state"))
+                    assertEquals("canceled",row.getJSONObject("upgrade").getString("state"))
+                } else assertEquals("canceled",row.getString("state"))
+            }
+            assertTrue(work(jobCommand("progress",active).put("bytes",1)).getBoolean("stale"))
+            assertNull(claim())
+            assertEquals(sha(original),checkNotNull(VerifiedLocalAudio(context).find(PlaybackAddress(profile,ready,ready))).asset.digest)
+        }finally{cleanup()}
+    }
+
     @Test fun partialCrashTailShaAndSharedObjectRemovalRespectLease(){
         activate()
         try {

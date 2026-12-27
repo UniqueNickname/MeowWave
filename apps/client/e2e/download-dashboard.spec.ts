@@ -24,17 +24,19 @@ test('desktop download tabs show real queue rows and independent summaries side 
       file_details: { delivery: 'direct', origin: { provider: 'youtube', method: 'provider_download', confidence: 'verified_descriptor', source_url: null }, audio: { container: 'FLAC' } },
     }))
     let parallelism = 3
+    let canceled = false
     Reflect.set(window, '__TAURI_INTERNALS__', {
       async invoke(command: string, args?: Record<string, unknown>) {
         if (command === 'native_runtime') return { platform: 'windows', architecture: 'x86_64', version: '0.1.0' }
         if (command === 'auth_profile' || command === 'auth_connect') return account
         if (command === 'download_inventory_snapshot') return { revision: 'one', items, unavailable_ids: [], preview_total: items.length }
         if (command === 'download_list') return items
-        if (command === 'download_queue') return [
+        if (command === 'download_cancel_all') { canceled = true; return undefined }
+        if (command === 'download_queue') return canceled ? [] : [
           { recording_id: 'incoming', operation_id: 'download-1', title: 'Incoming track', artist: 'Fixture artist', phase: 'downloading', source_key: 'storage', duration_ms: 180000 },
           { recording_id: 'waiting', operation_id: 'download-2', title: 'Waiting track', artist: 'Fixture artist', phase: 'queued', source_key: 'storage', duration_ms: 120000 },
         ]
-        if (command === 'download_status') return { recording_id: 'incoming', phase: 'downloading', bytes: 1048576, error: null }
+        if (command === 'download_status') return canceled ? null : { recording_id: 'incoming', phase: 'downloading', bytes: 1048576, error: null }
         if (command === 'ambient_background_queue') return { server: { total: 4, active: 1, ready: 1, items: ['processing', 'queued', 'ready', 'waiting_original'].map((phase, i) => ({ phase, source_digest: String(i + 1).repeat(64), requested_at: 1700000000000 })) }, local_total: 0, local_items: [] }
         if (command === 'lyrics_library_status') return { total: 5, found: 2, missing: 1, pending: 2, retry: 1, timing_samples: 8, average_lookup_ms: 4000, estimated_remaining_ms: 6000, tracks: [{ recording_id: 'saved-0', phase: 'retry' }, { recording_id: 'saved-1', phase: 'queued' }, { recording_id: 'saved-2', phase: 'found' }, { recording_id: 'saved-3', phase: 'missing' }] }
         if (command === 'embedding_analysis_status') return { total: 5, complete: 2, retry: 0, model_known: true, phase: 'analyzing', recording_id: 'saved-0', parallelism, active_count: 2, analyzing_count: 2, server_limit: 5, timing_samples: 7, average_analysis_ms: 30000, estimated_remaining_ms: 60000, tracks: [{ recording_id: 'saved-0', phase: 'analyzing' }, { recording_id: 'saved-1', phase: 'analyzing' }, { recording_id: 'saved-2', phase: 'queued' }] }
@@ -122,4 +124,9 @@ test('desktop download tabs show real queue rows and independent summaries side 
   await expect.poll(() => main.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
   await expectViewportShell(page)
   await page.screenshot({ path: info.outputPath('downloads-narrow-desktop.png'), animations: 'disabled' })
+  await page.locator('#cancel-all-downloads').click()
+  await expect(page.locator('#cancel-all-downloads')).toHaveCount(0)
+  await expect(page.locator('#download-queue-list')).toHaveCount(0)
+  await expect(page.locator('#download-saved-list li').first()).toBeVisible()
+  await page.screenshot({ path: info.outputPath('downloads-canceled.png'), animations: 'disabled' })
 })
