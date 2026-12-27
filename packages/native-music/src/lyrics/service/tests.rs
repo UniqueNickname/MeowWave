@@ -10,13 +10,14 @@ fn fallback_slots_are_bounded_by_configured_budget() {
         external_id: None,
         version_kind: None,
     };
-    assert_eq!(lookup_slots(&query, 30), 3);
-    assert_eq!(lookup_slots(&query, 2), 2);
-    assert_eq!(lookup_slots(&query, 1), 1);
+    assert_eq!(lookup_slots(&query, 30, true), 4);
+    assert_eq!(lookup_slots(&query, 30, false), 3);
+    assert_eq!(lookup_slots(&query, 2, false), 2);
+    assert_eq!(lookup_slots(&query, 1, false), 1);
     query.album = None;
-    assert_eq!(lookup_slots(&query, 30), 3);
+    assert_eq!(lookup_slots(&query, 30, true), 3);
     query.external_id = Some("1".into());
-    assert_eq!(lookup_slots(&query, 30), 1);
+    assert_eq!(lookup_slots(&query, 30, false), 1);
 }
 
 #[test]
@@ -25,6 +26,7 @@ fn background_delay_tracks_window_and_retry_after() {
     let mut budget = Budget {
         requests: VecDeque::new(),
         retry_until: None,
+        summary_disabled_until: None,
         limit: 2,
     };
     assert_eq!(budget.delay(start, 1), Duration::ZERO);
@@ -45,6 +47,7 @@ fn interval_window_and_retry_after_are_enforced() {
     let mut budget = Budget {
         requests: VecDeque::new(),
         retry_until: None,
+        summary_disabled_until: None,
         limit: 2,
     };
     assert!(budget.reserve(start));
@@ -95,6 +98,7 @@ struct Reply {
     mime: &'static str,
     body: String,
     chunked: bool,
+    has_album: Option<bool>,
 }
 fn reply(path: &'static str, body: String) -> Reply {
     Reply {
@@ -103,6 +107,7 @@ fn reply(path: &'static str, body: String) -> Reply {
         mime: "application/json",
         body,
         chunked: false,
+        has_album: None,
     }
 }
 
@@ -136,17 +141,17 @@ fn fixture_service(replies: Vec<Reply>) -> (LyricsService, thread::JoinHandle<()
                 request.extend_from_slice(&buf[..size]);
             }
             let request = String::from_utf8(request).unwrap();
-            let path = request
+            let target = request
                 .lines()
                 .next()
                 .unwrap()
                 .split_whitespace()
                 .nth(1)
-                .unwrap()
-                .split('?')
-                .next()
                 .unwrap();
-            assert_eq!(path, reply.path);
+            assert_eq!(target.split('?').next().unwrap(), reply.path);
+            if let Some(expected) = reply.has_album {
+                assert_eq!(target.contains("album_name="), expected);
+            }
             assert!(request
                 .to_ascii_lowercase()
                 .contains("accept-encoding: identity"));
@@ -292,9 +297,63 @@ async fn repeatedly_oversized_record_remains_retryable() {
         reply("/api/v2/search", json!([summary(3)]).to_string()),
         oversized,
         reply("/api/search", "[]".into()),
+        reply("/api/search", "[]".into()),
     ]);
     let failure = service.resolve_detailed(&song_query()).await.err().unwrap();
     assert_eq!(failure.reason, "response_size");
     assert_eq!(failure.error, LyricsError::LyricsUnavailable);
     fixture.join().unwrap();
+}
+
+#[tokio::test]
+async fn unsupported_summary_keeps_broad_fallback_after_exact_miss() {
+    let mut unsupported = reply("/api/v2/search", "not found".into());
+    unsupported.status = "404 Not Found";
+    let mut exact_miss = reply("/api/get", "not found".into());
+    exact_miss.status = "404 Not Found";
+    let mut other_edition = record(7);
+    other_edition["albumName"] = json!("Alternate edition");
+    let mut scoped = reply("/api/search", "invalid json".into());
+    scoped.has_album = Some(true);
+    let mut broad = reply("/api/search", json!([other_edition]).to_string());
+    broad.has_album = Some(false);
+    let (service, fixture) = fixture_service(vec![
+        unsupported,
+        scoped,
+        exact_miss,
+        broad,
+        reply("/api/search", json!([record(8)]).to_string()),
+    ]);
+    let first = service.resolve_detailed(&song_query()).await.unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&first.original).unwrap()["id"],
+        7
+    );
+    // An explicitly absent beta endpoint is not tried again for each track.
+    let second = service.resolve_detailed(&song_query()).await.unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&second.original).unwrap()["id"],
+        8
+    );
+    fixture.join().unwrap();
+    assert_eq!(service.budget.lock().await.requests.len(), 5);
+}
+
+#[test]
+fn beta_probe_is_reenabled_after_cooldown_without_exceeding_budget() {
+    let start = Instant::now();
+    let mut budget = Budget {
+        requests: VecDeque::new(),
+        retry_until: None,
+        summary_disabled_until: Some(start + SUMMARY_RECHECK),
+        limit: 30,
+    };
+    let query = song_query();
+    assert!(!budget.can_probe_summary(&query, start));
+    assert_eq!(budget.lookup_slots(&query, start), 3);
+    assert!(budget.can_probe_summary(&query, start + SUMMARY_RECHECK));
+    assert_eq!(budget.lookup_slots(&query, start + SUMMARY_RECHECK), 4);
+    budget.limit = 3;
+    assert!(!budget.can_probe_summary(&query, start + SUMMARY_RECHECK));
+    assert_eq!(budget.lookup_slots(&query, start + SUMMARY_RECHECK), 3);
 }

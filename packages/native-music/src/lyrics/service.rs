@@ -29,14 +29,27 @@ fn response_limit(path: &str) -> usize {
 }
 const INTERVAL: Duration = Duration::from_millis(500);
 const WINDOW: Duration = Duration::from_secs(60);
+const SUMMARY_RECHECK: Duration = Duration::from_secs(3_600);
 
 struct Budget {
     requests: VecDeque<Instant>,
     retry_until: Option<Instant>,
+    summary_disabled_until: Option<Instant>,
     limit: usize,
 }
 
 impl Budget {
+    fn can_probe_summary(&self, query: &LyricsQuery, now: Instant) -> bool {
+        let required = if query.album.is_some() { 4 } else { 3 };
+        query.external_id.is_none()
+            && self.limit >= required
+            && self.summary_disabled_until.is_none_or(|until| now >= until)
+    }
+
+    fn lookup_slots(&self, query: &LyricsQuery, now: Instant) -> usize {
+        lookup_slots(query, self.limit, self.can_probe_summary(query, now))
+    }
+
     fn delay(&self, now: Instant, slots: usize) -> Duration {
         let retry = self
             .retry_until
@@ -116,11 +129,12 @@ impl ResolveFailure {
     }
 }
 
-fn lookup_slots(query: &LyricsQuery, limit: usize) -> usize {
+fn lookup_slots(query: &LyricsQuery, limit: usize, probe: bool) -> usize {
     if query.external_id.is_some() {
         1
     } else {
-        limit.min(3)
+        let stable = if query.album.is_some() { 3 } else { 2 };
+        limit.min(stable + usize::from(probe))
     }
 }
 
@@ -158,6 +172,7 @@ impl LyricsService {
             budget: Mutex::new(Budget {
                 requests: VecDeque::new(),
                 retry_until: None,
+                summary_disabled_until: None,
                 limit,
             }),
         })
@@ -166,7 +181,8 @@ impl LyricsService {
     /// A background scheduler can wait without marking another track failed.
     pub async fn request_delay(&self, query: &LyricsQuery) -> Duration {
         let budget = self.budget.lock().await;
-        budget.delay(Instant::now(), lookup_slots(query, budget.limit))
+        let now = Instant::now();
+        budget.delay(now, budget.lookup_slots(query, now))
     }
 
     pub async fn resolve(&self, query: &LyricsQuery) -> Result<ResolvedLyrics, LyricsError> {
@@ -183,11 +199,18 @@ impl LyricsService {
             .adapter
             .request_url(query)
             .map_err(ResolveFailure::request)?;
-        let limit = self.budget.lock().await.limit;
+        let (limit, probe, mut slots) = {
+            let budget = self.budget.lock().await;
+            let now = Instant::now();
+            (
+                budget.limit,
+                budget.can_probe_summary(query, now),
+                budget.lookup_slots(query, now),
+            )
+        };
         let has_album = query.album.is_some() && query.external_id.is_none();
-        let mut slots = lookup_slots(query, limit);
         let mut summary_failure = None;
-        if query.external_id.is_none() && slots >= 3 {
+        if probe {
             let mut summary_url = url.clone();
             summary_url.set_path("/api/v2/search");
             slots -= 1;
@@ -244,6 +267,19 @@ impl LyricsService {
             // an independent single-record metadata lookup.
             Err(failure) if fallback && matches!(failure.reason, "response" | "response_size") => {
                 match self.resolve_exact(query).await {
+                    Err(exact)
+                        if slots >= 3
+                            && has_album
+                            && (exact.error == LyricsError::LyricsNotFound
+                                || matches!(exact.reason, "response" | "response_size")) =>
+                    {
+                        match self.resolve_without_album(query).await {
+                            Err(broad) if broad.error == LyricsError::LyricsNotFound => {
+                                Err(failure)
+                            }
+                            result => result,
+                        }
+                    }
                     Err(exact) if exact.error == LyricsError::LyricsNotFound => Err(failure),
                     result => result,
                 }
@@ -360,6 +396,18 @@ impl LyricsService {
                 .unwrap_or(60)
                 .clamp(1, 86_400);
             budget.retry_until = Instant::now().checked_add(Duration::from_secs(seconds));
+        }
+        if stage == "summary"
+            && matches!(
+                response.status(),
+                StatusCode::NOT_FOUND
+                    | StatusCode::METHOD_NOT_ALLOWED
+                    | StatusCode::NOT_IMPLEMENTED
+            )
+        {
+            // v2 is optional; do not spend a slot on a known unsupported
+            // endpoint for every track. A later request rechecks availability.
+            budget.summary_disabled_until = Instant::now().checked_add(SUMMARY_RECHECK);
         }
         if exact && response.status() == StatusCode::NOT_FOUND {
             return Err(ResolveFailure::new(LyricsError::LyricsNotFound, "missing"));
