@@ -22,6 +22,17 @@ pub(crate) async fn enqueue(
     if profile.device != scope.device {
         return Err(AudioError::AudioProfileUnavailable);
     }
+    if youtube_id.is_none() {
+        if let Some((asset, _)) = profile
+            .verified_managed_for_download(recording.id, Some(discovery_id))
+            .await?
+        {
+            profile
+                .acknowledge_ready_download(recording.id, &asset)
+                .await?;
+            return Ok("storage".to_owned());
+        }
+    }
     let mut tx = profile
         .database
         .begin_with("BEGIN IMMEDIATE")

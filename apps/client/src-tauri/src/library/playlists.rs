@@ -162,7 +162,9 @@ pub(crate) async fn playlist_items(
     if cursor.is_none() && cache::can_fallback(&online) {
         return cache::items(&state, session, playlist_id, version, None).await;
     }
-    online
+    let mut contents = online?;
+    cache::use_downloads(&state, session, &mut contents.page.items).await?;
+    Ok(contents)
 }
 
 pub(super) async fn read_versioned_items(

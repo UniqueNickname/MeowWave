@@ -77,6 +77,9 @@ async fn aliases_for_download(
          SELECT DISTINCT a.recording_id FROM managed_audio a
              WHERE a.recording_id<>?1 AND (
                  json_extract(a.catalog_payload,'$.metadata.discovery_id') IN (SELECT id FROM track_ids)
+                 OR EXISTS (SELECT 1 FROM cached_entities c
+                     WHERE c.kind='recording' AND c.entity_id=a.recording_id
+                       AND json_extract(c.payload,'$.metadata.discovery_id') IN (SELECT id FROM track_ids))
                  OR EXISTS (SELECT 1 FROM provider_observations o
                      WHERE o.device_id=?3 AND o.recording_id=a.recording_id
                        AND json_extract(o.display_metadata,'$.discovery_id') IN (SELECT id FROM track_ids))
@@ -88,4 +91,40 @@ async fn aliases_for_download(
     .fetch_all(db)
     .await
     .map_err(|_| AudioError::AudioLinkStorageUnavailable)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn album_request_finds_playlist_audio_from_synced_metadata() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut db = crate::library::profile_db::open_database(&dir.path().join("profile.sqlite"))
+            .await
+            .unwrap();
+        let device = Uuid::new_v4();
+        let playlist = Uuid::new_v4().to_string();
+        let album = Uuid::new_v4();
+        sqlx::query("INSERT INTO cached_entities VALUES ('recording',?,1,?)")
+            .bind(&playlist)
+            .bind(
+                serde_json::json!({"metadata":{"discovery_id":"mc-t-166869518053498880"}})
+                    .to_string(),
+            )
+            .execute(&mut db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO managed_audio(recording_id,asset_id,title,size_bytes,sha256,duration_ms,saved_at,relative_path)
+                     VALUES (?,'asset','Warmaster',1,zeroblob(32),129399,1,'track.m4a')")
+            .bind(&playlist).execute(&mut db).await.unwrap();
+        let owners = aliases_for_download(&mut db, device, album, "mc-t-166869518053498880")
+            .await
+            .unwrap();
+        assert_eq!(owners, vec![playlist]);
+        assert!(aliases_for_download(&mut db, device, album, "2766318621")
+            .await
+            .unwrap()
+            .is_empty());
+    }
 }

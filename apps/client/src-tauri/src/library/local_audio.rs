@@ -71,7 +71,18 @@ impl<'a> LocalAudioProfile<'a> {
             .begin_with("BEGIN IMMEDIATE")
             .await
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        let available: Vec<String> = sqlx::query_scalar(
+            "SELECT requested_id FROM playlist_audio_matches
+             WHERE requested_id IN (SELECT value FROM json_each(?))",
+        )
+        .bind(serde_json::to_string(ids).map_err(|_| AudioError::AudioLinkStorageUnavailable)?)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
         for &id in ids {
+            if available.contains(&id.to_string()) {
+                continue;
+            }
             auto_download::storage_discovery::enqueue_catalog(&mut tx, self.device, id, None)
                 .await?;
         }

@@ -119,6 +119,37 @@ mod tests {
         }
         set(&mut db, device, first, true).await.unwrap();
         set(&mut db, device, second, true).await.unwrap();
+        let owner = Uuid::new_v4().to_string();
+        let payload = serde_json::json!({"metadata": {
+            "discovery_id": "mc-t-166869518053498880",
+            "discovery_album_id": "mc-a-166731820849745920"
+        }})
+        .to_string();
+        sqlx::query("UPDATE cached_entities SET payload=? WHERE entity_id=?")
+            .bind(&payload)
+            .bind(track.to_string())
+            .execute(&mut db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO cached_entities VALUES ('recording',?,1,?)")
+            .bind(&owner)
+            .bind(payload)
+            .execute(&mut db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO managed_audio(recording_id,asset_id,title,size_bytes,sha256,duration_ms,saved_at,relative_path)
+             VALUES (?,'asset','Warmaster',1,zeroblob(32),129000,1,'track.m4a')")
+            .bind(&owner).execute(&mut db).await.unwrap();
+        let targets: Vec<String> =
+            sqlx::query_scalar("SELECT recording_id FROM playlist_download_tracks")
+                .fetch_all(&mut db)
+                .await
+                .unwrap();
+        assert_eq!(targets, vec![owner.clone(), owner]);
+        sqlx::query("DELETE FROM managed_audio")
+            .execute(&mut db)
+            .await
+            .unwrap();
         reconcile(&mut db, device).await.unwrap();
         db.close().await.unwrap();
         let mut db = open_database(&path).await.unwrap();

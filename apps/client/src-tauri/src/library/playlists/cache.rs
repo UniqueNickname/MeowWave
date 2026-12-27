@@ -213,7 +213,8 @@ async fn load_items(
                 SELECT ? UNION SELECT json_extract(e.payload, '$.recording_id')
                 FROM cached_entities e JOIN chain ON e.entity_id = chain.id WHERE e.kind = 'recording_redirect'
              )
-             SELECT e.payload FROM chain JOIN cached_entities e ON e.entity_id = chain.id WHERE e.kind = 'recording'",
+             SELECT coalesce(m.payload,e.payload) FROM chain JOIN cached_entities e ON e.entity_id = chain.id
+             LEFT JOIN playlist_audio_matches m ON m.requested_id=e.entity_id WHERE e.kind = 'recording'",
         ).bind(row.recording_id.to_string()).fetch_optional(&mut **transaction)
             .await.map_err(storage_error)?.map(decode).transpose()?;
     }
@@ -399,3 +400,35 @@ pub(super) fn storage_error(_: sqlx::Error) -> AuthError {
 
 #[cfg(test)]
 mod tests;
+
+pub(super) async fn use_downloads(
+    state: &AuthClient,
+    session: &Session,
+    items: &mut [PlaylistItem],
+) -> Result<(), AuthError> {
+    let path = profile_path(&state.data_root, &session.origin, session.user.id)?;
+    if items.is_empty()
+        || !path
+            .try_exists()
+            .map_err(|_| AuthError::SyncStorageUnavailable)?
+    {
+        return Ok(());
+    }
+    let mut db = open_database(&path).await?;
+    let ids: Vec<_> = items.iter().map(|item| item.recording_id).collect();
+    let matches: HashMap<String, String> = sqlx::query_as::<_, (String, String)>(
+        "SELECT requested_id, payload FROM playlist_audio_matches WHERE requested_id IN (SELECT value FROM json_each(?))",
+    )
+    .bind(serde_json::to_string(&ids).map_err(|_| AuthError::SyncStorageUnavailable)?)
+    .fetch_all(&mut db)
+    .await
+    .map_err(storage_error)?
+    .into_iter()
+    .collect();
+    for item in items {
+        if let Some(payload) = matches.get(&item.recording_id.to_string()) {
+            item.recording = Some(decode(payload.clone())?);
+        }
+    }
+    Ok(())
+}
