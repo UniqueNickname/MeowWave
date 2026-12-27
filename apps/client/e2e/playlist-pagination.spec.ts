@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test('large playlist loads and renders 20 tracks at a time but plays all 841 in both modes', async ({ page }, info) => {
+test('large playlist progressively loads all 841 tracks without scrolling and plays the complete queue', async ({ page }, info) => {
   test.setTimeout(75_000)
   await page.setViewportSize({ width: 1866, height: 900 })
   await page.addInitScript(() => {
@@ -15,7 +15,7 @@ test('large playlist loads and renders 20 tracks at a time but plays all 841 in 
     let current: typeof items[number]['recording'] | undefined
     let generation = 1
     const audio = () => ({ generation, title: current?.title ?? null, track_id: current?.id, state: current ? 'playing' : 'idle', position_ms: 0, duration_ms: current?.duration_ms ?? null, volume: 0.5, can_seek: Boolean(current) })
-    const calls = { cursors: [] as (string | null)[], opens: [] as string[] }
+    const calls = { cursors: [] as (string | null)[], opens: [] as string[], allowedOffset: 0 }
     Reflect.set(window, 'playlistPaginationCalls', calls)
     Reflect.set(window, 'isTauri', true)
     Reflect.set(window, '__TAURI_INTERNALS__', {
@@ -28,6 +28,8 @@ test('large playlist loads and renders 20 tracks at a time but plays all 841 in 
           calls.cursors.push(cursor)
           const offset = Number(cursor ?? 0)
           const next = offset + 20
+          // Hold continuation responses so each intermediate rendered window can be verified.
+          while (offset > calls.allowedOffset) await new Promise(resolve => setTimeout(resolve, 10))
           return { playlist, items: items.slice(offset, next), next_cursor: next < items.length ? String(next) : null, cached: Boolean(args?.localOnly) }
         }
         if (name === 'catalog_page') return { items: [], next_cursor: null }
@@ -65,18 +67,24 @@ test('large playlist loads and renders 20 tracks at a time but plays all 841 in 
   await expect(rows).toHaveCount(20)
   await expect(rows.last()).toContainText('Fixture track 020')
   await expect(play).toBeEnabled()
-  expect((await calls()).cursors.every((cursor: string | null) => cursor === null)).toBe(true)
+  await expect.poll(async () => (await calls()).cursors.filter(Boolean)).toEqual(['20'])
   await expect(page.getByRole('button', { name: 'Загрузить ещё', exact: true })).toHaveCount(0)
   await page.screenshot({ path: info.outputPath('playlist-initial-20.png'), animations: 'disabled' })
 
-  await page.locator('main').evaluate(element => { element.scrollTop = element.scrollHeight })
+  await page.evaluate(() => { Reflect.get(window, 'playlistPaginationCalls').allowedOffset = 20 })
   await expect(rows).toHaveCount(40)
   await expect(rows.last()).toContainText('Fixture track 040')
-  expect((await calls()).cursors.filter(Boolean)).toEqual(['20'])
-  await page.locator('main').evaluate(element => { element.scrollTop = 0 })
+  await expect.poll(async () => (await calls()).cursors.filter(Boolean)).toEqual(['20', '40'])
+  expect(await page.locator('main').evaluate(element => element.scrollTop)).toBe(0)
+  await page.screenshot({ path: info.outputPath('playlist-background-40.png'), animations: 'disabled' })
+
+  await page.evaluate(() => { Reflect.get(window, 'playlistPaginationCalls').allowedOffset = Infinity })
+  await expect(rows).toHaveCount(841, { timeout: 60_000 })
+  await expect(rows.last()).toContainText('Fixture track 841')
+  expect(await page.locator('main').evaluate(element => element.scrollTop)).toBe(0)
+  expect((await calls()).cursors.filter(Boolean)).toEqual(Array.from({ length: 42 }, (_, index) => String((index + 1) * 20)))
   await play.click()
   await expect.poll(async () => (await calls()).opens.at(-1)).toBe('00000000-0000-4000-8000-000000000001')
-  await expect(rows).toHaveCount(40)
   const queue = page.locator('#playback-context li')
   await page.locator('#toggle-playback-panel').click()
   await expect(queue).toHaveCount(841)
@@ -92,10 +100,10 @@ test('large playlist loads and renders 20 tracks at a time but plays all 841 in 
   expect((await calls()).cursors.filter(Boolean)).toEqual(Array.from({ length: 42 }, (_, index) => String((index + 1) * 20)))
 
   await page.locator('main').evaluate(element => { element.scrollTop = element.scrollHeight })
-  await expect(rows).toHaveCount(60)
-  await expect(rows.last()).toContainText('Fixture track 060')
+  await expect(rows).toHaveCount(841)
+  await expect(rows.last()).toContainText('Fixture track 841')
   expect((await calls()).cursors.filter(Boolean)).toHaveLength(42)
   await rows.nth(49).getByRole('button', { name: /Fixture track 050/ }).first().click()
   await expect.poll(async () => (await calls()).opens.at(-1)).toBe('00000000-0000-4000-8000-000000000050')
-  await page.screenshot({ path: info.outputPath('playlist-scroll-60.png'), animations: 'disabled' })
+  await page.screenshot({ path: info.outputPath('playlist-complete.png'), animations: 'disabled' })
 })
