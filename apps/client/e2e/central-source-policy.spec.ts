@@ -29,6 +29,8 @@ for (const variant of [
         declared_domains: [`${rule.source}.example`],
       }))
       let rules: typeof effective = []
+      const hitmos_hosts = ['hitmos.fm', 'rus.hitmos.fm', 'hitmo.net']
+      let hitmos_mirrors = hitmos_hosts.slice(0, 2)
       let version = 1
       let reads = 0
       let writes = 0
@@ -36,7 +38,7 @@ for (const variant of [
       Reflect.set(window, 'sourceWriteCount', () => writes)
       Reflect.set(window, 'changeSourceVersion', () => ++version)
       Reflect.set(window, '__TAURI_INTERNALS__', {
-        async invoke(name: string, args?: { change?: { version: number; rules: typeof rules }; requestId?: string }) {
+        async invoke(name: string, args?: { change?: { version: number; rules: typeof rules; hitmos_mirrors?: string[] }; requestId?: string }) {
           if (name === 'native_runtime') return { platform: 'windows', version: '0.1.0' }
           if (name === 'auth_connect' || name === 'auth_profile') return account
           if (name === 'music_source_settings') return {
@@ -67,9 +69,10 @@ for (const variant of [
             }],
             observed_domains: [],
           }
+          if (name === 'source_policy_admin_check_mirror') return 200
           if (name === 'source_policy_admin_read') {
             reads++
-            return { version, registry, rules, effective: effective.map((rule) => {
+            return { version, registry, rules, hitmos_hosts, hitmos_mirrors, effective: effective.map((rule) => {
               const override = rules.find(saved => saved.source === rule.source && saved.operation === rule.operation)
               return override ? { ...override, enabled: rule.enabled && override.enabled } : rule
             }) }
@@ -78,6 +81,7 @@ for (const variant of [
             writes++
             if (args?.change?.version !== version) throw new Error('SYNC_CONFLICT')
             if (!args.requestId) throw new Error('VALIDATION')
+            hitmos_mirrors = args.change.hitmos_mirrors ?? hitmos_mirrors
             rules = structuredClone(args.change.rules)
             return { version: ++version }
           }
@@ -176,9 +180,18 @@ for (const variant of [
     await expect(toggled).toHaveAttribute('aria-checked', 'false')
     expect(await page.evaluate(() => Reflect.get(window, 'sourceReadCount')())).toBe(1)
     expect(await page.evaluate(() => Reflect.get(window, 'sourceWriteCount')())).toBe(0)
+    const mirrors = page.locator('#hitmos-mirrors')
+    await mirrors.locator('li').first().locator('button').first().click()
+    await expect(mirrors).toContainText('HTTP 200')
+    await mirrors.locator('li').last().locator('button').last().click()
+    await mirrors.getByRole('button', { name: /^(Add|Добавить) hitmo\.net$/ }).click()
+    await mirrors.locator('li').last().locator('button').nth(1).click()
+    await expect(mirrors.locator('strong').first()).toHaveText('hitmo.net')
+    await mirrors.screenshot({ path: info.outputPath('mirrors.png') })
     await save.click()
     await expect(page.getByRole('status').filter({ hasText: variant.saved })).toBeVisible()
     await expect(metadata.getByRole('listitem').first()).toContainText('Deezer')
+    await expect(mirrors.locator('strong')).toHaveText(['hitmo.net', 'hitmos.fm'])
     await page.locator('#settings-directory-back').click()
     await page.evaluate(() => { location.hash = '/settings/data-sources' })
     await expect(page).toHaveURL(/#\/settings\/sources\?scope=global$/)

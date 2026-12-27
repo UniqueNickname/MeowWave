@@ -3788,6 +3788,8 @@ export interface components {
             priority: number;
         };
         CentralSourceSnapshot: {
+            /** @description Ordered subset of Hitmos HTTPS page hosts from hitmos_hosts. Empty disables page requests. */
+            hitmos_mirrors?: string[];
             version: number;
             rules: components["schemas"]["CentralSourceRule"][];
         };
@@ -4053,6 +4055,9 @@ export interface components {
             };
         };
         CentralSourcePolicy: {
+            /** @description Ordered subset of Hitmos HTTPS page hosts from hitmos_hosts. Empty disables page requests. */
+            hitmos_mirrors?: string[];
+            hitmos_hosts?: string[];
             version: number;
             rules: components["schemas"]["CentralSourceRule"][];
             registry: components["schemas"]["CentralSourceDefinition"][];
@@ -9914,7 +9919,10 @@ export interface operations {
     readEffectiveSourcePolicy: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Opt into the ordered Hitmos host list on Windows. */
+                "x-hitmos-mirrors"?: "1";
+            };
             path?: never;
             cookie?: never;
         };

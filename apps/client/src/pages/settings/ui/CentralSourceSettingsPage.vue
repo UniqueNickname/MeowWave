@@ -8,6 +8,7 @@ import { readCentralSourcePolicy, requiresProfileRefresh, writeCentralSourcePoli
 import { UiButton, UiSkeleton } from '../../../shared/ui'
 import { centralOperations, effectiveRows, initializeSourceDraft, moveCentralSource, replaceCentralRule, saveSourceDraft } from '../model/centralSourcePolicy'
 import CentralSourceDetails from './CentralSourceDetails.vue'
+import HitmosMirrors from './HitmosMirrors.vue'
 import SourcePriorityList from './SourcePriorityList.vue'
 
 const emit = defineEmits<{ expired: [] }>()
@@ -23,8 +24,16 @@ const busy = ref(false)
 const saved = ref(false)
 const moveNotice = ref('')
 const error = ref<'offline' | 'conflict' | 'denied' | 'invalid' | 'error' | 'refreshFailed'>()
-const proposed = computed(() => source.value && saveSourceDraft(source.value, draft.value))
-const dirty = computed(() => source.value && JSON.stringify(proposed.value?.rules) !== JSON.stringify(source.value.rules))
+const mirrors = ref<string[]>([])
+const proposed = computed(() => {
+  if (!source.value) return undefined
+  const change = saveSourceDraft(source.value, draft.value)
+  if (source.value.hitmos_hosts && JSON.stringify(mirrors.value) !== JSON.stringify(source.value.hitmos_mirrors))
+    return { ...change, hitmos_mirrors: mirrors.value }
+  return change
+})
+const dirty = computed(() => source.value && (proposed.value?.hitmos_mirrors !== undefined
+  || JSON.stringify(proposed.value?.rules) !== JSON.stringify(source.value.rules)))
 let alive = true
 let pending: { payload: string; id: string } | undefined
 onBeforeUnmount(() => { alive = false })
@@ -32,6 +41,7 @@ onMounted(load)
 
 function install(snapshot: CentralSourcePolicy) {
   source.value = snapshot
+  mirrors.value = snapshot.hitmos_mirrors ?? []
   draft.value = initializeSourceDraft(snapshot)
   pending = undefined
 }
@@ -172,6 +182,10 @@ function move(operation: CentralSourceOperation, id: CentralSourceId, offset: nu
             </template>
           </SourcePriorityList>
         </div>
+        <HitmosMirrors
+          v-if="source.hitmos_hosts" v-model="mirrors" :hosts="source.hitmos_hosts"
+          :disabled="busy || error === 'conflict'" @update:model-value="saved = false"
+        />
       </form>
       <CentralSourceDetails :registry="source.registry" />
     </template>

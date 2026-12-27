@@ -207,7 +207,12 @@ export function retryDownload(operationId: string): Promise<boolean> {
 
 export async function readDownloadQueue(): Promise<QueuedDownload[]> {
   const queue = await invoke<QueuedDownload[]>('download_queue')
-  return Array.isArray(queue) ? queue.map(item => isStorageDownloadWaiting(item.error) ? { ...item, phase: 'waiting', error: null } : item) : queue
+  if (!Array.isArray(queue)) return queue
+  return queue.map((item) => {
+    if (item.error === 'DOWNLOAD_WAITING_FOR_SOURCE') return { ...item, phase: 'retry', error: 'EXTERNAL_SOURCE_MISSING' }
+    if (item.error === 'DOWNLOAD_STORAGE_WAITING') return { ...item, phase: 'waiting', error: null }
+    return item
+  })
 }
 
 export interface DirectoryProgress {

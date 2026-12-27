@@ -124,6 +124,7 @@ const fn restricted(pattern: &'static str) -> DeclaredDomain {
 
 pub(crate) const HITMOS_MIRRORS: [&str; 3] = ["hitmos.fm", "hitmos.pro", "hitmo.net"];
 pub(crate) const HITMOS_PAGE_HOST: &str = "rus.hitmos.fm";
+pub(crate) const HITMOS_REDIRECT_HOSTS: [&str; 2] = ["ru.hitmoxx.com", "music.hitmo.net"];
 pub(crate) const HITMOS_MEDIA_HOSTS: [(&str, &str, &str); 3] = [
     ("dw", ".hitmos.fm", "dw{1–3 digits}.hitmos.fm"),
     ("dwc", ".hitmos.fm", "dwc{1–3 digits}.hitmos.fm"),
@@ -209,6 +210,8 @@ pub static REGISTRY: &[Provider] = &[
             target(HITMOS_MIRRORS[1], DomainRole::Search),
             target(HITMOS_MIRRORS[2], DomainRole::Search),
             target(HITMOS_PAGE_HOST, DomainRole::Search),
+            target(HITMOS_REDIRECT_HOSTS[0], DomainRole::Search),
+            target(HITMOS_REDIRECT_HOSTS[1], DomainRole::Search),
             restricted(HITMOS_MEDIA_HOSTS[0].2),
             restricted(HITMOS_MEDIA_HOSTS[1].2),
             restricted(HITMOS_MEDIA_HOSTS[2].2),

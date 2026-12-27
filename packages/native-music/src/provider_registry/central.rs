@@ -248,6 +248,8 @@ pub fn validate_rules(
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct SourceSnapshot {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hitmos_mirrors: Option<Vec<String>>,
     pub version: i64,
     pub rules: Vec<SourceRule>,
 }
@@ -255,6 +257,7 @@ pub struct SourceSnapshot {
 impl SourceSnapshot {
     pub fn unavailable() -> Self {
         Self {
+            hitmos_mirrors: None,
             version: 0,
             rules: Vec::new(),
         }
@@ -268,14 +271,11 @@ impl SourceSnapshot {
     }
 
     pub fn rule(&self, operation: SourceOperation, source: SourceId) -> Option<SourceRule> {
-        (self.version > 0)
-            .then(|| {
-                self.rules
-                    .iter()
-                    .find(|r| r.operation == operation && r.source == source)
-                    .copied()
-            })
-            .flatten()
+        (self.version > 0).then_some(())?;
+        self.rules
+            .iter()
+            .find(|r| r.operation == operation && r.source == source)
+            .copied()
     }
 }
 
@@ -318,7 +318,11 @@ pub fn resolve(
             });
         }
     }
-    SourceSnapshot { version, rules }
+    SourceSnapshot {
+        version,
+        rules,
+        hitmos_mirrors: None,
+    }
 }
 
 #[cfg(test)]

@@ -1,5 +1,7 @@
 //! One bounded pass over fixed HTTPS origins. Never derive a host from search input.
-use super::{parse, Candidate, MusicError, MusicProvider, Url, HITMOS_MIRRORS};
+#[cfg(test)]
+use super::HITMOS_MIRRORS;
+use super::{parse, Candidate, MusicError, MusicProvider, Url};
 use std::future::Future;
 
 pub(super) enum Lookup<'a> {
@@ -35,7 +37,7 @@ where
         return Err(MusicError::ProviderUnavailable);
     }
     let mut last = Err(MusicError::ProviderFailed);
-    for host in HITMOS_MIRRORS {
+    for host in crate::hitmos_policy::ordered() {
         let url = lookup.url(host)?;
         crate::search_trace::event("hitmo_mirror_started", || serde_json::json!({"host": host}));
         let result = fetch(url)
@@ -169,14 +171,18 @@ mod tests {
     fn redirects_are_limited_to_known_https_hosts() {
         for raw in [
             "http://hitmo.net/",
+            "http://music.hitmo.net/",
+            "https://ru.hitmoxx.com.evil.test/",
             "https://hitmo.net.evil.org/",
             "https://hitmos.pro:1234/",
             "https://u@hitmos.fm/",
         ] {
             assert!(!super::super::page_host(&Url::parse(raw).unwrap()));
         }
-        assert!(super::super::page_host(
-            &Url::parse("https://rus.hitmos.fm/").unwrap()
-        ));
+        for host in ["rus.hitmos.fm", "ru.hitmoxx.com", "music.hitmo.net"] {
+            let url = Url::parse(&format!("https://{host}/search?q=test")).unwrap();
+            assert!(super::super::page_host(&url));
+            assert!(!super::super::media_host(&url));
+        }
     }
 }

@@ -8,10 +8,10 @@ use std::{
 use reqwest::{header, Client, Response, StatusCode, Url};
 
 use super::{ExternalTrack, MusicError, MusicProvider};
-use crate::provider_registry::{
-    diagnostics, DomainRole, ProviderId, HITMOS_MEDIA_HOSTS, HITMOS_MIRRORS, HITMOS_PAGE_HOST,
-};
+use crate::provider_registry::{diagnostics, DomainRole, ProviderId, HITMOS_MEDIA_HOSTS};
 
+#[cfg(test)]
+use crate::provider_registry::HITMOS_MIRRORS;
 mod mirrors;
 mod parse;
 mod throttle;
@@ -38,10 +38,7 @@ fn secure(url: &Url) -> bool {
 }
 
 fn page_host(url: &Url) -> bool {
-    secure(url)
-        && url
-            .host_str()
-            .is_some_and(|host| host == HITMOS_PAGE_HOST || HITMOS_MIRRORS.contains(&host))
+    secure(url) && url.host_str().is_some_and(crate::hitmos_policy::allowed)
 }
 
 fn numbered_host(host: &str, prefix: &str, suffix: &str) -> bool {
@@ -222,6 +219,9 @@ async fn resolve(provider: MusicProvider, id: &str, title_hint: &str) -> Result<
         return Err(MusicError::InvalidQuery);
     }
     let key = format!("{}:{id}", provider.as_str());
+    if crate::hitmos_policy::ordered().is_empty() {
+        return Err(MusicError::ProviderUnavailable);
+    }
     let recent = RECENT.lock().ok().and_then(|cache| {
         cache
             .iter()

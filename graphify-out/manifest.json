@@ -24,20 +24,20 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/build.rs": {
-    "mtime": 1798365268.6469088,
-    "seen": 1798365866.2694378,
-    "ast_hash": "c5054ba89791bfc84d5b03a9834be703",
+    "mtime": 1798377346.7121103,
+    "seen": 1798378403.9859962,
+    "ast_hash": "976bb1266a10be83a8e8367781d7dff4",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/capabilities/main-runtime.json": {
-    "mtime": 1798365268.6484425,
-    "seen": 1798365866.2699661,
+    "mtime": 1798375540.6905782,
+    "seen": 1798376522.173578,
     "ast_hash": "18c2056082275f9a729489f07db9232c",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/audio.rs": {
-    "mtime": 1798349556.2439847,
-    "seen": 1798349728.669393,
+    "mtime": 1798375540.704923,
+    "seen": 1798376522.18891,
     "ast_hash": "4f70c2aa12ef960460420caf3a0096ba",
     "semantic_hash": ""
   },
@@ -84,9 +84,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/lib.rs": {
-    "mtime": 1798365268.6561563,
-    "seen": 1798365866.3457549,
-    "ast_hash": "223b24d0a385491db7c62f814062e0e6",
+    "mtime": 1798377346.7115953,
+    "seen": 1798378404.0376887,
+    "ast_hash": "ce2c8eccd82db6e1865a5d15cab91e95",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/main.rs": {
@@ -108,8 +108,8 @@
     "semantic_hash": ""
   },
   "apps/client/src/app/App.vue": {
-    "mtime": 1798314286.1387024,
-    "seen": 1798326692.4669318,
+    "mtime": 1798375540.7351565,
+    "seen": 1798376522.2117267,
     "ast_hash": "7ffedc51f46ee0f953f4f4a4402c9e1f",
     "semantic_hash": ""
   },
@@ -294,8 +294,8 @@
     "semantic_hash": ""
   },
   "apps/client/src/pages/account/ui/AccountPage.vue": {
-    "mtime": 1798314286.1530163,
-    "seen": 1798326692.493375,
+    "mtime": 1798375540.7469814,
+    "seen": 1798376522.2270434,
     "ast_hash": "09de58fd6ae55d0811080a62b3f2d72c",
     "semantic_hash": ""
   },
@@ -336,14 +336,14 @@
     "semantic_hash": ""
   },
   "apps/client/src/pages/workspace/ui/PlaylistTracks.vue": {
-    "mtime": 1798160049.37877,
-    "seen": 1798272389.0623827,
-    "ast_hash": "7158049d5cb2f1cfe5e338fc2d47777a",
+    "mtime": 1798375540.770834,
+    "seen": 1798376522.233602,
+    "ast_hash": "91d3cd44061a80c9f29e0b02842ef2d6",
     "semantic_hash": ""
   },
   "apps/client/src/pages/workspace/ui/WorkspacePage.vue": {
-    "mtime": 1798365268.6604927,
-    "seen": 1798365866.5341766,
+    "mtime": 1798375540.7748709,
+    "seen": 1798376522.2340856,
     "ast_hash": "a55670bb523439b54963fbe9a82874ce",
     "semantic_hash": ""
   },
@@ -354,15 +354,15 @@
     "semantic_hash": ""
   },
   "apps/client/src/shared/i18n/locales/en/common.json": {
-    "mtime": 1798365268.6630664,
-    "seen": 1798365866.537938,
-    "ast_hash": "28b888a52258f3dbd210a0d8676010b7",
+    "mtime": 1798377449.938687,
+    "seen": 1798378404.1504462,
+    "ast_hash": "d0e857a623707a5c9a6cbc1e862c5ccc",
     "semantic_hash": ""
   },
   "apps/client/src/shared/i18n/locales/ru/common.json": {
-    "mtime": 1798365268.6656244,
-    "seen": 1798365866.5379424,
-    "ast_hash": "49769f2bfb1cd55cf42bcb39424653c6",
+    "mtime": 1798377449.9365387,
+    "seen": 1798378404.1504495,
+    "ast_hash": "a9b98467ea136694bd83a34dce31e532",
     "semantic_hash": ""
   },
   "apps/client/src/shared/platform/audio.ts": {
@@ -390,8 +390,8 @@
     "semantic_hash": ""
   },
   "apps/client/src/shared/platform/index.ts": {
-    "mtime": 1798365268.6676776,
-    "seen": 1798365866.5475376,
+    "mtime": 1798375540.7836416,
+    "seen": 1798376522.236526,
     "ast_hash": "2940b7939d1d38456eb0fe3d2b8c77ff",
     "semantic_hash": ""
   },
@@ -468,8 +468,8 @@
     "semantic_hash": ""
   },
   "apps/client/src/widgets/import-panel/ui/ImportPanel.vue": {
-    "mtime": 1798314286.184796,
-    "seen": 1798326692.527567,
+    "mtime": 1798375540.7871716,
+    "seen": 1798376522.2452788,
     "ast_hash": "eadac304cb1b5b66d8791e2a381cd673",
     "semantic_hash": ""
   },
@@ -480,8 +480,8 @@
     "semantic_hash": ""
   },
   "apps/client/src/widgets/library-panel/ui/LibraryPanel.vue": {
-    "mtime": 1798347971.9960253,
-    "seen": 1798348052.185583,
+    "mtime": 1798375540.8118708,
+    "seen": 1798376522.246929,
     "ast_hash": "c3718e2108c23b877f94794722026843",
     "semantic_hash": ""
   },
@@ -516,8 +516,8 @@
     "semantic_hash": ""
   },
   "apps/client/src/widgets/preferences-panel/ui/PreferencesPanel.vue": {
-    "mtime": 1798314286.1893413,
-    "seen": 1798326692.5359113,
+    "mtime": 1798375540.85688,
+    "seen": 1798376522.2497692,
     "ast_hash": "9650deb4e45a1239b64e68f528e92a57",
     "semantic_hash": ""
   },
@@ -552,8 +552,8 @@
     "semantic_hash": ""
   },
   "apps/server/Cargo.toml": {
-    "mtime": 1798319243.234574,
-    "seen": 1798326692.5572994,
+    "mtime": 1798375540.966174,
+    "seen": 1798376522.2610586,
     "ast_hash": "811a6c23455ed60f3e53689da1c17e6a",
     "semantic_hash": ""
   },
@@ -630,8 +630,8 @@
     "semantic_hash": ""
   },
   "apps/server/src/catalog.rs": {
-    "mtime": 1798319243.235606,
-    "seen": 1798326692.5912898,
+    "mtime": 1798375541.0113127,
+    "seen": 1798376522.279909,
     "ast_hash": "73b9073dee2ec142cf9fad2d6cbd48ee",
     "semantic_hash": ""
   },
@@ -690,8 +690,8 @@
     "semantic_hash": ""
   },
   "apps/server/src/main.rs": {
-    "mtime": 1798319243.2381837,
-    "seen": 1798326692.6171582,
+    "mtime": 1798375541.1714778,
+    "seen": 1798376522.2934523,
     "ast_hash": "63aeaf985f4705d8072a29c17b6680dc",
     "semantic_hash": ""
   },
@@ -750,8 +750,8 @@
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/collections/weekly.rs": {
-    "mtime": 1798322515.662778,
-    "seen": 1798326692.6273284,
+    "mtime": 1798375541.2310185,
+    "seen": 1798376522.2986662,
     "ast_hash": "ff41f52fac05dfcbbecc3850d70baae5",
     "semantic_hash": ""
   },
@@ -840,8 +840,8 @@
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/slots.rs": {
-    "mtime": 1798322515.66329,
-    "seen": 1798326692.6338785,
+    "mtime": 1798375541.2310185,
+    "seen": 1798376522.3024652,
     "ast_hash": "2cf9b604e0be1fe9f6406ac995ce6674",
     "semantic_hash": ""
   },
@@ -894,14 +894,14 @@
     "semantic_hash": ""
   },
   "apps/server/src/scheduler/mod.rs": {
-    "mtime": 1798322515.6638107,
-    "seen": 1798326692.6364558,
+    "mtime": 1798375541.246187,
+    "seen": 1798376522.3038895,
     "ast_hash": "146a58093d83e51ea1a95ae09dbde5bf",
     "semantic_hash": ""
   },
   "apps/server/src/scheduler/queue.rs": {
-    "mtime": 1798322515.6643176,
-    "seen": 1798326692.636718,
+    "mtime": 1798375541.2857883,
+    "seen": 1798376522.3040483,
     "ast_hash": "4ba8bbe0b6375269910cb07d9d3ee239",
     "semantic_hash": ""
   },
@@ -912,14 +912,14 @@
     "semantic_hash": ""
   },
   "apps/server/src/scheduler/tests/aggregate.rs": {
-    "mtime": 1798319243.239216,
-    "seen": 1798326692.6370873,
+    "mtime": 1798375541.293267,
+    "seen": 1798376522.3042972,
     "ast_hash": "d43a94867fd73a7bef479f0006a70836",
     "semantic_hash": ""
   },
   "apps/server/src/scheduler/tests/backup.rs": {
-    "mtime": 1798319243.240731,
-    "seen": 1798326692.6370885,
+    "mtime": 1798375541.2947733,
+    "seen": 1798376522.3042986,
     "ast_hash": "07ab52fb821c04ddfa12a5e9fb8951b5",
     "semantic_hash": ""
   },
@@ -942,14 +942,14 @@
     "semantic_hash": ""
   },
   "apps/server/src/scheduler/tests/queue.rs": {
-    "mtime": 1798322515.6663358,
-    "seen": 1798326692.637888,
+    "mtime": 1798375541.2977893,
+    "seen": 1798376522.3057294,
     "ast_hash": "6fec209bd555edfa9d8267952a62f18b",
     "semantic_hash": ""
   },
   "apps/server/src/scheduler/tests/recommendations.rs": {
-    "mtime": 1798319243.2432497,
-    "seen": 1798326692.6380095,
+    "mtime": 1798375541.2993214,
+    "seen": 1798376522.3058364,
     "ast_hash": "f0b9155105a70645d422789f0cd2be3a",
     "semantic_hash": ""
   },
@@ -1308,9 +1308,9 @@
     "semantic_hash": ""
   },
   "docs/openapi.yaml": {
-    "mtime": 1798314286.2152412,
-    "seen": 1798326692.6819258,
-    "ast_hash": "9bc7f6292d9aca9d0300d5f8436b2a3d",
+    "mtime": 1798378028.9549105,
+    "seen": 1798378404.3894515,
+    "ast_hash": "3ba1ea4ddf0c34b1f569b7c46aca0a6c",
     "semantic_hash": ""
   },
   "packages/api-client/package.json": {
@@ -1368,8 +1368,8 @@
     "semantic_hash": ""
   },
   "apps/server/src/config.rs": {
-    "mtime": 1798319243.2366383,
-    "seen": 1798326692.61582,
+    "mtime": 1798375541.1286635,
+    "seen": 1798376522.2928069,
     "ast_hash": "badbadc3fdd40684606b226e9e8c9350",
     "semantic_hash": ""
   },
@@ -1506,15 +1506,15 @@
     "semantic_hash": ""
   },
   "apps/client/src/features/manage-downloads/ui/DownloadsPanel.vue": {
-    "mtime": 1798367326.2281878,
-    "seen": 1798367866.7981827,
-    "ast_hash": "cd68207c2ec983c537de4f165b64031e",
+    "mtime": 1798375540.7439084,
+    "seen": 1798376522.2208126,
+    "ast_hash": "0d5e12afdc5110538cd63dc8a356e2aa",
     "semantic_hash": ""
   },
   "apps/client/src/shared/platform/downloads.ts": {
-    "mtime": 1798367326.2266722,
-    "seen": 1798367866.8360455,
-    "ast_hash": "cc55c8b1128e0864df46e24e499893de",
+    "mtime": 1798376382.367315,
+    "seen": 1798376522.2362819,
+    "ast_hash": "2f3d35da304ae1be6112cdb328ca24e1",
     "semantic_hash": ""
   },
   "apps/client/src/shared/platform/music.ts": {
@@ -1740,9 +1740,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/catalog/artwork/tests.rs": {
-    "mtime": 1798111667.9724312,
-    "seen": 1798272389.06295,
-    "ast_hash": "a6896d48e2fc7512cab4e5d16d904586",
+    "mtime": 1798377289.3562894,
+    "seen": 1798378404.2671561,
+    "ast_hash": "5af708dac9830a95a7ccf2ba3c3f58b5",
     "semantic_hash": ""
   },
   "apps/server/src/catalog/enrichment.rs": {
@@ -1776,8 +1776,8 @@
     "semantic_hash": ""
   },
   "apps/server/src/metadata.rs": {
-    "mtime": 1798319243.238698,
-    "seen": 1798326692.6171596,
+    "mtime": 1798375541.2158043,
+    "seen": 1798376522.293454,
     "ast_hash": "ff643ca58eecb587208122732f0010bb",
     "semantic_hash": ""
   },
@@ -1908,8 +1908,8 @@
     "semantic_hash": ""
   },
   "apps/client/src/features/manage-downloads/ui/DownloadTrackRow.vue": {
-    "mtime": 1798314286.1437776,
-    "seen": 1798326692.4841886,
+    "mtime": 1798375540.7418497,
+    "seen": 1798376522.2208092,
     "ast_hash": "41a1928609930a9bf4ba0a3636eb8937",
     "semantic_hash": ""
   },
@@ -1932,8 +1932,8 @@
     "semantic_hash": ""
   },
   "apps/client/src/features/manage-storage/ui/StorageAdminPanel.vue": {
-    "mtime": 1798314286.1488512,
-    "seen": 1798326692.4854734,
+    "mtime": 1798375540.7449317,
+    "seen": 1798376522.2221706,
     "ast_hash": "87d9e4af142143d77bb7479c828fe48f",
     "semantic_hash": ""
   },
@@ -1986,8 +1986,8 @@
     "semantic_hash": ""
   },
   "apps/client/src/pages/workspace/ui/WorkspaceHeading.vue": {
-    "mtime": 1798314286.1746132,
-    "seen": 1798326692.506037,
+    "mtime": 1798375540.770834,
+    "seen": 1798376522.2339246,
     "ast_hash": "c93a088e562a7994611bc3d0e164e94a",
     "semantic_hash": ""
   },
@@ -2178,8 +2178,8 @@
     "semantic_hash": ""
   },
   "apps/client/src/widgets/preferences-panel/ui/AutoDownloadSettings.vue": {
-    "mtime": 1798314286.1878304,
-    "seen": 1798326692.5359073,
+    "mtime": 1798375540.854843,
+    "seen": 1798376522.2497652,
     "ast_hash": "4509ae318a8d8554bd2ed8e6f07c333e",
     "semantic_hash": ""
   },
@@ -2220,8 +2220,8 @@
     "semantic_hash": ""
   },
   "apps/server/src/local_env.rs": {
-    "mtime": 1798319243.2376711,
-    "seen": 1798326692.617156,
+    "mtime": 1798375541.1689305,
+    "seen": 1798376522.2934506,
     "ast_hash": "da0cde3f1a637d39d4b6626b388e8d95",
     "semantic_hash": ""
   },
@@ -2346,14 +2346,14 @@
     "semantic_hash": ""
   },
   "apps/storage/src/main.rs": {
-    "mtime": 1798289446.3280413,
-    "seen": 1798293815.5710065,
+    "mtime": 1798375541.3127303,
+    "seen": 1798376522.324875,
     "ast_hash": "f04ab881225e83bbc7b99d6990846888",
     "semantic_hash": ""
   },
   "apps/storage/src/worker.rs": {
-    "mtime": 1798314286.2039933,
-    "seen": 1798326692.6711547,
+    "mtime": 1798375541.3132427,
+    "seen": 1798376522.325225,
     "ast_hash": "6a373997e3a7af432ddf999d5866292f",
     "semantic_hash": ""
   },
@@ -2370,9 +2370,9 @@
     "semantic_hash": ""
   },
   "apps/storage/src/worker/sources.rs": {
-    "mtime": 1798273642.7516685,
-    "seen": 1798274942.0141926,
-    "ast_hash": "1e495aba857e1e8e54912ab30da62e43",
+    "mtime": 1798377289.3525271,
+    "seen": 1798378404.3776026,
+    "ast_hash": "6aac04961ccd40d1acd41e35550c7a2f",
     "semantic_hash": ""
   },
   "apps/storage/tests/staging.rs": {
@@ -2382,15 +2382,15 @@
     "semantic_hash": ""
   },
   "packages/native-music/Cargo.toml": {
-    "mtime": 1798319243.2598238,
-    "seen": 1798326692.6821787,
+    "mtime": 1798375541.5537972,
+    "seen": 1798376522.3314545,
     "ast_hash": "3969ac9385285807b482dc676bb95d12",
     "semantic_hash": ""
   },
   "packages/native-music/src/hitmos.rs": {
-    "mtime": 1798111654.8064997,
-    "seen": 1798272389.0635712,
-    "ast_hash": "986b184b8784362e8f4cbadb97af63da",
+    "mtime": 1798377359.3643353,
+    "seen": 1798378404.394298,
+    "ast_hash": "9795686e6d20db580229562f88ba76d4",
     "semantic_hash": ""
   },
   "packages/native-music/src/hitmos/parse.rs": {
@@ -2400,9 +2400,9 @@
     "semantic_hash": ""
   },
   "packages/native-music/src/lib.rs": {
-    "mtime": 1798273643.022645,
-    "seen": 1798274942.014283,
-    "ast_hash": "77098bff63f65b9c4191219b87c5b3d9",
+    "mtime": 1798377289.3488302,
+    "seen": 1798378404.3958135,
+    "ast_hash": "b55c0ab38472147cbdea4455c92985a7",
     "semantic_hash": ""
   },
   "packages/native-music/src/matching.rs": {
@@ -2436,8 +2436,8 @@
     "semantic_hash": ""
   },
   "apps/client/src/features/manage-downloads/ui/DownloadRow.vue": {
-    "mtime": 1798314286.1437776,
-    "seen": 1798326692.4841866,
+    "mtime": 1798375540.7413406,
+    "seen": 1798376522.220807,
     "ast_hash": "3f7e7f6fa9303dea5b8654f0aacde402",
     "semantic_hash": ""
   },
@@ -2532,8 +2532,8 @@
     "semantic_hash": ""
   },
   "apps/server/src/catalog/recommendation_releases.rs": {
-    "mtime": 1798322515.661242,
-    "seen": 1798326692.6131628,
+    "mtime": 1798375541.0821886,
+    "seen": 1798376522.2917411,
     "ast_hash": "ffc0dccbe616e3edc24e5d01bc8d7673",
     "semantic_hash": ""
   },
@@ -2616,8 +2616,8 @@
     "semantic_hash": ""
   },
   "apps/server/src/catalog/embedding_analysis.rs": {
-    "mtime": 1798319243.2361212,
-    "seen": 1798326692.597972,
+    "mtime": 1798375541.0564795,
+    "seen": 1798376522.2842636,
     "ast_hash": "34bae12dbecc3b710f92d033941a2518",
     "semantic_hash": ""
   },
@@ -2976,8 +2976,8 @@
     "semantic_hash": ""
   },
   "apps/server/src/catalog/recommendation_releases/deezer.rs": {
-    "mtime": 1798322515.6617568,
-    "seen": 1798326692.6131651,
+    "mtime": 1798375541.1172566,
+    "seen": 1798376522.2917435,
     "ast_hash": "55d3df02e540e631c9885caae57b8c31",
     "semantic_hash": ""
   },
@@ -3036,8 +3036,8 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/lyrics/lookup.rs": {
-    "mtime": 1798358148.572618,
-    "seen": 1798365866.4153638,
+    "mtime": 1798375540.732404,
+    "seen": 1798376522.2097542,
     "ast_hash": "1cc5bcbd202f4138741162e9daf046a8",
     "semantic_hash": ""
   },
@@ -3048,8 +3048,8 @@
     "semantic_hash": ""
   },
   "apps/client/src/features/manage-downloads/ui/DownloadWorkPanel.vue": {
-    "mtime": 1798314286.145292,
-    "seen": 1798326692.4841905,
+    "mtime": 1798375540.7423759,
+    "seen": 1798376522.220811,
     "ast_hash": "8e109388e3060c7200d248cb6a3d8f65",
     "semantic_hash": ""
   },
@@ -3090,14 +3090,14 @@
     "semantic_hash": ""
   },
   "packages/native-music/src/lyrics/lrclib.rs": {
-    "mtime": 1798358148.575139,
-    "seen": 1798365867.0106866,
+    "mtime": 1798375541.5590968,
+    "seen": 1798376522.3342202,
     "ast_hash": "ec9f6645e6b9bce416f97da53d92f801",
     "semantic_hash": ""
   },
   "packages/native-music/src/lyrics/lrclib/tests.rs": {
-    "mtime": 1798358148.5756445,
-    "seen": 1798365867.010691,
+    "mtime": 1798375541.5606213,
+    "seen": 1798376522.3342223,
     "ast_hash": "e837fa8cc94fe4c9ce3db4e1304af036",
     "semantic_hash": ""
   },
@@ -3120,8 +3120,8 @@
     "semantic_hash": ""
   },
   "packages/native-music/src/lyrics/service.rs": {
-    "mtime": 1798360769.7734513,
-    "seen": 1798365867.0115306,
+    "mtime": 1798375541.5621307,
+    "seen": 1798376522.3344839,
     "ast_hash": "e65757fe7144e9f456fb40c46b017c4e",
     "semantic_hash": ""
   },
@@ -3336,14 +3336,14 @@
     "semantic_hash": ""
   },
   "apps/client/src/widgets/import-panel/ui/YandexCollectionCard.vue": {
-    "mtime": 1798314286.1863158,
-    "seen": 1798326692.5286462,
+    "mtime": 1798375540.7881968,
+    "seen": 1798376522.2459142,
     "ast_hash": "79d31225fdf94c00b47e4804adfc41c4",
     "semantic_hash": ""
   },
   "apps/client/src/widgets/import-panel/ui/YandexImportPanel.vue": {
-    "mtime": 1798314286.1863158,
-    "seen": 1798326692.5286474,
+    "mtime": 1798375540.789713,
+    "seen": 1798376522.2459157,
     "ast_hash": "500f25104050aa76b93ea18c0fef2501",
     "semantic_hash": ""
   },
@@ -3366,14 +3366,14 @@
     "semantic_hash": ""
   },
   "apps/server/src/catalog/daily_discovery.rs": {
-    "mtime": 1798322515.6597183,
-    "seen": 1798326692.597967,
+    "mtime": 1798375541.0402017,
+    "seen": 1798376522.2842593,
     "ast_hash": "2255df4a46235e9a893418c8248700d8",
     "semantic_hash": ""
   },
   "apps/server/src/metadata/deezer/track_radio/yandex.rs": {
-    "mtime": 1798319243.239216,
-    "seen": 1798326692.6201565,
+    "mtime": 1798375541.2275038,
+    "seen": 1798376522.2949493,
     "ast_hash": "c804d2393b804df570992f386217b8ef",
     "semantic_hash": ""
   },
@@ -3582,8 +3582,8 @@
     "semantic_hash": ""
   },
   "apps/client/src/features/manage-downloads/model/downloadFailureReasons.ts": {
-    "mtime": 1798349556.245494,
-    "seen": 1798349728.7381647,
+    "mtime": 1798375540.7372103,
+    "seen": 1798376522.2196646,
     "ast_hash": "7c044766a4b4ad30b63be304a838a42f",
     "semantic_hash": ""
   },
@@ -3630,8 +3630,8 @@
     "semantic_hash": ""
   },
   "apps/client/src/widgets/local-player/ui/PlayerPresentation.vue": {
-    "mtime": 1798365135.6480122,
-    "seen": 1798365866.6050053,
+    "mtime": 1798375540.8533041,
+    "seen": 1798376522.2494218,
     "ast_hash": "64f947dc6d057eb401222a33166b4fda",
     "semantic_hash": ""
   },
@@ -3654,8 +3654,8 @@
     "semantic_hash": ""
   },
   "packages/native-music/src/source_resolution/plan.rs": {
-    "mtime": 1798347905.2537277,
-    "seen": 1798348052.597444,
+    "mtime": 1798375541.5646622,
+    "seen": 1798376522.3378963,
     "ast_hash": "8d2d2c4932ac6d33cfdfcb69ae76f377",
     "semantic_hash": ""
   },
@@ -3738,8 +3738,8 @@
     "semantic_hash": ""
   },
   "apps/client/src/pages/workspace/model/useWorkspaceNavigation.ts": {
-    "mtime": 1798365135.6372993,
-    "seen": 1798365866.520043,
+    "mtime": 1798375540.770318,
+    "seen": 1798376522.231097,
     "ast_hash": "3764a6512be79fb4825fdfed805c3ab2",
     "semantic_hash": ""
   },
@@ -3834,8 +3834,8 @@
     "semantic_hash": ""
   },
   "apps/server/src/storage_coordination.rs": {
-    "mtime": 1798314286.1964686,
-    "seen": 1798326692.6381466,
+    "mtime": 1798375541.300333,
+    "seen": 1798376522.3060012,
     "ast_hash": "64343d729bdbbcd6caad345e53f271f8",
     "semantic_hash": ""
   },
@@ -3852,8 +3852,8 @@
     "semantic_hash": ""
   },
   "apps/server/src/storage_coordination/complete.rs": {
-    "mtime": 1798314286.1992092,
-    "seen": 1798326692.6391628,
+    "mtime": 1798375541.3018606,
+    "seen": 1798376522.3064878,
     "ast_hash": "fb88e960273dc20b8d94cea476701c00",
     "semantic_hash": ""
   },
@@ -3882,8 +3882,8 @@
     "semantic_hash": ""
   },
   "apps/server/src/storage_coordination/lyrics.rs": {
-    "mtime": 1798319243.244805,
-    "seen": 1798326692.6405904,
+    "mtime": 1798375541.3065498,
+    "seen": 1798376522.3073785,
     "ast_hash": "3d44f4341ce7a74ce9eab2e9de6e9814",
     "semantic_hash": ""
   },
@@ -3912,20 +3912,20 @@
     "semantic_hash": ""
   },
   "apps/server/src/storage_coordination/plan.rs": {
-    "mtime": 1798314286.200233,
-    "seen": 1798326692.6416137,
+    "mtime": 1798375541.3070602,
+    "seen": 1798376522.3080704,
     "ast_hash": "5f13e3f8b6c2189f3661ca90b8a68d3e",
     "semantic_hash": ""
   },
   "apps/server/src/storage_coordination/queue.rs": {
-    "mtime": 1798314286.2024431,
-    "seen": 1798326692.6422243,
+    "mtime": 1798375541.3075726,
+    "seen": 1798376522.3083851,
     "ast_hash": "2a58b734cd1eaf05d3c98dade72fa167",
     "semantic_hash": ""
   },
   "apps/server/src/storage_coordination/queue_admin.rs": {
-    "mtime": 1798309151.9091585,
-    "seen": 1798309646.453223,
+    "mtime": 1798375541.3085928,
+    "seen": 1798376522.308387,
     "ast_hash": "6765d3318fad77795d05872a73f04f2c",
     "semantic_hash": ""
   },
@@ -3942,9 +3942,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/downloads/models.rs": {
-    "mtime": 1798367326.224059,
-    "seen": 1798367866.6859505,
-    "ast_hash": "adabd2a06b714a97f086c891d5439b93",
+    "mtime": 1798375540.7094858,
+    "seen": 1798376522.1925416,
+    "ast_hash": "26d188bd92f41e2536c1419bdf7d73a9",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library.rs": {
@@ -4032,8 +4032,8 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/catalog/metadata.rs": {
-    "mtime": 1798319243.2297947,
-    "seen": 1798326692.4376,
+    "mtime": 1798375540.7148485,
+    "seen": 1798376522.195329,
     "ast_hash": "a22ea00d8592e7797329ba1ae1fba05f",
     "semantic_hash": ""
   },
@@ -4092,9 +4092,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/catalog/storage.rs": {
-    "mtime": 1798367772.749146,
-    "seen": 1798367866.7071218,
-    "ast_hash": "fa6b91941c621f2fe061b95728e59276",
+    "mtime": 1798375540.7163558,
+    "seen": 1798376522.197051,
+    "ast_hash": "dc56f6e7b7ee38f134e86fb1bc0d016e",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/catalog/tests.rs": {
@@ -4128,9 +4128,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/local_audio.rs": {
-    "mtime": 1798366397.5939968,
-    "seen": 1798366448.965798,
-    "ast_hash": "9a9aae62881142eaae633019cca5bf5a",
+    "mtime": 1798375540.7189195,
+    "seen": 1798376522.198134,
+    "ast_hash": "2bdd7fe38aca74bb1442fc7d06656f19",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/local_audio/analysis.rs": {
@@ -4188,9 +4188,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/local_audio/auto_download.rs": {
-    "mtime": 1798367326.223056,
-    "seen": 1798367866.719696,
-    "ast_hash": "5b8db808fe3dd96ea6121dd3a8c45709",
+    "mtime": 1798375540.7200632,
+    "seen": 1798376522.1990867,
+    "ast_hash": "f309791052438f3a86f9fa52a685bd86",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/local_audio/auto_download/manual.rs": {
@@ -4200,15 +4200,15 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/local_audio/auto_download/playlists.rs": {
-    "mtime": 1798365794.1767545,
-    "seen": 1798365866.3767245,
-    "ast_hash": "66cf59e3da82acaa1313a5e479026c1f",
+    "mtime": 1798375540.7210882,
+    "seen": 1798376522.1991756,
+    "ast_hash": "6fe625365da6a39c01137f5874909480",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/local_audio/auto_download/policy.rs": {
-    "mtime": 1798367326.224059,
-    "seen": 1798367866.7209868,
-    "ast_hash": "e8d681fdb42ba676798799e3fc72b316",
+    "mtime": 1798375540.7221217,
+    "seen": 1798376522.1991768,
+    "ast_hash": "a859d046bdfce7dddbf6cd736846a181",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/local_audio/directory.rs": {
@@ -4248,9 +4248,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/local_audio/managed.rs": {
-    "mtime": 1798367366.6255376,
-    "seen": 1798367866.7223208,
-    "ast_hash": "cff6683b43d10a834387fac750bf7cda",
+    "mtime": 1798375540.7257216,
+    "seen": 1798376522.1997938,
+    "ast_hash": "2be2a9523bba13f3d919470af6c86ea9",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/local_audio/managed/inventory.rs": {
@@ -4266,9 +4266,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/local_audio/managed/tests.rs": {
-    "mtime": 1798367799.0084171,
-    "seen": 1798367866.7248704,
-    "ast_hash": "f81d8764facb60ad3c0f4358da221d5c",
+    "mtime": 1798375540.727781,
+    "seen": 1798376522.200775,
+    "ast_hash": "ba7c53643fee4aa70a7d45bb4aa12a92",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/local_audio/retention.rs": {
@@ -4320,15 +4320,15 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/playlists.rs": {
-    "mtime": 1798365756.7066085,
-    "seen": 1798365866.3943338,
-    "ast_hash": "5eef2443e8a6649059ca1e3e58d49557",
+    "mtime": 1798375540.7287939,
+    "seen": 1798376522.2026486,
+    "ast_hash": "c7061d932245136cdab02031f2e49a52",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/playlists/cache.rs": {
-    "mtime": 1798365762.088295,
-    "seen": 1798365866.394337,
-    "ast_hash": "511e83b91bf7e7817afbae2c683e916e",
+    "mtime": 1798375540.7298138,
+    "seen": 1798376522.2026503,
+    "ast_hash": "0f5e9ae98108c6b658b8cb2797422f2e",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/playlists/cache/tests.rs": {
@@ -4596,8 +4596,8 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/yandex/provider.rs": {
-    "mtime": 1798319640.5708203,
-    "seen": 1798326692.4619007,
+    "mtime": 1798375540.7313595,
+    "seen": 1798376522.2090306,
     "ast_hash": "e579ec672dff8dd1188f10464eb454f2",
     "semantic_hash": ""
   },
@@ -4692,9 +4692,9 @@
     "semantic_hash": ""
   },
   "apps/client/src/shared/platform/native-commands.generated.ts": {
-    "mtime": 1798365268.6687052,
-    "seen": 1798365866.549834,
-    "ast_hash": "c8f341ef04c80463d5c32665d505046e",
+    "mtime": 1798377358.8458154,
+    "seen": 1798378404.1566386,
+    "ast_hash": "fdc23d4f7e4290d68d8112185ade6557",
     "semantic_hash": ""
   },
   "apps/client/tests/support/ipc-contract.typecheck.ts": {
@@ -4716,9 +4716,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/downloads/windows/inventory.rs": {
-    "mtime": 1798367326.225146,
-    "seen": 1798367866.6889362,
-    "ast_hash": "6d236f666f5f4c2e25e857f80a111117",
+    "mtime": 1798375540.7107925,
+    "seen": 1798376522.193022,
+    "ast_hash": "dc187c44d0a13a0dd9c249c483a812da",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/local_audio/managed/inventory/display.rs": {
@@ -4764,9 +4764,9 @@
     "semantic_hash": ""
   },
   "apps/client/src/pages/workspace/model/usePlaylistContents.ts": {
-    "mtime": 1798160049.374442,
-    "seen": 1798272389.062348,
-    "ast_hash": "550d9dc2b67634efeed960f1a8b26dd7",
+    "mtime": 1798375540.7667687,
+    "seen": 1798376522.230733,
+    "ast_hash": "84cfec68b1dde7c26b6c2e225a0329b1",
     "semantic_hash": ""
   },
   "apps/client/src/shared/collections/cache.ts": {
@@ -4848,9 +4848,9 @@
     "semantic_hash": ""
   },
   "packages/native-music/src/provider_registry.rs": {
-    "mtime": 1798273643.0277185,
-    "seen": 1798274942.014323,
-    "ast_hash": "2be5c1d8a1000cc9ae86c919a87ff4e7",
+    "mtime": 1798376959.057104,
+    "seen": 1798377064.468515,
+    "ast_hash": "9c454c303a55761363cd1530a6e05b40",
     "semantic_hash": ""
   },
   "packages/native-music/src/provider_registry/diagnostics.rs": {
@@ -4860,9 +4860,9 @@
     "semantic_hash": ""
   },
   "packages/native-music/src/provider_registry/policy.rs": {
-    "mtime": 1798314286.2183015,
-    "seen": 1798326692.693708,
-    "ast_hash": "06734a001ee5ef12687e0042e30a6608",
+    "mtime": 1798377289.356809,
+    "seen": 1798378404.4044323,
+    "ast_hash": "f485cf6e325aa7b2afeb54e7d4bec9a0",
     "semantic_hash": ""
   },
   "apps/server/src/storage_coordination/provenance.rs": {
@@ -4968,9 +4968,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/music/source_settings/statistics.rs": {
-    "mtime": 1798367561.0633318,
-    "seen": 1798367866.7647219,
-    "ast_hash": "252eea05252a1c5082b6daa02a3bd728",
+    "mtime": 1798375540.7334473,
+    "seen": 1798376522.2109385,
+    "ast_hash": "0f9b88f6cbf82d4074840c674bbc6cd7",
     "semantic_hash": ""
   },
   "apps/client/src/pages/settings/ui/SourceStatisticsPanel.vue": {
@@ -5058,9 +5058,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/music/source_settings/statistics/migration_tests.rs": {
-    "mtime": 1798367911.2553725,
-    "seen": 1798367962.5968685,
-    "ast_hash": "232bbb10f7578cade35e8cd16839d2c7",
+    "mtime": 1798375540.7344742,
+    "seen": 1798376522.2109406,
+    "ast_hash": "2acc2ef999a7b80baed29fc9c3d2925e",
     "semantic_hash": ""
   },
   "apps/server/src/catalog/enrichment/tests.rs": {
@@ -5070,8 +5070,8 @@
     "semantic_hash": ""
   },
   "apps/server/src/catalog/recommendation_releases/tests.rs": {
-    "mtime": 1798322515.6622646,
-    "seen": 1798326692.6131678,
+    "mtime": 1798375541.1286635,
+    "seen": 1798376522.291746,
     "ast_hash": "6a4f7934ead5b1147361569196559d17",
     "semantic_hash": ""
   },
@@ -5202,8 +5202,8 @@
     "semantic_hash": ""
   },
   "apps/server/src/scheduler/snapshot_schedule.rs": {
-    "mtime": 1798322515.6643176,
-    "seen": 1798326692.6370857,
+    "mtime": 1798375541.28732,
+    "seen": 1798376522.3042955,
     "ast_hash": "99c09f1608ad797ead04c942f777c358",
     "semantic_hash": ""
   },
@@ -5334,8 +5334,8 @@
     "semantic_hash": ""
   },
   "apps/client/e2e/recommendation-settings.spec.ts": {
-    "mtime": 1798314286.1252186,
-    "seen": 1798326692.3966012,
+    "mtime": 1798375540.685338,
+    "seen": 1798376522.1708462,
     "ast_hash": "e877dc9a5906c1decebe5d9c548542ee",
     "semantic_hash": ""
   },
@@ -5358,8 +5358,8 @@
     "semantic_hash": ""
   },
   "apps/client/src/features/recommendation-admin/ui/RecommendationAdminSettings.vue": {
-    "mtime": 1798314286.1508653,
-    "seen": 1798326692.4859457,
+    "mtime": 1798375540.7464714,
+    "seen": 1798376522.2228339,
     "ast_hash": "c98bea28117fa09e8a0e310cba257724",
     "semantic_hash": ""
   },
@@ -5442,8 +5442,8 @@
     "semantic_hash": ""
   },
   "apps/client/src/features/recommendation-admin/ui/RecommendationManualJobs.vue": {
-    "mtime": 1798314286.1518917,
-    "seen": 1798326692.4860888,
+    "mtime": 1798375540.7469814,
+    "seen": 1798376522.2229419,
     "ast_hash": "6c0684a6a125683bcc9f94ce9e105b9b",
     "semantic_hash": ""
   },
@@ -5526,8 +5526,8 @@
     "semantic_hash": ""
   },
   "apps/server/src/scheduler/tests/performance_scheduler.rs": {
-    "mtime": 1798322515.6653209,
-    "seen": 1798326692.6378865,
+    "mtime": 1798375541.2962835,
+    "seen": 1798376522.3057275,
     "ast_hash": "f64e61e0cec6fdc0fcc1662d2c8c6ab8",
     "semantic_hash": ""
   },
@@ -5568,15 +5568,15 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/music/central_policy.rs": {
-    "mtime": 1797703213.3526833,
-    "seen": 1798272389.062106,
-    "ast_hash": "66e312c12600825c3397f429cdb31d9e",
+    "mtime": 1798377986.2133284,
+    "seen": 1798378404.081009,
+    "ast_hash": "0434d2c6a0a71b5d8f7475beb76e4b8c",
     "semantic_hash": ""
   },
   "apps/server/src/admin/source_policy.rs": {
-    "mtime": 1797724097.5544486,
-    "seen": 1798272389.0628717,
-    "ast_hash": "5ce8628c79458e8fb125dbfc07096fea",
+    "mtime": 1798377358.0618489,
+    "seen": 1798378404.252429,
+    "ast_hash": "aaef2dd5065906727c734a36d57508ab",
     "semantic_hash": ""
   },
   "apps/server/src/metadata/query.rs": {
@@ -5586,26 +5586,26 @@
     "semantic_hash": ""
   },
   "apps/server/src/source_policy.rs": {
-    "mtime": 1798319243.243755,
-    "seen": 1798326692.6381445,
-    "ast_hash": "16d249b10cce4aa88a49036c476ba386",
+    "mtime": 1798377358.774989,
+    "seen": 1798378404.3298094,
+    "ast_hash": "a9dc112025fb7aa0a4a930e59e632b8f",
     "semantic_hash": ""
   },
   "apps/server/tests/admin_jobs/source_policy.rs": {
-    "mtime": 1798111668.02306,
-    "seen": 1798272389.0633247,
-    "ast_hash": "fd73f812a5512a447ebe387617068561",
+    "mtime": 1798377574.6040561,
+    "seen": 1798378404.347634,
+    "ast_hash": "8369a38c0096e1980a5fb461d0234f88",
     "semantic_hash": ""
   },
   "packages/native-music/src/provider_registry/central.rs": {
-    "mtime": 1798164943.604905,
-    "seen": 1798272389.0636191,
-    "ast_hash": "72df6b1fb47cdfe57d12d73e56103d79",
+    "mtime": 1798378082.2779765,
+    "seen": 1798378404.404013,
+    "ast_hash": "6d013b7207c89b29c970cfbfbfe25abf",
     "semantic_hash": ""
   },
   "docs/ADMIN.md": {
-    "mtime": 1798319243.2453375,
-    "seen": 1798326692.7201746,
+    "mtime": 1798375541.3172855,
+    "seen": 1798376522.351749,
     "ast_hash": "53346d50d441def81c45284f5f4f82d2",
     "semantic_hash": ""
   },
@@ -5616,27 +5616,27 @@
     "semantic_hash": ""
   },
   "docs/METADATA.md": {
-    "mtime": 1798319243.2516403,
-    "seen": 1798326692.7226472,
+    "mtime": 1798375541.331994,
+    "seen": 1798376522.352588,
     "ast_hash": "11f879ba02781b55160608780666ef74",
     "semantic_hash": ""
   },
   "docs/MUSIC_PROVIDERS.md": {
-    "mtime": 1798348139.1583304,
-    "seen": 1798348192.6940892,
-    "ast_hash": "b3c8dbb663e1b3d91a5a2e0559572b82",
+    "mtime": 1798378028.9482586,
+    "seen": 1798378404.445494,
+    "ast_hash": "9676e4419741fdb8785c9b49a037da48",
     "semantic_hash": ""
   },
   "apps/client/e2e/central-source-policy.spec.ts": {
-    "mtime": 1798160049.3412292,
-    "seen": 1798272389.0616033,
-    "ast_hash": "880a48923085299879e107b21d25cde5",
+    "mtime": 1798377557.055549,
+    "seen": 1798378403.9752603,
+    "ast_hash": "c010248fa97e170c1de8c4e6b1c0ad9d",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/source_policy_admin.rs": {
-    "mtime": 1797703213.3496122,
-    "seen": 1798272389.062074,
-    "ast_hash": "839b7ae6f02bfb65c92fbe412b4127c6",
+    "mtime": 1798377986.1523986,
+    "seen": 1798378404.073626,
+    "ast_hash": "73be020a3ecf65e2b09cd83a961c7928",
     "semantic_hash": ""
   },
   "apps/client/src/pages/settings/model/centralSourcePolicy.ts": {
@@ -5652,15 +5652,15 @@
     "semantic_hash": ""
   },
   "apps/client/src/pages/settings/ui/CentralSourceSettingsPage.vue": {
-    "mtime": 1798111667.8912916,
-    "seen": 1798272389.062317,
-    "ast_hash": "bdd5cf23751171af374d8c0629509072",
+    "mtime": 1798377449.885005,
+    "seen": 1798378404.134666,
+    "ast_hash": "c552a07a4c2510d0beae19ed9c56796e",
     "semantic_hash": ""
   },
   "apps/client/src/shared/platform/central-source-policy.ts": {
-    "mtime": 1797703213.409922,
-    "seen": 1798272389.0624182,
-    "ast_hash": "e5e55cf88fc2b900e03ea370f80cf6d0",
+    "mtime": 1798377449.8731122,
+    "seen": 1798378404.1538646,
+    "ast_hash": "cfe4dd186b14ce01b742ad82a862b529",
     "semantic_hash": ""
   },
   "apps/server/src/metadata/source.rs": {
@@ -5808,9 +5808,9 @@
     "semantic_hash": ""
   },
   "apps/client/tests/downloads-page.test.ts": {
-    "mtime": 1798367466.3111367,
-    "seen": 1798367866.9145815,
-    "ast_hash": "bb2d75d93f855bf54a9fd7f77d2bd229",
+    "mtime": 1798375540.9101555,
+    "seen": 1798376522.2534442,
+    "ast_hash": "296d2a6d01edeed2632474c676782797",
     "semantic_hash": ""
   },
   "apps/client/tests/file-upload.test.ts": {
@@ -6072,9 +6072,9 @@
     "semantic_hash": ""
   },
   "packages/api-client/schema.d.ts": {
-    "mtime": 1798314286.2172804,
-    "seen": 1798326692.682177,
-    "ast_hash": "501e8d5e1518face31b5cf24c69ce928",
+    "mtime": 1798378047.6946437,
+    "seen": 1798378404.389814,
+    "ast_hash": "10d0fc3617f31f3f4328d06b68f54384",
     "semantic_hash": ""
   },
   "packages/native-music/src/artwork_upload.rs": {
@@ -6084,15 +6084,15 @@
     "semantic_hash": ""
   },
   "docs/SHARED_STORAGE.md": {
-    "mtime": 1798353313.8678334,
-    "seen": 1798353373.6383932,
+    "mtime": 1798375541.3458414,
+    "seen": 1798376522.3537781,
     "ast_hash": "26b030db07b7155d427b320070829887",
     "semantic_hash": ""
   },
   "docs/TESTING.md": {
-    "mtime": 1798319243.2582989,
-    "seen": 1798326692.72533,
-    "ast_hash": "38b12a6e4855883d508a021d1d2a1490",
+    "mtime": 1798375541.347854,
+    "seen": 1798376522.3540885,
+    "ast_hash": "547e0cbc9516adbdeb58ebca6c136a9a",
     "semantic_hash": ""
   },
   "apps/client/e2e/artist-loading.spec.ts": {
@@ -6126,8 +6126,8 @@
     "semantic_hash": ""
   },
   "apps/server/src/storage_coordination/download_requests.rs": {
-    "mtime": 1798314286.200233,
-    "seen": 1798326692.640196,
+    "mtime": 1798375541.3048732,
+    "seen": 1798376522.3071337,
     "ast_hash": "164bef4ea5ec7cec85f940a5ae48139b",
     "semantic_hash": ""
   },
@@ -6156,26 +6156,26 @@
     "semantic_hash": ""
   },
   "docs/CATALOG_STORAGE_PLAN.md": {
-    "mtime": 1798348139.1573057,
-    "seen": 1798348192.6879785,
+    "mtime": 1798375541.3203654,
+    "seen": 1798376522.3521802,
     "ast_hash": "236e4889d79bdda26dedac432aeec7e7",
     "semantic_hash": ""
   },
   "docs/DOWNLOADS.md": {
-    "mtime": 1798367360.3275647,
-    "seen": 1798367867.206223,
-    "ast_hash": "101771c1ab6907a8199657e9000fcfa9",
+    "mtime": 1798376382.3698292,
+    "seen": 1798376522.352428,
+    "ast_hash": "1acb29505fe712f9d1de6b6ee3a712a2",
     "semantic_hash": ""
   },
   "docs/SYNC.md": {
-    "mtime": 1798314286.2111018,
-    "seen": 1798326692.7250805,
+    "mtime": 1798375541.3463476,
+    "seen": 1798376522.353941,
     "ast_hash": "82cef661c7286215e8300253c7513b84",
     "semantic_hash": ""
   },
   "docs/RADIO.md": {
-    "mtime": 1798319243.2536788,
-    "seen": 1798326692.7234983,
+    "mtime": 1798375541.337214,
+    "seen": 1798376522.3530817,
     "ast_hash": "c45b292071e99ed2613be400d3f081a4",
     "semantic_hash": ""
   },
@@ -6216,15 +6216,15 @@
     "semantic_hash": ""
   },
   "packages/native-music/src/hitmos/mirrors.rs": {
-    "mtime": 1797749231.9982958,
-    "seen": 1798272389.0635722,
-    "ast_hash": "e6feec7e4cec2b134a3277cd1dd8a05b",
+    "mtime": 1798377359.354861,
+    "seen": 1798378404.3943036,
+    "ast_hash": "acf23bc5f21a89e2a765cfc57107ee06",
     "semantic_hash": ""
   },
   "packages/native-music/tests/hitmo_dispatch.rs": {
-    "mtime": 1798160049.840075,
-    "seen": 1798272389.063639,
-    "ast_hash": "8ca357f537d1d552bf0c2531fb760099",
+    "mtime": 1798377289.3525271,
+    "seen": 1798378404.4076436,
+    "ast_hash": "1ae2cf6358767c90833710dc2ab1b7e4",
     "semantic_hash": ""
   },
   "apps/client/src/features/discover-music/model/discoveryErrors.ts": {
@@ -6474,9 +6474,9 @@
     "semantic_hash": ""
   },
   "packages/native-music/src/source_flow_tests.rs": {
-    "mtime": 1798273643.0287366,
-    "seen": 1798274942.0143313,
-    "ast_hash": "5a54c850d3fd54de9afb5715bf250fe1",
+    "mtime": 1798377289.3552527,
+    "seen": 1798378404.4052067,
+    "ast_hash": "7a0d7ba67c22614fc33155a77c38da43",
     "semantic_hash": ""
   },
   "packages/native-music/src/transport.rs": {
@@ -6534,8 +6534,8 @@
     "semantic_hash": ""
   },
   "docs/UI_KIT.md": {
-    "mtime": 1798347971.9985666,
-    "seen": 1798348052.687688,
+    "mtime": 1798375541.3525465,
+    "seen": 1798376522.3543532,
     "ast_hash": "f422338f0fd31ca3e47aedfa46d646ec",
     "semantic_hash": ""
   },
@@ -6666,9 +6666,9 @@
     "semantic_hash": ""
   },
   "docs/TRACEABILITY.md": {
-    "mtime": 1798348139.1614318,
-    "seen": 1798348192.7023213,
-    "ast_hash": "fdbeb14f94752d48ca455f5b7d82077a",
+    "mtime": 1798378028.9467435,
+    "seen": 1798378404.450075,
+    "ast_hash": "5a495be174eb406138abd83da371b519",
     "semantic_hash": ""
   },
   "apps/client/e2e/catalog-recording-editor.spec.ts": {
@@ -6804,8 +6804,8 @@
     "semantic_hash": ""
   },
   "apps/client/src/widgets/import-panel/ui/LocalAudioScanPanel.vue": {
-    "mtime": 1798314286.184796,
-    "seen": 1798326692.5286446,
+    "mtime": 1798375540.7881968,
+    "seen": 1798376522.2459126,
     "ast_hash": "019b274ed04b26d084a0b749dfcc376a",
     "semantic_hash": ""
   },
@@ -6846,8 +6846,8 @@
     "semantic_hash": ""
   },
   "docs/IMPORT.md": {
-    "mtime": 1798319243.249573,
-    "seen": 1798326692.7224736,
+    "mtime": 1798375541.3299675,
+    "seen": 1798376522.3525078,
     "ast_hash": "7aa91fccb2a22921b4a6ee46e98f8f9a",
     "semantic_hash": ""
   },
@@ -7056,8 +7056,8 @@
     "semantic_hash": ""
   },
   "docs/EMBEDDINGS.md": {
-    "mtime": 1798319243.2473674,
-    "seen": 1798326692.72183,
+    "mtime": 1798375541.3279583,
+    "seen": 1798376522.3524299,
     "ast_hash": "fdc9153fbf818fb25c0301b22b59fee0",
     "semantic_hash": ""
   },
@@ -7332,14 +7332,14 @@
     "semantic_hash": ""
   },
   ".github/workflows/checks.yml": {
-    "mtime": 1798365268.644335,
-    "seen": 1798365866.2411416,
+    "mtime": 1798375540.6736343,
+    "seen": 1798376522.1669998,
     "ast_hash": "d957029c736e2900b1a27a5b1674143b",
     "semantic_hash": ""
   },
   ".github/workflows/graphify-refresh-main.yml": {
-    "mtime": 1798348139.1560867,
-    "seen": 1798348191.8073187,
+    "mtime": 1798375540.674639,
+    "seen": 1798376522.1670032,
     "ast_hash": "0dd51a822efccc6d2605a6c23f6921f3",
     "semantic_hash": ""
   },
@@ -7452,9 +7452,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/local_audio/managed/download_identity.rs": {
-    "mtime": 1798366388.4568467,
-    "seen": 1798366448.9767973,
-    "ast_hash": "f83a8c88760d9bc4d3bb59135645914f",
+    "mtime": 1798375540.7267475,
+    "seen": 1798376522.199889,
+    "ast_hash": "037b40889d9f7af14a05515c93c23d8e",
     "semantic_hash": ""
   },
   "apps/client/src/features/ai-admin/index.ts": {
@@ -7470,8 +7470,8 @@
     "semantic_hash": ""
   },
   "apps/client/src/features/ai-admin/ui/AiAdminSettings.vue": {
-    "mtime": 1798314286.1407142,
-    "seen": 1798326692.47079,
+    "mtime": 1798375540.7361803,
+    "seen": 1798376522.2148597,
     "ast_hash": "cdb0ffb8f8c0a8237b0fbea5dd6d28b3",
     "semantic_hash": ""
   },
@@ -7956,8 +7956,8 @@
     "semantic_hash": ""
   },
   "scripts/benchmark-recommendations.py": {
-    "mtime": 1798319243.2626557,
-    "seen": 1798326692.6973665,
+    "mtime": 1798375541.5671768,
+    "seen": 1798376522.3397386,
     "ast_hash": "8be155c7c9399c83e871cf7575b85c70",
     "semantic_hash": ""
   },
@@ -8298,14 +8298,14 @@
     "semantic_hash": ""
   },
   "AGENTS.md": {
-    "mtime": 1798348139.154025,
-    "seen": 1798348192.6812627,
+    "mtime": 1798375540.676147,
+    "seen": 1798376522.3507822,
     "ast_hash": "111210f2835655cdba9b593b3e5ef089",
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1798348139.155053,
-    "seen": 1798348192.6812668,
+    "mtime": 1798375540.677181,
+    "seen": 1798376522.3507843,
     "ast_hash": "cb5479fc3bdd533db11f15e69dcd3bae",
     "semantic_hash": ""
   },
@@ -8334,8 +8334,8 @@
     "semantic_hash": ""
   },
   "docs/ACCEPTANCE_CRITERIA.md": {
-    "mtime": 1798314286.205523,
-    "seen": 1798326692.720173,
+    "mtime": 1798375541.3157709,
+    "seen": 1798376522.3517463,
     "ast_hash": "16d6fdf9864a7349d8943ad809a82184",
     "semantic_hash": ""
   },
@@ -8346,14 +8346,14 @@
     "semantic_hash": ""
   },
   "docs/API.md": {
-    "mtime": 1798314286.205523,
-    "seen": 1798326692.7203088,
-    "ast_hash": "dc66cbd41e829c46c59ec0544d8bd721",
+    "mtime": 1798378028.9492998,
+    "seen": 1798378404.4414756,
+    "ast_hash": "6e271e90c749719767d1838a9d39a326",
     "semantic_hash": ""
   },
   "docs/ARCHITECTURE.md": {
-    "mtime": 1798348139.1566017,
-    "seen": 1798348192.6861136,
+    "mtime": 1798375541.3198562,
+    "seen": 1798376522.3518598,
     "ast_hash": "c1f275b4e5809c58a69675e4e8148916",
     "semantic_hash": ""
   },
@@ -8382,20 +8382,20 @@
     "semantic_hash": ""
   },
   "docs/DATABASE_SERVER.md": {
-    "mtime": 1798322515.666863,
-    "seen": 1798326692.7214234,
-    "ast_hash": "fd6d54808e544e3ebca872f95dd92e4c",
+    "mtime": 1798378028.9452293,
+    "seen": 1798378404.443021,
+    "ast_hash": "25517e95448c209f59b4c3362bccd54b",
     "semantic_hash": ""
   },
   "docs/DECISIONS.md": {
-    "mtime": 1798319243.2453375,
-    "seen": 1798326692.7214248,
+    "mtime": 1798375541.3233829,
+    "seen": 1798376522.3523462,
     "ast_hash": "9379ada8d3560e5ce39e1a3237e4e445",
     "semantic_hash": ""
   },
   "docs/DEPLOYMENT.md": {
-    "mtime": 1798319243.2468557,
-    "seen": 1798326692.7214262,
+    "mtime": 1798375541.324892,
+    "seen": 1798376522.3523471,
     "ast_hash": "763257b47be92d1ddb7a0a02cbec9fb4",
     "semantic_hash": ""
   },
@@ -8412,9 +8412,9 @@
     "semantic_hash": ""
   },
   "docs/FRONTEND_ARCHITECTURE.md": {
-    "mtime": 1798160049.4164338,
-    "seen": 1798272389.0638072,
-    "ast_hash": "96dec42fd679b2a77c96b360af6d64ad",
+    "mtime": 1798375541.3279583,
+    "seen": 1798376522.3525057,
+    "ast_hash": "0ce03a81ea37a492031fc57ae7e87625",
     "semantic_hash": ""
   },
   "docs/LISTENING_STATS.md": {
@@ -8424,8 +8424,8 @@
     "semantic_hash": ""
   },
   "docs/LYRICS.md": {
-    "mtime": 1798360769.771942,
-    "seen": 1798365867.0856185,
+    "mtime": 1798375541.3309891,
+    "seen": 1798376522.3525865,
     "ast_hash": "721256f937de9e14f1e8cfed2f857f60",
     "semantic_hash": ""
   },
@@ -8436,8 +8436,8 @@
     "semantic_hash": ""
   },
   "docs/MOBILE.md": {
-    "mtime": 1798317522.7719655,
-    "seen": 1798326692.7228005,
+    "mtime": 1798375541.334531,
+    "seen": 1798376522.3526742,
     "ast_hash": "1a7753dee3538caa1f23906a7170061c",
     "semantic_hash": ""
   },
@@ -8472,14 +8472,14 @@
     "semantic_hash": ""
   },
   "docs/README.md": {
-    "mtime": 1798348139.158846,
-    "seen": 1798348192.6969438,
+    "mtime": 1798375541.3377268,
+    "seen": 1798376522.3530836,
     "ast_hash": "53999694aa1961cdd832cd9aec87f74f",
     "semantic_hash": ""
   },
   "docs/RECOMMENDATIONS.md": {
-    "mtime": 1798322515.66837,
-    "seen": 1798326692.72365,
+    "mtime": 1798375541.3402877,
+    "seen": 1798376522.3530853,
     "ast_hash": "40624bf0d987ff02148f1b3584274b9e",
     "semantic_hash": ""
   },
@@ -8496,8 +8496,8 @@
     "semantic_hash": ""
   },
   "docs/REPORT.md": {
-    "mtime": 1798348139.1598759,
-    "seen": 1798348192.6979632,
+    "mtime": 1798375541.3418076,
+    "seen": 1798376522.353399,
     "ast_hash": "ee3094ce73e1accb48c81903ebd9b16f",
     "semantic_hash": ""
   },
@@ -8508,8 +8508,8 @@
     "semantic_hash": ""
   },
   "docs/ROADMAP.md": {
-    "mtime": 1798348139.1603901,
-    "seen": 1798348192.6982877,
+    "mtime": 1798375541.342815,
+    "seen": 1798376522.3535147,
     "ast_hash": "ee3077c26aa9ade215c7993dceaa9176",
     "semantic_hash": ""
   },
@@ -8526,8 +8526,8 @@
     "semantic_hash": ""
   },
   "docs/SERVER.md": {
-    "mtime": 1798319243.2562363,
-    "seen": 1798326692.7246294,
+    "mtime": 1798375541.3443224,
+    "seen": 1798376522.353692,
     "ast_hash": "b1196e79fa48e1f5be33bf3ff5b7aeb4",
     "semantic_hash": ""
   },
@@ -8574,15 +8574,15 @@
     "semantic_hash": ""
   },
   "docs/UI_DESKTOP.md": {
-    "mtime": 1798365135.6540856,
-    "seen": 1798365867.0921564,
-    "ast_hash": "3f79bbaf7bad4f47edf676ef6edaf760",
+    "mtime": 1798375541.350391,
+    "seen": 1798376522.3542507,
+    "ast_hash": "a2c39055a0c71352e027eb648ed87f03",
     "semantic_hash": ""
   },
   "docs/UI_MOBILE.md": {
-    "mtime": 1798314286.21312,
-    "seen": 1798326692.7258801,
-    "ast_hash": "5e6dff2fd23579e85132ae217ae39367",
+    "mtime": 1798375541.3530567,
+    "seen": 1798376522.3543544,
+    "ast_hash": "dfe8abf092090804d15ada207d760e24",
     "semantic_hash": ""
   },
   "docs/USER_FLOWS.md": {
@@ -8592,8 +8592,8 @@
     "semantic_hash": ""
   },
   "docs/WEEKLY_RELEASES.md": {
-    "mtime": 1798322515.6693735,
-    "seen": 1798326692.726007,
+    "mtime": 1798375541.3540812,
+    "seen": 1798376522.3544347,
     "ast_hash": "1fe6463eba55bd8c7e2d3c28ca8890fc",
     "semantic_hash": ""
   },
@@ -8706,8 +8706,8 @@
     "semantic_hash": ""
   },
   "apps/client/e2e/storage-local-import.spec.ts": {
-    "mtime": 1798314286.1267316,
-    "seen": 1798326692.3982143,
+    "mtime": 1798375540.686854,
+    "seen": 1798376522.1716578,
     "ast_hash": "67cdedf4121e26851986a5bc5ff8d574",
     "semantic_hash": ""
   },
@@ -9090,8 +9090,8 @@
     "semantic_hash": ""
   },
   "apps/client/e2e/ambient-background.spec.ts": {
-    "mtime": 1798314286.1221373,
-    "seen": 1798326692.391041,
+    "mtime": 1798375540.678689,
+    "seen": 1798376522.1676488,
     "ast_hash": "2cd7339dcb8d6dd807c73c81ceb8d5a1",
     "semantic_hash": ""
   },
@@ -9150,14 +9150,14 @@
     "semantic_hash": ""
   },
   "apps/client/src/shared/background/index.ts": {
-    "mtime": 1798365268.661516,
-    "seen": 1798365866.5358887,
+    "mtime": 1798375540.7753747,
+    "seen": 1798376522.234495,
     "ast_hash": "301a7919a50a4c5245a5bb96eaa7d508",
     "semantic_hash": ""
   },
   "apps/client/src/shared/platform/ambient-background.ts": {
-    "mtime": 1798365268.6671662,
-    "seen": 1798365866.5384433,
+    "mtime": 1798375540.780924,
+    "seen": 1798376522.2349222,
     "ast_hash": "0d97df941fb4fc219ec5d1752183c701",
     "semantic_hash": ""
   },
@@ -9168,8 +9168,8 @@
     "semantic_hash": ""
   },
   "apps/client/src/shared/ui/UiAmbientBackground.vue": {
-    "mtime": 1798314286.1831684,
-    "seen": 1798326692.5153995,
+    "mtime": 1798375540.78566,
+    "seen": 1798376522.2393634,
     "ast_hash": "7337fc017c5051f11027d006d24bd47e",
     "semantic_hash": ""
   },
@@ -9192,14 +9192,14 @@
     "semantic_hash": ""
   },
   "apps/client/src/widgets/preferences-panel/ui/BackgroundSettings.vue": {
-    "mtime": 1798314286.1878304,
-    "seen": 1798326692.5359097,
+    "mtime": 1798375540.8558624,
+    "seen": 1798376522.2497678,
     "ast_hash": "458ddfa8a0fe230000c5df516fd5f68a",
     "semantic_hash": ""
   },
   "apps/client/tests/ambient-background.test.ts": {
-    "mtime": 1798365268.670254,
-    "seen": 1798365866.6090977,
+    "mtime": 1798375540.8906162,
+    "seen": 1798376522.2502737,
     "ast_hash": "9abfb4a294472e17cb91feed09d760db",
     "semantic_hash": ""
   },
@@ -9222,14 +9222,14 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/background_artwork.rs": {
-    "mtime": 1798365268.6520524,
-    "seen": 1798365866.3365822,
+    "mtime": 1798375540.705943,
+    "seen": 1798376522.1919606,
     "ast_hash": "1d0039858198ad8d08ca47bbf8ea6077",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/background_artwork/cache.rs": {
-    "mtime": 1798365268.6525643,
-    "seen": 1798365866.3365853,
+    "mtime": 1798375540.705943,
+    "seen": 1798376522.1919627,
     "ast_hash": "cc1f8c8e46f6b552082896b8154548b8",
     "semantic_hash": ""
   },
@@ -9366,8 +9366,8 @@
     "semantic_hash": ""
   },
   "apps/client/e2e/artwork-queue.spec.ts": {
-    "mtime": 1798365268.645881,
-    "seen": 1798365866.2503197,
+    "mtime": 1798375540.6837955,
+    "seen": 1798376522.1684332,
     "ast_hash": "7eea0bb67d6f92f3047943b70887a1b6",
     "semantic_hash": ""
   },
@@ -9378,20 +9378,20 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/background_artwork/download_intents.rs": {
-    "mtime": 1798365268.653588,
-    "seen": 1798365866.3365877,
+    "mtime": 1798375540.7079673,
+    "seen": 1798376522.1919644,
     "ast_hash": "41fe566d56cc9587f610e72d084509c8",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/background_artwork/queue.rs": {
-    "mtime": 1798365268.6551218,
-    "seen": 1798365866.3369505,
+    "mtime": 1798375540.7084816,
+    "seen": 1798376522.1920984,
     "ast_hash": "3912944cdb21fa70166379f90bf4942c",
     "semantic_hash": ""
   },
   "apps/client/src/features/manage-downloads/ui/DownloadArtworkPanel.vue": {
-    "mtime": 1798365268.6589541,
-    "seen": 1798365866.4566486,
+    "mtime": 1798375540.739775,
+    "seen": 1798376522.220578,
     "ast_hash": "ffbc38a78f24c8b8e527664aa07cc432",
     "semantic_hash": ""
   },
@@ -9408,9 +9408,9 @@
     "semantic_hash": ""
   },
   "packages/native-music/src/flacora.rs": {
-    "mtime": 1798348005.2741992,
-    "seen": 1798348052.5730724,
-    "ast_hash": "9778cdf1e1b0e19f2b06a7d3a04991c3",
+    "mtime": 1798375541.5549812,
+    "seen": 1798376522.332458,
+    "ast_hash": "56ed81619cda5174abf08fb4efde559b",
     "semantic_hash": ""
   },
   "packages/native-music/src/flacora/manifest.rs": {
@@ -9432,8 +9432,8 @@
     "semantic_hash": ""
   },
   "packages/native-music/src/flacora/tests.rs": {
-    "mtime": 1798347905.2505262,
-    "seen": 1798348052.5748858,
+    "mtime": 1798375541.556548,
+    "seen": 1798376522.3327992,
     "ast_hash": "5aa061f06d681e9e2198894eaafc506b",
     "semantic_hash": ""
   },
@@ -9492,8 +9492,8 @@
     "semantic_hash": ""
   },
   "apps/server/tests/admin_jobs/storage_diagnostics.rs": {
-    "mtime": 1798309020.1943357,
-    "seen": 1798309646.4532833,
+    "mtime": 1798375541.3091056,
+    "seen": 1798376522.3146727,
     "ast_hash": "631737d7e2d6e4f60f9c95c6a011c849",
     "semantic_hash": ""
   },
@@ -9504,32 +9504,32 @@
     "semantic_hash": ""
   },
   "docs/ANDROID_PLAN.md": {
-    "mtime": 1798314286.205523,
-    "seen": 1798326692.7203069,
+    "mtime": 1798375541.3178034,
+    "seen": 1798376522.3518555,
     "ast_hash": "6ec389b54e1cd24dfbfbfbca6222288e",
     "semantic_hash": ""
   },
   "apps/client/e2e/android-ambient.spec.ts": {
-    "mtime": 1798314286.1226487,
-    "seen": 1798326692.3912103,
-    "ast_hash": "01c2998b9bed3fb1129e5be5ce866239",
+    "mtime": 1798375540.6797183,
+    "seen": 1798376522.1677692,
+    "ast_hash": "2db96f89e1a8021a4d179d9aa50d7e64",
     "semantic_hash": ""
   },
   "apps/client/e2e/android-downloads.spec.ts": {
-    "mtime": 1798314286.1226487,
-    "seen": 1798326692.3912117,
+    "mtime": 1798375540.6802256,
+    "seen": 1798376522.1677709,
     "ast_hash": "e4d8210f776e0c7d3342c8f56cbb9ad8",
     "semantic_hash": ""
   },
   "apps/client/e2e/android-foundation.spec.ts": {
-    "mtime": 1798314286.1236522,
-    "seen": 1798326692.3912137,
+    "mtime": 1798375540.680734,
+    "seen": 1798376522.1677732,
     "ast_hash": "94c6147196f875305cbdbbdf99e07eda",
     "semantic_hash": ""
   },
   "apps/client/e2e/android-player.spec.ts": {
-    "mtime": 1798314286.1252186,
-    "seen": 1798326692.391217,
+    "mtime": 1798375540.6817558,
+    "seen": 1798376522.1677773,
     "ast_hash": "149a96a5dd819a72d8c83842f6013d08",
     "semantic_hash": ""
   },
@@ -9552,8 +9552,8 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/gen/android/app/build.gradle.kts": {
-    "mtime": 1798317522.7719655,
-    "seen": 1798326692.4009907,
+    "mtime": 1798375540.692088,
+    "seen": 1798376522.173693,
     "ast_hash": "4520d1d6904c69d0d9524fec1760be82",
     "semantic_hash": ""
   },
@@ -9564,14 +9564,14 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/gen/android/app/src/androidTest/java/app/meowwave/client/AmbientNativeUiTest.kt": {
-    "mtime": 1798324664.8675404,
-    "seen": 1798326692.4011545,
+    "mtime": 1798375540.6935964,
+    "seen": 1798376522.1738527,
     "ast_hash": "5f2aa71b53e4452611c6e0db4e4c9537",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/gen/android/app/src/androidTest/java/app/meowwave/client/DownloadNativeTest.kt": {
-    "mtime": 1798314286.1292646,
-    "seen": 1798326692.401296,
+    "mtime": 1798375540.6946015,
+    "seen": 1798376522.1740515,
     "ast_hash": "3155e6df0d8913977f31f9176c5278e2",
     "semantic_hash": ""
   },
@@ -9672,8 +9672,8 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/gen/android/app/src/main/java/app/meowwave/client/DownloadStore.kt": {
-    "mtime": 1798314286.1302967,
-    "seen": 1798326692.403967,
+    "mtime": 1798375540.6956754,
+    "seen": 1798376522.175836,
     "ast_hash": "0bc4306ef68b2c37bb503e153f56782f",
     "semantic_hash": ""
   },
@@ -9684,14 +9684,14 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/gen/android/app/src/main/java/app/meowwave/client/DownloadWorker.kt": {
-    "mtime": 1798314286.130806,
-    "seen": 1798326692.404114,
+    "mtime": 1798375540.6956754,
+    "seen": 1798376522.175937,
     "ast_hash": "f5b633d8bae98a1d84cda491c3a3e848",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/gen/android/app/src/main/java/app/meowwave/client/MainActivity.kt": {
-    "mtime": 1798314286.131318,
-    "seen": 1798326692.4041157,
+    "mtime": 1798375540.6961906,
+    "seen": 1798376522.1759388,
     "ast_hash": "f31214de650e8e9283249e02089fd8f2",
     "semantic_hash": ""
   },
@@ -9852,8 +9852,8 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/android_account/playback_bridge.rs": {
-    "mtime": 1798314286.1323378,
-    "seen": 1798326692.421249,
+    "mtime": 1798375540.699744,
+    "seen": 1798376522.1863954,
     "ast_hash": "d9cc8154b2cfa9541bdaeead829a766a",
     "semantic_hash": ""
   },
@@ -9864,14 +9864,14 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/android_account_core.rs": {
-    "mtime": 1798314286.133343,
-    "seen": 1798326692.4213974,
+    "mtime": 1798375540.7002475,
+    "seen": 1798376522.1864908,
     "ast_hash": "c6c7c46d259eca3975d2ab486a037d88",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/android_account_core/downloads.rs": {
-    "mtime": 1798314286.134566,
-    "seen": 1798326692.4213989,
+    "mtime": 1798375540.7002475,
+    "seen": 1798376522.1864922,
     "ast_hash": "00dd349b35ac34d69eaeb9cab5a98efa",
     "semantic_hash": ""
   },
@@ -9888,8 +9888,8 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/android_account_core/playback.rs": {
-    "mtime": 1798314286.1360822,
-    "seen": 1798326692.4223282,
+    "mtime": 1798375540.7022686,
+    "seen": 1798376522.1866617,
     "ast_hash": "afd5103b99879b74417b34e73fd3d3ac",
     "semantic_hash": ""
   },
@@ -9936,8 +9936,8 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/android_account_core/sync/personal.rs": {
-    "mtime": 1798314286.1375942,
-    "seen": 1798326692.4242373,
+    "mtime": 1798375540.7022686,
+    "seen": 1798376522.1872497,
     "ast_hash": "413f7d0d60ab6c47a76cc948ce6dd77a",
     "semantic_hash": ""
   },
@@ -9966,8 +9966,8 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/android_account_core/sync/tests/personal_requests.rs": {
-    "mtime": 1798314286.138191,
-    "seen": 1798326692.4248004,
+    "mtime": 1798375540.703779,
+    "seen": 1798376522.1877568,
     "ast_hash": "2941b578c01a9dad3cb3fe92dbffc19a",
     "semantic_hash": ""
   },
@@ -10032,8 +10032,8 @@
     "semantic_hash": ""
   },
   "apps/client/src/app/android-main.ts": {
-    "mtime": 1798314286.1397066,
-    "seen": 1798326692.4669337,
+    "mtime": 1798375540.735669,
+    "seen": 1798376522.2117288,
     "ast_hash": "1e287e13aa007522b5932642d7f15fc0",
     "semantic_hash": ""
   },
@@ -10080,8 +10080,8 @@
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/model/useAndroidDownloads.ts": {
-    "mtime": 1798314286.1545296,
-    "seen": 1798326692.4942372,
+    "mtime": 1798375540.7505703,
+    "seen": 1798376522.2275567,
     "ast_hash": "69e76d6fdcb43d9b2b723ac38182e56b",
     "semantic_hash": ""
   },
@@ -10098,122 +10098,122 @@
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/ui/AndroidAccountSettings.vue": {
-    "mtime": 1798314286.1560872,
-    "seen": 1798326692.4945076,
+    "mtime": 1798375540.7515748,
+    "seen": 1798376522.2277226,
     "ast_hash": "f7a66e00a7ff958cea1334749251c71c",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/ui/AndroidCatalogCollection.vue": {
-    "mtime": 1798314286.1576037,
-    "seen": 1798326692.4945126,
+    "mtime": 1798375540.7525928,
+    "seen": 1798376522.2277277,
     "ast_hash": "2e563324974d33be87b86ac465046c51",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/ui/AndroidDownloadsPanel.vue": {
-    "mtime": 1798314286.1601467,
-    "seen": 1798326692.4945154,
+    "mtime": 1798375540.7525928,
+    "seen": 1798376522.2277305,
     "ast_hash": "1abff8838a8ed19b947af33138b81762",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/ui/AndroidFoundationPage.vue": {
-    "mtime": 1798314286.1606643,
-    "seen": 1798326692.4945168,
+    "mtime": 1798375540.7541049,
+    "seen": 1798376522.2277315,
     "ast_hash": "949c591cd41dd5929fb78f175304e9d9",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/ui/AndroidListeningPage.vue": {
-    "mtime": 1798314286.162213,
-    "seen": 1798326692.494519,
+    "mtime": 1798375540.7551222,
+    "seen": 1798376522.2277339,
     "ast_hash": "3c2bb1d6a39c4ce5d9f80b241e35e1a6",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/ui/AndroidLyricsPage.vue": {
-    "mtime": 1798314286.1627252,
-    "seen": 1798326692.4945207,
+    "mtime": 1798375540.7551222,
+    "seen": 1798376522.227735,
     "ast_hash": "9b7adde3854cc48268149d912f894078",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/ui/AndroidMobileCover.vue": {
-    "mtime": 1798314286.1632369,
-    "seen": 1798326692.4945247,
+    "mtime": 1798375540.7566373,
+    "seen": 1798376522.2277393,
     "ast_hash": "34fb154e6a67860f7c5612607c015186",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/ui/AndroidMobilePlayer.vue": {
-    "mtime": 1798314286.1632369,
-    "seen": 1798326692.4945261,
+    "mtime": 1798375540.757643,
+    "seen": 1798376522.2277405,
     "ast_hash": "1cf6916001eca7f0adbf32bd745882e9",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/ui/AndroidMobileQueue.vue": {
-    "mtime": 1798314286.1647475,
-    "seen": 1798326692.4945269,
+    "mtime": 1798375540.7581465,
+    "seen": 1798376522.2277415,
     "ast_hash": "26ec5539d898a18ace1e75e6618562e2",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/ui/AndroidMobileSearch.vue": {
-    "mtime": 1798314286.165752,
-    "seen": 1798326692.494528,
+    "mtime": 1798375540.7581465,
+    "seen": 1798376522.2277424,
     "ast_hash": "c32e19bb5d3d1ec947a25f3598957322",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/ui/AndroidMobileShell.vue": {
-    "mtime": 1798314286.165752,
-    "seen": 1798326692.494529,
+    "mtime": 1798375540.7591515,
+    "seen": 1798376522.2277431,
     "ast_hash": "a915a29dbf4bc70cf2e55940fc857be0",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/ui/AndroidMobileTracks.vue": {
-    "mtime": 1798314286.1673832,
-    "seen": 1798326692.4945302,
+    "mtime": 1798375540.7596555,
+    "seen": 1798376522.2277446,
     "ast_hash": "852f70ebc14fd2edbf9418e4bd0c9fd1",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/ui/AndroidPersonalLibrary.vue": {
-    "mtime": 1798314286.1679912,
-    "seen": 1798326692.4945312,
+    "mtime": 1798375540.7601588,
+    "seen": 1798376522.2277455,
     "ast_hash": "796e5ce5a146b98fb2a5e591bdb9a24a",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/ui/AndroidPlayerPanel.vue": {
-    "mtime": 1798314286.1685028,
-    "seen": 1798326692.4945378,
+    "mtime": 1798375540.7601588,
+    "seen": 1798376522.2277465,
     "ast_hash": "cbeb72b0ff56c9c0c783d3a62c9b6907",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/ui/AndroidPlaylistPage.vue": {
-    "mtime": 1798314286.1695259,
-    "seen": 1798326692.494539,
-    "ast_hash": "1a1d9f4f404f181d92c3321f3eb0351c",
+    "mtime": 1798375540.7611623,
+    "seen": 1798376522.227748,
+    "ast_hash": "19ec3db432debd89d02485f44b116a46",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/ui/AndroidRecommendationPage.vue": {
-    "mtime": 1798314286.1695259,
-    "seen": 1798326692.4945416,
+    "mtime": 1798375540.7621753,
+    "seen": 1798376522.2277498,
     "ast_hash": "953747eb9203e3a4537dada0f4654687",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/ui/AndroidRecommendationsHome.vue": {
-    "mtime": 1798314286.1705306,
-    "seen": 1798326692.4945428,
+    "mtime": 1798375540.762688,
+    "seen": 1798376522.2277515,
     "ast_hash": "2b062c92bf00dd2b5d549d754c302f55",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/ui/AndroidSavedShelf.vue": {
-    "mtime": 1798314286.1710343,
-    "seen": 1798326692.4945436,
+    "mtime": 1798375540.7631946,
+    "seen": 1798376522.2277527,
     "ast_hash": "6757608519ad6793ca9f3c556b57a3b2",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/ui/AndroidSyncConflicts.vue": {
-    "mtime": 1798314286.1725721,
-    "seen": 1798326692.4945483,
+    "mtime": 1798375540.7652209,
+    "seen": 1798376522.2277572,
     "ast_hash": "467c20b02f254d31ab8f786824e6398a",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/ui/AndroidTrackActions.vue": {
-    "mtime": 1798314286.173085,
-    "seen": 1798326692.4945493,
+    "mtime": 1798375540.7652209,
+    "seen": 1798376522.2277586,
     "ast_hash": "4cd2589e2812f3bc2c3ad42642710e69",
     "semantic_hash": ""
   },
@@ -10236,8 +10236,8 @@
     "semantic_hash": ""
   },
   "apps/client/src/shared/platform/android-downloads.ts": {
-    "mtime": 1798314286.1801503,
-    "seen": 1798326692.5087297,
+    "mtime": 1798375540.780924,
+    "seen": 1798376522.2351747,
     "ast_hash": "d60647eb7cfaedc32dad98d8df341e36",
     "semantic_hash": ""
   },
@@ -10338,8 +10338,8 @@
     "semantic_hash": ""
   },
   "scripts/android-smoke-test.sh": {
-    "mtime": 1798317522.7757053,
-    "seen": 1798326692.6972306,
+    "mtime": 1798375541.566173,
+    "seen": 1798376522.3396592,
     "ast_hash": "064c1ed25e903115573ff6fd32abc8ba",
     "semantic_hash": ""
   },
@@ -14508,9 +14508,9 @@
     "semantic_hash": ""
   },
   "apps/client/e2e/playlist-pagination.spec.ts": {
-    "mtime": 1798160049.3442976,
-    "seen": 1798272389.061635,
-    "ast_hash": "4be401eaed90e836eabc7b1c5d1d8e1e",
+    "mtime": 1798375540.685338,
+    "seen": 1798376522.1704314,
+    "ast_hash": "55f16031931d4f3859183fffe1c5956a",
     "semantic_hash": ""
   },
   "apps/client/e2e/playlist-track-cover.spec.ts": {
@@ -15042,9 +15042,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/downloads/windows/storage_wait.rs": {
-    "mtime": 1798351369.6270232,
-    "seen": 1798351424.0820894,
-    "ast_hash": "10a903a6d450273f48b89fa6e75f5987",
+    "mtime": 1798375540.7123072,
+    "seen": 1798376522.1933494,
+    "ast_hash": "55988ac213c6b880b418c879a0a736d4",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/catalog/storage/external.rs": {
@@ -15054,9 +15054,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/catalog/storage/transfer.rs": {
-    "mtime": 1798367791.7501204,
-    "seen": 1798367866.7109892,
-    "ast_hash": "de761fc59e34bd0f10ae28dd9a63ae52",
+    "mtime": 1798375540.717897,
+    "seen": 1798376522.1973202,
+    "ast_hash": "72d4129f6cb2fa41cf89e60c2cbaa78a",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/catalog/storage/transfer/tests.rs": {
@@ -15066,9 +15066,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/local_audio/auto_download/storage_discovery.rs": {
-    "mtime": 1798366388.4629169,
-    "seen": 1798366448.9729068,
-    "ast_hash": "1f2740cd4717fac8342aa77da29f60e9",
+    "mtime": 1798375540.7241828,
+    "seen": 1798376522.1991792,
+    "ast_hash": "8b46d8fb1a11f672a2e6d031fe971386",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/local_audio/storage_requests.rs": {
@@ -15090,14 +15090,14 @@
     "semantic_hash": ""
   },
   "apps/client/src/features/manage-storage/ui/StorageJobList.vue": {
-    "mtime": 1798314286.1488512,
-    "seen": 1798326692.4856272,
+    "mtime": 1798375540.7454479,
+    "seen": 1798376522.2224407,
     "ast_hash": "d7811a8a9f3f823f3bfdbe3dfa3d6fe5",
     "semantic_hash": ""
   },
   "apps/client/src/features/manage-storage/ui/StorageNodeDiagnostics.vue": {
-    "mtime": 1798314286.1498559,
-    "seen": 1798326692.4856286,
+    "mtime": 1798375540.7459598,
+    "seen": 1798376522.2224443,
     "ast_hash": "77f720d67ecc1fff6bcbe80d344c2ac5",
     "semantic_hash": ""
   },
@@ -16122,8 +16122,8 @@
     "semantic_hash": ""
   },
   "apps/server/src/storage_coordination/complete/discover.rs": {
-    "mtime": 1798314286.200233,
-    "seen": 1798326692.6391654,
+    "mtime": 1798375541.3018606,
+    "seen": 1798376522.30649,
     "ast_hash": "1e78f7e6be2495144dea08f55bd4d86e",
     "semantic_hash": ""
   },
@@ -16200,8 +16200,8 @@
     "semantic_hash": ""
   },
   "apps/server/tests/admin_jobs/storage_download_status.rs": {
-    "mtime": 1798314286.2034833,
-    "seen": 1798326692.6519656,
+    "mtime": 1798375541.3106198,
+    "seen": 1798376522.3146763,
     "ast_hash": "5a293faa67c76c2d17ba50a84b68b7d7",
     "semantic_hash": ""
   },
@@ -16242,9 +16242,9 @@
     "semantic_hash": ""
   },
   "apps/server/tests/admin_jobs/storage_workers/search_dispatch.rs": {
-    "mtime": 1798352118.205436,
-    "seen": 1798352236.1422586,
-    "ast_hash": "1bb185d6c94ac7547dde99b2be8895e9",
+    "mtime": 1798375541.3116252,
+    "seen": 1798376522.3160374,
+    "ast_hash": "f01deb7039dbf8ca277e11ce49977840",
     "semantic_hash": ""
   },
   "apps/storage/src/dependencies.rs": {
@@ -16290,14 +16290,14 @@
     "semantic_hash": ""
   },
   "apps/storage/src/worker/sources/audio.rs": {
-    "mtime": 1798347905.0463226,
-    "seen": 1798348052.5454297,
+    "mtime": 1798375541.3147557,
+    "seen": 1798376522.3263724,
     "ast_hash": "5483c6e72215c8768d609b5c86972849",
     "semantic_hash": ""
   },
   "scripts/storage/smoke-external-worker.py": {
-    "mtime": 1798319243.2648444,
-    "seen": 1798326692.700882,
+    "mtime": 1798375541.5785916,
+    "seen": 1798376522.3403404,
     "ast_hash": "73d790b8b5efde3dd51650fe5f3b7c5c",
     "semantic_hash": ""
   },
@@ -16320,9 +16320,9 @@
     "semantic_hash": ""
   },
   "apps/client/e2e/storage-monochrome-challenge.spec.ts": {
-    "mtime": 1798309246.2371922,
-    "seen": 1798309646.4516413,
-    "ast_hash": "e2a063d8082b70d6e823a17435213b83",
+    "mtime": 1798376481.5676305,
+    "seen": 1798376522.1716616,
+    "ast_hash": "568fe01cf81e3dc4532b5e90ae5f1dc0",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/gen/android/app/src/androidTest/java/app/meowwave/client/Api29EmulatorRuntimeTest.kt": {
@@ -16332,26 +16332,26 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/downloads/queue_status.rs": {
-    "mtime": 1798351322.6852734,
-    "seen": 1798351424.080694,
-    "ast_hash": "4cc4ad857b2964f090ee4c3e8214eaff",
+    "mtime": 1798376382.3658073,
+    "seen": 1798376522.1926188,
+    "ast_hash": "27bb8eaa424599f9481ccf369c2c3836",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/local_audio/auto_download/manual/queue.rs": {
-    "mtime": 1798282548.279999,
-    "seen": 1798293815.5696287,
-    "ast_hash": "f00d24b90b19bf8ec337e823250c2872",
+    "mtime": 1798376382.3652978,
+    "seen": 1798376522.1991737,
+    "ast_hash": "8f3f9db261fc69764c041669b281d53b",
     "semantic_hash": ""
   },
   "apps/client/src/features/manage-downloads/model/useStorageMonochromeChallenge.ts": {
-    "mtime": 1798309087.89872,
-    "seen": 1798309646.452162,
+    "mtime": 1798375540.7377217,
+    "seen": 1798376522.2201517,
     "ast_hash": "21465c92b0605db42fa25c709f53e314",
     "semantic_hash": ""
   },
   "apps/client/tests/storage-monochrome-challenge.test.ts": {
-    "mtime": 1798309151.7718,
-    "seen": 1798309646.4526403,
+    "mtime": 1798375540.9430418,
+    "seen": 1798376522.2594678,
     "ast_hash": "872871a6f951846c7ca0a7d6fd7f2c31",
     "semantic_hash": ""
   },
@@ -16404,14 +16404,14 @@
     "semantic_hash": ""
   },
   "packages/native-music/src/flacora/tests/duration.rs": {
-    "mtime": 1798347905.2515318,
-    "seen": 1798348052.5753026,
+    "mtime": 1798375541.5580814,
+    "seen": 1798376522.3329022,
     "ast_hash": "f544edb16e290906a58dc128f5f9d900",
     "semantic_hash": ""
   },
   "packages/native-music/src/flacora/validation.rs": {
-    "mtime": 1798347905.2515318,
-    "seen": 1798348052.575306,
+    "mtime": 1798375541.5590968,
+    "seen": 1798376522.3329039,
     "ast_hash": "47dc9af98ce17d60cea8c590cf456793",
     "semantic_hash": ""
   },
@@ -16482,9 +16482,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/local_audio/auto_download/waiting.rs": {
-    "mtime": 1798351327.84904,
-    "seen": 1798351424.0965915,
-    "ast_hash": "1cabed7df341240b0cf37a62d5e474b8",
+    "mtime": 1798375540.7246983,
+    "seen": 1798376522.199181,
+    "ast_hash": "763eb89772045c05e13d86e3a156e49e",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/local_audio/managed/reconcile.rs": {
@@ -16506,9 +16506,9 @@
     "semantic_hash": ""
   },
   "apps/client/tests/downloads-storage-wait.test.ts": {
-    "mtime": 1798282548.323422,
-    "seen": 1798293815.5702512,
-    "ast_hash": "bae8deae777cb40bda8390390c417ecb",
+    "mtime": 1798376382.3688245,
+    "seen": 1798376522.2534463,
+    "ast_hash": "2cd9296b12b3598b5257e578f81dd808",
     "semantic_hash": ""
   },
   "apps/client/tests/release-download-proof.test.ts": {
@@ -16662,8 +16662,8 @@
     "semantic_hash": ""
   },
   "apps/client/src/widgets/preferences-panel/ui/ProfileDirectoryMoveDialog.vue": {
-    "mtime": 1798314286.1893413,
-    "seen": 1798326692.5359135,
+    "mtime": 1798375540.85688,
+    "seen": 1798376522.2497714,
     "ast_hash": "f5cdc007da92bb46d63f31c241288901",
     "semantic_hash": ""
   },
@@ -16674,369 +16674,387 @@
     "semantic_hash": ""
   },
   "scripts/deploy/backup.py": {
-    "mtime": 1798289446.333619,
-    "seen": 1798293815.5711799,
+    "mtime": 1798375541.5676928,
+    "seen": 1798376522.3398182,
     "ast_hash": "a1723ec409a52f8ce901e31bb5788276",
     "semantic_hash": ""
   },
   "scripts/deploy/build-arm64.sh": {
-    "mtime": 1798292955.9468894,
-    "seen": 1798293815.5711808,
+    "mtime": 1798375541.5687196,
+    "seen": 1798376522.3398204,
     "ast_hash": "d7c86ec5e4d4768e6f0a7972655babad",
     "semantic_hash": ""
   },
   "scripts/deploy/build.py": {
-    "mtime": 1798289446.3361278,
-    "seen": 1798293815.5711818,
+    "mtime": 1798375541.5692368,
+    "seen": 1798376522.3398223,
     "ast_hash": "fe2a4e88499ca51a93399296a3c978ff",
     "semantic_hash": ""
   },
   "scripts/deploy/common.py": {
-    "mtime": 1798289446.33663,
-    "seen": 1798293815.5711825,
+    "mtime": 1798375541.569943,
+    "seen": 1798376522.3398242,
     "ast_hash": "1a3b44414d6230c3992193f1ef7cbb3e",
     "semantic_hash": ""
   },
   "scripts/deploy/connection.example.json": {
-    "mtime": 1798289446.3371332,
-    "seen": 1798293815.5711837,
+    "mtime": 1798375541.569943,
+    "seen": 1798376522.3398256,
     "ast_hash": "bc66ef0b5a744e4098e1e95672fca744",
     "semantic_hash": ""
   },
   "scripts/deploy/guest.py": {
-    "mtime": 1798289446.3499832,
-    "seen": 1798293815.5711844,
+    "mtime": 1798375541.5704532,
+    "seen": 1798376522.3398273,
     "ast_hash": "fd9d30d11534156ba30f05152c24329e",
     "semantic_hash": ""
   },
   "scripts/deploy/host.py": {
-    "mtime": 1798289446.3514898,
-    "seen": 1798293815.571185,
+    "mtime": 1798375541.5709627,
+    "seen": 1798376522.3398285,
     "ast_hash": "caac6d0e164884ed7b1a2ffb2c1c9918",
     "semantic_hash": ""
   },
   "scripts/deploy/install-boot.sh": {
-    "mtime": 1798292955.94841,
-    "seen": 1798293815.5711858,
+    "mtime": 1798375541.5714772,
+    "seen": 1798376522.3398294,
     "ast_hash": "fb183b6754af111d898c106b71ce3888",
     "semantic_hash": ""
   },
   "scripts/deploy/migration.py": {
-    "mtime": 1798289446.3603544,
-    "seen": 1798293815.5711868,
+    "mtime": 1798375541.5714772,
+    "seen": 1798376522.3398306,
     "ast_hash": "0c8838ddfe742521017062e0afc8802c",
     "semantic_hash": ""
   },
   "scripts/deploy/prepare-termux.sh": {
-    "mtime": 1798292955.948925,
-    "seen": 1798293815.5711877,
+    "mtime": 1798375541.5714772,
+    "seen": 1798376522.3398323,
     "ast_hash": "9a8c9eb4fc5ba100725a88a99955aa1d",
     "semantic_hash": ""
   },
   "scripts/deploy/remote.py": {
-    "mtime": 1798289446.370716,
-    "seen": 1798293815.5711884,
+    "mtime": 1798375541.5729907,
+    "seen": 1798376522.3398333,
     "ast_hash": "473108f273abc5c7cab0a3baab9b10cf",
     "semantic_hash": ""
   },
   "scripts/deploy/runtime.example.json": {
-    "mtime": 1798289446.371235,
-    "seen": 1798293815.5711892,
+    "mtime": 1798375541.5729907,
+    "seen": 1798376522.3398345,
     "ast_hash": "ebcf596fdb7a6f249c271ca2dc8b1371",
     "semantic_hash": ""
   },
   "scripts/deploy/runtime.py": {
-    "mtime": 1798289446.3830252,
-    "seen": 1798293815.57119,
+    "mtime": 1798375541.5740204,
+    "seen": 1798376522.3398354,
     "ast_hash": "215a12b6bb4f348289eb2b00f0af7530",
     "semantic_hash": ""
   },
   "scripts/deploy/service_cli.py": {
-    "mtime": 1798326508.567185,
-    "seen": 1798326692.6992705,
+    "mtime": 1798375541.5745316,
+    "seen": 1798376522.339837,
     "ast_hash": "5e1865f22f5231c3abc3b5befefeb54b",
     "semantic_hash": ""
   },
   "scripts/deploy/setup-wsl.sh": {
-    "mtime": 1798292955.9494307,
-    "seen": 1798293815.5711918,
+    "mtime": 1798375541.5750513,
+    "seen": 1798376522.339838,
     "ast_hash": "12a624c1d58e6ba1a12648ad02a117db",
     "semantic_hash": ""
   },
   "scripts/deploy/smoke-arm64.py": {
-    "mtime": 1798326508.7754047,
-    "seen": 1798326692.699466,
+    "mtime": 1798375541.5750513,
+    "seen": 1798376522.339839,
     "ast_hash": "1eded6e262a3de03c6c3229a101a6084",
     "semantic_hash": ""
   },
   "scripts/deploy/smoke-ssh.py": {
-    "mtime": 1798319243.2642066,
-    "seen": 1798326692.6994677,
+    "mtime": 1798375541.5760565,
+    "seen": 1798376522.33984,
     "ast_hash": "8b41df9189094d35c73c226065377bcb",
     "semantic_hash": ""
   },
   "scripts/deploy/supervise.py": {
-    "mtime": 1798289446.4058459,
-    "seen": 1798293815.571194,
+    "mtime": 1798375541.5765603,
+    "seen": 1798376522.3398407,
     "ast_hash": "6a2077b6c0ecd81133a0fe1eb15b2324",
     "semantic_hash": ""
   },
   "scripts/deploy/test_deploy.py": {
-    "mtime": 1798289446.4136412,
-    "seen": 1798293815.5711946,
+    "mtime": 1798375541.577063,
+    "seen": 1798376522.3398418,
     "ast_hash": "af237ee746bfb3c12cf94806c4384951",
     "semantic_hash": ""
   },
   "scripts/deploy/transaction.py": {
-    "mtime": 1798289446.4141495,
-    "seen": 1798293815.5711954,
+    "mtime": 1798375541.5775743,
+    "seen": 1798376522.3398428,
     "ast_hash": "d12b3820243eb75d783ba2ae2cde322d",
     "semantic_hash": ""
   },
   "docs/server-migration.md": {
-    "mtime": 1798326689.10826,
-    "seen": 1798326692.7272897,
+    "mtime": 1798375541.3576896,
+    "seen": 1798376522.3560207,
     "ast_hash": "3bf2480282a717ecec7d7478a0401f68",
     "semantic_hash": ""
   },
   "apps/client/e2e/android-general-settings.spec.ts": {
-    "mtime": 1798314286.1236522,
-    "seen": 1798326692.3912156,
+    "mtime": 1798375540.6817558,
+    "seen": 1798376522.1677756,
     "ast_hash": "1ac54d834fc983afabe52cf0b3e37592",
     "semantic_hash": ""
   },
   "apps/client/e2e/android-sources.spec.ts": {
-    "mtime": 1798314286.1252186,
-    "seen": 1798326692.3912182,
+    "mtime": 1798375540.6817558,
+    "seen": 1798376522.1677794,
     "ast_hash": "90d9fd58f80e0b6a51e82ba443dfe58f",
     "semantic_hash": ""
   },
   "apps/client/e2e/download-dashboard.spec.ts": {
-    "mtime": 1798347971.991834,
-    "seen": 1798348051.8083944,
+    "mtime": 1798375540.684307,
+    "seen": 1798376522.1691043,
     "ast_hash": "6bdda219d33afc25cfc20b778bc00e28",
     "semantic_hash": ""
   },
   "apps/client/e2e/storage-admin-layout.spec.ts": {
-    "mtime": 1798314286.1267316,
-    "seen": 1798326692.3982115,
+    "mtime": 1798375540.685338,
+    "seen": 1798376522.171654,
     "ast_hash": "79134f98670120bc12654d4e85d6c9e1",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/build_yandex.rs": {
-    "mtime": 1798319243.2292833,
-    "seen": 1798326692.4005876,
+    "mtime": 1798375540.6895504,
+    "seen": 1798376522.1734428,
     "ast_hash": "08f2514e5a098c9002a292bc38ac9be3",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/gen/android/app/src/main/java/app/meowwave/client/DownloadSources.kt": {
-    "mtime": 1798314286.129786,
-    "seen": 1798326692.4039645,
+    "mtime": 1798375540.6946015,
+    "seen": 1798376522.1758337,
     "ast_hash": "ba382dacbffa3c4e8a0f0b9b8d9b3975",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/android_account_core/downloads/sources.rs": {
-    "mtime": 1798314286.134566,
-    "seen": 1798326692.4214003,
+    "mtime": 1798375540.7012515,
+    "seen": 1798376522.1864939,
     "ast_hash": "d9c29fbf5b5fba7b7b31b94d4ac99aa0",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/android_account_core/downloads/sources/tests.rs": {
-    "mtime": 1798314286.1360822,
-    "seen": 1798326692.4214017,
+    "mtime": 1798375540.7017548,
+    "seen": 1798376522.1864953,
     "ast_hash": "0b165676e44eb737a9556bbcaaef43fd",
     "semantic_hash": ""
   },
   "apps/client/src/features/manage-downloads/ui/DownloadDashboardLayout.vue": {
-    "mtime": 1798347971.9933496,
-    "seen": 1798348052.0473893,
+    "mtime": 1798375540.7403061,
+    "seen": 1798376522.2205803,
     "ast_hash": "c4ecbb0e2862bb7f6ecfda56d17b42c6",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/model/androidSourcePresentation.ts": {
-    "mtime": 1798314286.1535263,
-    "seen": 1798326692.4939566,
+    "mtime": 1798375540.7479858,
+    "seen": 1798376522.2273722,
     "ast_hash": "97fbb7825504f9002f416477c8a83701",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/model/androidTrackPresentation.ts": {
-    "mtime": 1798314286.1535263,
-    "seen": 1798326692.493959,
+    "mtime": 1798375540.7479858,
+    "seen": 1798376522.2273746,
     "ast_hash": "264e6855159033357623cfa2ea1cfed7",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/model/mobilePlaybackTrack.ts": {
-    "mtime": 1798314286.1545296,
-    "seen": 1798326692.4939601,
+    "mtime": 1798375540.7490609,
+    "seen": 1798376522.2273762,
     "ast_hash": "7306669a62d9960caf36fe304cba8f6a",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/model/useAndroidCustomBackground.ts": {
-    "mtime": 1798314286.1545296,
-    "seen": 1798326692.494235,
+    "mtime": 1798375540.7490609,
+    "seen": 1798376522.2275546,
     "ast_hash": "a53033332b0c21d69c67302108017d9d",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/ui/AndroidAudioSources.vue": {
-    "mtime": 1798314286.1560872,
-    "seen": 1798326692.4945087,
+    "mtime": 1798375540.7520785,
+    "seen": 1798376522.227724,
     "ast_hash": "75e87f9b8b76f74ae698f2c981e4229a",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/ui/AndroidBrowseHome.vue": {
-    "mtime": 1798314286.1560872,
-    "seen": 1798326692.4945107,
+    "mtime": 1798375540.7520785,
+    "seen": 1798376522.2277253,
     "ast_hash": "0d16ff862f0d337b8bc2c0d1e29a60df",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/ui/AndroidDownloadSettings.vue": {
-    "mtime": 1798314286.1591187,
-    "seen": 1798326692.4945142,
+    "mtime": 1798375540.7525928,
+    "seen": 1798376522.2277288,
     "ast_hash": "f0135d69452c900e14ae987642fee517",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/ui/AndroidGeneralSettings.vue": {
-    "mtime": 1798314286.1611722,
-    "seen": 1798326692.494518,
+    "mtime": 1798375540.7546146,
+    "seen": 1798376522.2277327,
     "ast_hash": "b049cba35d79a0ce72d9c959c3550a7b",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/ui/AndroidMediaWorkPanel.vue": {
-    "mtime": 1798314286.1632369,
-    "seen": 1798326692.494522,
+    "mtime": 1798375540.7551222,
+    "seen": 1798376522.2277362,
     "ast_hash": "84979f9013f7607d93bb2029e58cc2a9",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/ui/AndroidMobileActionSheet.vue": {
-    "mtime": 1798314286.1632369,
-    "seen": 1798326692.4945233,
+    "mtime": 1798375540.7566373,
+    "seen": 1798376522.2277381,
     "ast_hash": "79f41fda33840db44d0ee59c754fc574",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/ui/AndroidRecentShelf.vue": {
-    "mtime": 1798314286.1695259,
-    "seen": 1798326692.4945402,
+    "mtime": 1798375540.7616656,
+    "seen": 1798376522.2277489,
     "ast_hash": "954cb705cf4b154e64245fe47a5c2ccf",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/ui/AndroidSettingsIndex.vue": {
-    "mtime": 1798314286.1715455,
-    "seen": 1798326692.4945455,
+    "mtime": 1798375540.7631946,
+    "seen": 1798376522.2277544,
     "ast_hash": "39c1d830713b34a8fd9b6572c7cad694",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/ui/AndroidSourceRequest.vue": {
-    "mtime": 1798314286.1720572,
-    "seen": 1798326692.4945467,
+    "mtime": 1798375540.7631946,
+    "seen": 1798376522.2277555,
     "ast_hash": "58c8703a08e67684232f0be2c62d7498",
     "semantic_hash": ""
   },
   "apps/client/src/shared/platform/android-media-work.ts": {
-    "mtime": 1798314286.181154,
-    "seen": 1798326692.5088649,
+    "mtime": 1798375540.780924,
+    "seen": 1798376522.235264,
     "ast_hash": "e23d16a4a03bbfe4824313f1a33e2e20",
     "semantic_hash": ""
   },
   "apps/client/src/widgets/import-panel/ui/ImportSourceButtons.vue": {
-    "mtime": 1798314286.184796,
-    "seen": 1798326692.5276992,
+    "mtime": 1798375540.7871716,
+    "seen": 1798376522.2453573,
     "ast_hash": "b574aaa461d15d3b22fccf1633485a3d",
     "semantic_hash": ""
   },
   "apps/client/tests/android-source-presentation.test.ts": {
-    "mtime": 1798314286.1908524,
-    "seen": 1798326692.5372674,
+    "mtime": 1798375540.89213,
+    "seen": 1798376522.250352,
     "ast_hash": "ed7e24d0bb007220bfca96657fd1fbed",
     "semantic_hash": ""
   },
   "apps/client/tests/android-track-presentation.test.ts": {
-    "mtime": 1798314286.1913652,
-    "seen": 1798326692.5372696,
+    "mtime": 1798375540.89213,
+    "seen": 1798376522.2503538,
     "ast_hash": "aef0894eb141dfad12bd5e2d6bedb018",
     "semantic_hash": ""
   },
   "apps/server/src/catalog/daily_discovery/weekly.rs": {
-    "mtime": 1798322515.6602259,
-    "seen": 1798326692.5979693,
+    "mtime": 1798375541.041226,
+    "seen": 1798376522.2842615,
     "ast_hash": "94b78ed00d58fb2810d302c1ae69e043",
     "semantic_hash": ""
   },
   "apps/server/src/catalog/media_work.rs": {
-    "mtime": 1798314286.1939564,
-    "seen": 1798326692.5987468,
+    "mtime": 1798375541.0569935,
+    "seen": 1798376522.2846837,
     "ast_hash": "59e2d577d0a1ba4dbb15fe31c40700f5",
     "semantic_hash": ""
   },
   "apps/server/src/catalog/media_work/tests.rs": {
-    "mtime": 1798314286.1964686,
-    "seen": 1798326692.5987492,
+    "mtime": 1798375541.0688143,
+    "seen": 1798376522.2846859,
     "ast_hash": "53df35788a4293935978a2ac77b7ac7d",
     "semantic_hash": ""
   },
   "apps/server/src/storage_coordination/android_download_requests.rs": {
-    "mtime": 1798314286.1964686,
-    "seen": 1798326692.6382806,
+    "mtime": 1798375541.3008432,
+    "seen": 1798376522.3061051,
     "ast_hash": "89990f6606c3a4e2dd08a6fcadb3588a",
     "semantic_hash": ""
   },
   "apps/server/src/storage_coordination/complete/source_preferences.rs": {
-    "mtime": 1798314286.200233,
-    "seen": 1798326692.6399078,
+    "mtime": 1798375541.303366,
+    "seen": 1798376522.3069634,
     "ast_hash": "a8c7024a988835db270ca5138fb0f075",
     "semantic_hash": ""
   },
   "apps/server/tests/admin_jobs/android_preferences.rs": {
-    "mtime": 1798314286.2029717,
-    "seen": 1798326692.649822,
+    "mtime": 1798375541.3091056,
+    "seen": 1798376522.3129482,
     "ast_hash": "97e9890ce8a96e60a0648940ea6e5857",
     "semantic_hash": ""
   },
   "scripts/test-windows-client-build.ps1": {
-    "mtime": 1798317522.7757053,
-    "seen": 1798326692.7014425,
+    "mtime": 1798375541.5785916,
+    "seen": 1798376522.3406556,
     "ast_hash": "974d07f448e1f07a5955f546819c7443",
     "semantic_hash": ""
   },
   "apps/client/e2e/fullscreen-player-navigation.spec.ts": {
-    "mtime": 1798365135.6281755,
-    "seen": 1798365866.255748,
+    "mtime": 1798375540.6848214,
+    "seen": 1798376522.169451,
     "ast_hash": "55eb732d14d3fad0a34fb3e9e1e4e8be",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/background_artwork/metadata.rs": {
-    "mtime": 1798365268.654102,
-    "seen": 1798365866.3369465,
+    "mtime": 1798375540.7084816,
+    "seen": 1798376522.1920965,
     "ast_hash": "5f11b76d1e249ea5a02253f728d262a6",
     "semantic_hash": ""
   },
   "apps/client/src/features/manage-downloads/ui/ArtworkQueueIdentity.vue": {
-    "mtime": 1798365268.6571784,
-    "seen": 1798365866.4560506,
+    "mtime": 1798375540.738233,
+    "seen": 1798376522.220407,
     "ast_hash": "a8e7e33da4d427253258ac5675da9158",
     "semantic_hash": ""
   },
   "apps/client/src/pages/workspace/model/backgroundLabels.ts": {
-    "mtime": 1798365268.6599813,
-    "seen": 1798365866.5113547,
+    "mtime": 1798375540.7667687,
+    "seen": 1798376522.229234,
     "ast_hash": "34067cdb9c3767e4facd2a8f25205815",
     "semantic_hash": ""
   },
   "packages/native-music/src/lyrics/service/tests.rs": {
-    "mtime": 1798360769.774479,
-    "seen": 1798365867.0115335,
+    "mtime": 1798375541.562646,
+    "seen": 1798376522.334486,
     "ast_hash": "15925cfef5e52101332d8d2d15c138c6",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/catalog/storage/reuse.rs": {
-    "mtime": 1798367561.0618112,
-    "seen": 1798367866.7104874,
-    "ast_hash": "57966feec6b5686d2bf646be8442fd2a",
+    "mtime": 1798375540.7163558,
+    "seen": 1798376522.1972337,
+    "ast_hash": "c0ed5a63cd5e9701b3af17ab2d9fff86",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/local_audio/managed/reuse.rs": {
-    "mtime": 1798367799.0089204,
-    "seen": 1798367866.7248657,
-    "ast_hash": "e780ca32f9a90e84763ea11443721ac0",
+    "mtime": 1798375540.7267475,
+    "seen": 1798376522.2007728,
+    "ast_hash": "2e3ce82e4d867705c738bbc8cc92456a",
+    "semantic_hash": ""
+  },
+  "apps/client/tests/playlist-eager-pagination.test.ts": {
+    "mtime": 1798375540.9106627,
+    "seen": 1798376522.2582538,
+    "ast_hash": "de9c03e8b30867947401a2589c56272b",
+    "semantic_hash": ""
+  },
+  "apps/client/src/pages/settings/ui/HitmosMirrors.vue": {
+    "mtime": 1798377585.2817154,
+    "seen": 1798378404.1346698,
+    "ast_hash": "3e73dc5ad123f9cacbfd9b77779691be",
+    "semantic_hash": ""
+  },
+  "packages/native-music/src/hitmos_policy.rs": {
+    "mtime": 1798377359.366833,
+    "seen": 1798378404.394805,
+    "ast_hash": "0deb8a772d5d0b2850d1e2373e7eabfe",
     "semantic_hash": ""
   },
   "apps/client/package-lock.json": {

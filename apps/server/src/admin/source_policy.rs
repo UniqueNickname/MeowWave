@@ -18,6 +18,7 @@ use crate::{
     operations::{audit, digest_of, replay_guard, respond, save_receipt},
     source_policy::{load, snapshot},
 };
+use meowwave_native_music::hitmos_policy;
 
 const SCOPE: &str = "source_policy";
 const GLOBAL: &str = "global";
@@ -27,6 +28,8 @@ const GLOBAL: &str = "global";
 pub(super) struct Change {
     version: i64,
     rules: Vec<SourceRule>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    hitmos_mirrors: Option<Vec<String>>,
 }
 
 pub(super) async fn get(
@@ -38,12 +41,16 @@ pub(super) async fn get(
     let mut tx = state.database.begin().await?;
     require_admin(&mut *tx, &headers).await?;
     let (version, rules) = load(&mut tx).await?;
+    let mirrors = crate::source_policy::mirrors(&mut tx)
+        .await?
+        .unwrap_or_else(|| hitmos_policy::HOSTS.map(String::from).to_vec());
     tx.commit().await?;
     let registry = definitions();
     let effective = snapshot(version, &rules, &registry, None);
     Ok(respond(
         StatusCode::OK,
         Some(json!({
+            "hitmos_mirrors": mirrors, "hitmos_hosts": hitmos_policy::HOSTS,
             "version": version, "rules": rules, "registry": registry, "effective": effective.rules,
         })),
     ))
@@ -62,7 +69,12 @@ pub(super) async fn put(
         .ok_or(AuthFailure::Validation)?
         .to_string();
     let Json(mut change) = input.map_err(|_| AuthFailure::Validation)?;
-    if change.version <= 0 {
+    if change.version <= 0
+        || change
+            .hitmos_mirrors
+            .as_deref()
+            .is_some_and(|hosts| !hitmos_policy::valid(hosts))
+    {
         return Err(AuthFailure::Validation);
     }
     validate_rules(&change.rules, &definitions()).map_err(|_| AuthFailure::Validation)?;
@@ -102,13 +114,23 @@ pub(super) async fn put(
         .filter(|rule| rule.operation == SourceOperation::Download)
         .collect::<Vec<_>>()
     };
-    let storage_changed = storage_audio(&current_rules) != storage_audio(&change.rules);
+    let mirrors_changed = change.hitmos_mirrors.is_some()
+        && change.hitmos_mirrors != crate::source_policy::mirrors(&mut tx).await?;
+    let storage_changed =
+        mirrors_changed || storage_audio(&current_rules) != storage_audio(&change.rules);
+    let hosts = change
+        .hitmos_mirrors
+        .as_ref()
+        .map(serde_json::to_string)
+        .transpose()
+        .map_err(|_| AuthFailure::Unavailable)?;
     let overrides = serde_json::to_string(&change.rules).map_err(|_| AuthFailure::Unavailable)?;
     let next: i64 = sqlx::query_scalar(
-        "UPDATE central_source_policy SET overrides = ?, version = version + 1
+        "UPDATE central_source_policy SET overrides = ?, hitmos_mirrors = coalesce(?, hitmos_mirrors), version = version + 1
          WHERE id = 1 AND version = ? RETURNING version",
     )
     .bind(overrides)
+    .bind(hosts)
     .bind(change.version)
     .fetch_optional(&mut *tx)
     .await?

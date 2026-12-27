@@ -3092,6 +3092,8 @@
   "/v1/source-policy":
     get:
       operationId: readEffectiveSourcePolicy
+      parameters:
+        - {in: header, name: x-hitmos-mirrors, required: false, schema: {type: string, enum: ["1"]}, description: "Opt into the ordered Hitmos host list on Windows."}
       summary: "Эффективная политика источников для Windows"
       security: [{deviceToken: []}]
       responses:
@@ -5738,6 +5740,7 @@
       additionalProperties: false
       required: [version, rules]
       properties:
+        hitmos_mirrors: {type: array, uniqueItems: true, maxItems: 6, items: {type: string}, description: "Ordered subset of Hitmos HTTPS page hosts from hitmos_hosts. Empty disables page requests."}
         version: {type: integer, minimum: 1}
         rules: {type: array, maxItems: 64, items: {$ref: "#/components/schemas/CentralSourceRule"}}
     CentralSourceDefinition:
@@ -6116,6 +6119,8 @@
       additionalProperties: false
       required: [version, rules, registry, effective]
       properties:
+        hitmos_mirrors: {type: array, uniqueItems: true, maxItems: 6, items: {type: string}, description: "Ordered subset of Hitmos HTTPS page hosts from hitmos_hosts. Empty disables page requests."}
+        hitmos_hosts: {type: array, uniqueItems: true, maxItems: 6, items: {type: string}}
         version: {type: integer, minimum: 1}
         rules: {type: array, items: {$ref: "#/components/schemas/CentralSourceRule"}}
         registry: {type: array, items: {$ref: "#/components/schemas/CentralSourceDefinition"}}

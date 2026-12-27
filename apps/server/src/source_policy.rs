@@ -15,6 +15,15 @@ use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::auth::{local_peer, require_active, AuthFailure};
 
+pub(crate) async fn mirrors(db: &mut SqliteConnection) -> Result<Option<Vec<String>>, AuthFailure> {
+    let json: Option<String> =
+        sqlx::query_scalar("SELECT hitmos_mirrors FROM central_source_policy WHERE id=1")
+            .fetch_one(db)
+            .await?;
+    json.map(|value| serde_json::from_str(&value).map_err(|_| AuthFailure::Unavailable))
+        .transpose()
+}
+
 pub(crate) async fn load(
     database: &mut SqliteConnection,
 ) -> Result<(i64, Vec<SourceRule>), AuthFailure> {
@@ -94,7 +103,11 @@ pub(crate) async fn for_surface(
     surface: SourceSurface,
 ) -> Result<SourceSnapshot, AuthFailure> {
     let (version, rules) = load(database).await?;
-    Ok(snapshot(version, &rules, &definitions(), Some(surface)))
+    let mut policy = snapshot(version, &rules, &definitions(), Some(surface));
+    if matches!(surface, SourceSurface::Storage | SourceSurface::Windows) {
+        policy.hitmos_mirrors = mirrors(database).await?;
+    }
+    Ok(policy)
 }
 
 /// Persisted server rules only. Adapter initialization and runtime flags
@@ -146,7 +159,11 @@ async fn for_client(
     } else {
         SourceSurface::Android
     };
-    let policy = for_surface(&mut tx, surface).await?;
+    let mut policy = for_surface(&mut tx, surface).await?;
+    // Older clients reject unknown fields in the snapshot.
+    if !headers.contains_key("x-hitmos-mirrors") {
+        policy.hitmos_mirrors = None;
+    }
     tx.commit().await?;
     Ok((
         [(axum::http::header::CACHE_CONTROL, "no-store")],

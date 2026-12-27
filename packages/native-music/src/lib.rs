@@ -10,6 +10,7 @@ pub mod discovery_id;
 pub mod download_artwork;
 mod flacora;
 mod hitmos;
+pub mod hitmos_policy;
 pub mod khinsider;
 pub mod local_audio_scan;
 pub mod lyrics;

@@ -65,6 +65,7 @@ fn main() {
             "ai_admin_save",
             "ai_admin_check",
             "source_policy_admin_read",
+            "source_policy_admin_check_mirror",
             "source_policy_admin_write",
             "recommendation_admin_jobs",
             "storage_admin_overview",

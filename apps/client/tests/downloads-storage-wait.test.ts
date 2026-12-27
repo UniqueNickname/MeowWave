@@ -40,7 +40,12 @@ it('keeps Storage waits pending, shows real provider stages, and suppresses zero
   const before = statusCalls()
   active = { ...active, phase: 'failed', error: 'DOWNLOAD_WAITING_FOR_SOURCE' }
   queued = [{ ...queued[0]!, error: 'DOWNLOAD_WAITING_FOR_SOURCE' }]
-  await vi.waitFor(() => expect(statusCalls()).toBeGreaterThan(before), { timeout: 5000 })
+  await vi.waitFor(() => {
+    expect(statusCalls()).toBeGreaterThan(before)
+    const failed = panel()?.querySelector('#download-queue-list li:nth-child(2)')
+    expect(failed?.textContent).toContain('No matching audio source was found.')
+    expect(failed?.querySelector('[aria-label="Select audio source"]')).not.toBeNull()
+  }, { timeout: 5000 })
   expect(row()?.textContent).toContain('Waiting for Storage')
   expect(row()?.textContent).not.toContain('Storage has not supplied the file yet')
   active = { ...active, phase: 'waiting', error: null }
