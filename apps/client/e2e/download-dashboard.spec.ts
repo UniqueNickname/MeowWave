@@ -1,4 +1,13 @@
+import type { Page } from '@playwright/test'
 import { expect, test } from '@playwright/test'
+
+async function expectViewportShell(page: Page) {
+  await expect.poll(() => page.evaluate(() => ({
+    scrollY: window.scrollY,
+    overflow: document.documentElement.scrollHeight - window.innerHeight,
+  }))).toEqual({ scrollY: 0, overflow: 0 })
+  await expect(page.locator('#local-player')).toBeInViewport({ ratio: 1 })
+}
 
 test('desktop download tabs show real queue rows and independent summaries side by side', async ({ page }, info) => {
   test.setTimeout(45_000)
@@ -9,7 +18,7 @@ test('desktop download tabs show real queue rows and independent summaries side 
     localStorage.setItem('meowwave.library-compact', 'false')
     Reflect.set(window, 'isTauri', true)
     const account = { id: 'fixture', username: 'Listener', role: 'user', status: 'active', version: 1 }
-    const items = Array.from({ length: 5 }, (_, i) => ({
+    const items = Array.from({ length: 30 }, (_, i) => ({
       recording_id: `saved-${i}`, title: `Track ${i + 1}`, artist: 'Fixture artist', album: 'Fixture record',
       size_bytes: 4194304 * (i + 1), duration_ms: 147000 + 9000 * i, saved_at: 1700000000 + i,
       file_details: { delivery: 'direct', origin: { provider: 'youtube', method: 'provider_download', confidence: 'verified_descriptor', source_url: null }, audio: { container: 'FLAC' } },
@@ -31,8 +40,10 @@ test('desktop download tabs show real queue rows and independent summaries side 
         if (command === 'embedding_analysis_status') return { total: 5, complete: 2, retry: 0, model_known: true, phase: 'analyzing', recording_id: 'saved-0', parallelism, active_count: 2, analyzing_count: 2, server_limit: 5, timing_samples: 7, average_analysis_ms: 30000, estimated_remaining_ms: 60000, tracks: [{ recording_id: 'saved-0', phase: 'analyzing' }, { recording_id: 'saved-1', phase: 'analyzing' }, { recording_id: 'saved-2', phase: 'queued' }] }
         if (command === 'set_embedding_parallelism') { parallelism = Number(args?.parallelism); return undefined }
         if (command === 'import_jobs') return { scope: 'fixture', jobs: [] }
-        if (command === 'followed_artists' || command === 'saved_albums') return []
-        if (command === 'playlist_page' || command === 'catalog_page') return { items: [], next_cursor: null }
+        if (command === 'followed_artists') return [{ id: 'fixture-artist', name: 'Followed artist' }]
+        if (command === 'saved_albums') return []
+        if (command === 'playlist_page') return { items: Array.from({ length: 25 }, (_, i) => ({ id: `playlist-${i}`, title: `Playlist ${i + 1}`, revision: 1, item_count: 0 })), next_cursor: null }
+        if (command === 'catalog_page') return { items: [], next_cursor: null }
         if (command === 'recommendation_cached' || command === 'recommendations') return { items: [], has_more: false }
         if (command === 'audio_control') return { generation: 1, title: null, state: 'idle', position_ms: 0, can_seek: false, volume: 0.5 }
         return null
@@ -46,6 +57,14 @@ test('desktop download tabs show real queue rows and independent summaries side 
     await page.locator('#auth-password').fill('fixture')
     await page.locator('#auth-password').press('Enter')
   }
+  // A long library used to place its invisible headings outside the scrollport,
+  // which made every page scroll underneath the player.
+  await expect(page.locator('#library-artists')).toBeAttached()
+  const library = page.locator('#library-content')
+  await library.hover()
+  await page.mouse.wheel(0, 900)
+  await expect.poll(() => library.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+  await expectViewportShell(page)
   await page.locator('#open-downloads').click()
   for (const [tab, row, summary] of [
     ['audio', 'Incoming track', 'На этом устройстве'],
@@ -58,6 +77,7 @@ test('desktop download tabs show real queue rows and independent summaries side 
     await expect(panel.locator('li').filter({ hasText: row }).first()).toBeVisible()
     const summaryHeading = panel.getByRole('heading', { name: summary, exact: true })
     await expect(summaryHeading).toBeVisible()
+    await expectViewportShell(page)
     const header = panel.locator('h2').first()
     const [mainBox, sideBox] = await Promise.all([header.boundingBox(), summaryHeading.boundingBox()])
     expect(mainBox).not.toBeNull()
@@ -70,14 +90,36 @@ test('desktop download tabs show real queue rows and independent summaries side 
       await expect(panel.getByText('Текст не найден', { exact: true })).toBeVisible()
     }
     if (tab === 'audio') {
+      const main = page.locator('[data-library-layout] > main')
+      const playerY = (await page.locator('#local-player').boundingBox())!.y
+      // Scrolling the summary must never scroll the workspace or the list.
+      await summaryHeading.locator('../..').hover()
+      await page.mouse.wheel(0, 900)
+      await expectViewportShell(page)
+      await expect.poll(() => main.evaluate(element => element.scrollTop)).toBe(0)
       const last = panel.locator('#download-saved-list li').last()
       await last.scrollIntoViewIfNeeded()
       await expect(last).toBeInViewport()
       await expect(summaryHeading).toBeInViewport()
+      await expectViewportShell(page)
+      await expect.poll(() => main.evaluate(element => element.scrollTop)).toBe(0)
+      expect((await page.locator('#local-player').boundingBox())!.y).toBe(playerY)
+      await page.screenshot({ path: info.outputPath('downloads-audio-scrolled.png'), animations: 'disabled' })
     }
   }
   const increase = page.locator('#downloads-panel').getByRole('button', { name: 'Увеличить число параллельных задач' })
   await expect(increase).toBeInViewport()
   await increase.click()
   await expect(page.locator('#embedding-parallelism')).toContainText('4')
+
+  // On a narrower desktop the dashboard stacks and main becomes the scroller.
+  await page.setViewportSize({ width: 1100, height: 720 })
+  await page.locator('#downloads-tab-audio').click()
+  const main = page.locator('[data-library-layout] > main')
+  const last = page.locator('#download-saved-list li').last()
+  await last.scrollIntoViewIfNeeded()
+  await expect(last).toBeInViewport()
+  await expect.poll(() => main.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+  await expectViewportShell(page)
+  await page.screenshot({ path: info.outputPath('downloads-narrow-desktop.png'), animations: 'disabled' })
 })

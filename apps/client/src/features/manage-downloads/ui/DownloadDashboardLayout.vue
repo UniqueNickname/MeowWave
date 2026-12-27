@@ -55,6 +55,8 @@ defineProps<{ title: string; caption?: string; columnNames: [string, string, str
 }
 
 .content {
+  // Source descriptions are visually hidden but still need a local containing block.
+  position: relative;
   display: flex;
   flex: 1;
   min-inline-size: 0;
@@ -117,6 +119,7 @@ defineProps<{ title: string; caption?: string; columnNames: [string, string, str
   .content {
     min-block-size: 0;
     overflow: auto;
+    overscroll-behavior-y: contain;
   }
 }
 

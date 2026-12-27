@@ -12,6 +12,7 @@
 
 .header {
   display: grid;
+  flex: none;
   grid-template-columns: minmax(8rem, 12.5rem) minmax(0, 46.25rem) 1fr;
   align-items: center;
   gap: var(--space-md);
