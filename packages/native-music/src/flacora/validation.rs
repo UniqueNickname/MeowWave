@@ -92,12 +92,17 @@ pub(super) fn verify(path: &Path, c: &Candidate) -> Result<(), MusicError> {
         artists: tags.artists,
         duration_ms: tags.duration_ms,
     };
-    let expected_ms = c
-        .track
-        .duration_ms
-        .ok_or_else(|| failure("verification", "missing_expected_duration"))?;
-    let matched =
-        crate::matching::matches_track(&c.track.artists[0], &c.track.title, expected_ms, &actual);
+    // Storage checks the measured file against the job duration before registration.
+    let expected_ms = c.track.duration_ms;
+    let matched = match expected_ms {
+        Some(ms) => {
+            crate::matching::matches_track(&c.track.artists[0], &c.track.title, ms, &actual)
+        }
+        None => {
+            actual.duration_ms.is_some_and(|ms| ms > 0)
+                && crate::matching::matches_identity(&c.track.artists[0], &c.track.title, &actual)
+        }
+    };
     let isrc_mismatch = c
         .isrc
         .as_ref()
@@ -105,7 +110,7 @@ pub(super) fn verify(path: &Path, c: &Candidate) -> Result<(), MusicError> {
     search_trace::event("flacora_verification", || {
         json!({
             "expected_ms": expected_ms, "actual_ms": actual.duration_ms,
-            "duration_matches": actual.duration_ms.is_some_and(|ms| crate::matching::duration_matches(expected_ms, ms)),
+            "duration_matches": expected_ms.zip(actual.duration_ms).map(|(expected, ms)| crate::matching::duration_matches(expected, ms)),
             "matched": matched, "isrc_mismatch": isrc_mismatch,
         })
     });

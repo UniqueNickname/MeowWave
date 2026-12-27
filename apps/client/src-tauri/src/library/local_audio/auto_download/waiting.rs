@@ -7,16 +7,30 @@ use std::time::{Duration, Instant};
 const BATCH: i64 = 256;
 const PARKED: &str = "DOWNLOAD_WAITING_FOR_SOURCE";
 
-pub(crate) fn is_stale_server_error(error: &str) -> bool {
-    matches!(
+pub(crate) fn server_replaced_error(error: &str, status: &ImprovementJob) -> bool {
+    let cancelled = matches!(
         error,
-        PARKED
-            | "DOWNLOAD_STORAGE_WAITING"
-            | "EXTERNAL_SOURCE_MISSING"
-            | "EXTERNAL_AUDIO_UNAVAILABLE"
-            | "MONOCHROME_AUTH_REQUIRED"
-            | "EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED"
-    )
+        "DOWNLOAD_OWNER_CANCELED"
+            | "DOWNLOAD_STORAGE_CANCELED"
+            | "DOWNLOAD_SOURCE_SUPERSEDED"
+            | "DOWNLOAD_INTENT_INACTIVE"
+    );
+    match status.status.as_str() {
+        "retry" => cancelled,
+        "queued" | "running" | "completed" => {
+            cancelled
+                || matches!(
+                    error,
+                    PARKED
+                        | "DOWNLOAD_STORAGE_WAITING"
+                        | "EXTERNAL_SOURCE_MISSING"
+                        | "EXTERNAL_AUDIO_UNAVAILABLE"
+                        | "MONOCHROME_AUTH_REQUIRED"
+                        | "EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED"
+                )
+        }
+        _ => false,
+    }
 }
 
 #[derive(Default)]
@@ -78,9 +92,7 @@ fn next_error(error: Option<&str>, status: &ImprovementJob) -> Option<Option<&'s
         return matches!(status.status.as_str(), "completed" | "failed" | "cancelled")
             .then_some(None);
     }
-    if error.is_some_and(is_stale_server_error)
-        && matches!(status.status.as_str(), "queued" | "running" | "completed")
-    {
+    if error.is_some_and(|code| server_replaced_error(code, status)) {
         return Some(None);
     }
     None
@@ -204,6 +216,24 @@ mod tests {
             .unwrap()
             .is_empty());
     }
+    #[test]
+    fn server_cancellation_waits_for_a_replacement_job() {
+        for error in [
+            AudioError::DownloadOwnerCanceled,
+            AudioError::DownloadStorageCanceled,
+            AudioError::DownloadSourceSuperseded,
+            AudioError::DownloadIntentInactive,
+        ] {
+            let code = crate::downloads::error_code(&error);
+            assert_eq!(next_error(Some(&code), &status("cancelled", None)), None);
+            assert_eq!(
+                next_error(Some(&code), &status("retry", Some("NETWORK"))),
+                Some(None)
+            );
+            assert_eq!(next_error(Some(&code), &status("queued", None)), Some(None));
+        }
+    }
+
     #[test]
     fn park_once_and_resume_only_on_ready_or_terminal_result() {
         assert_eq!(

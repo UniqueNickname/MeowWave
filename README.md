@@ -153,7 +153,6 @@ Android 10+ (ARM64): отдельный нативный плеер, QR-вход
 
 - [Оглавление проекта](docs/README.md)
 - [Развёртывание и обновление](docs/DEPLOYMENT.md)
-- [Состояние реализации](docs/IMPLEMENTATION_PROGRESS.md)
 - [Дорожная карта](docs/ROADMAP.md)
 
 ### Необязательный апскейл фона

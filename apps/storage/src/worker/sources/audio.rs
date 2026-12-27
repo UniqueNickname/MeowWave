@@ -421,7 +421,7 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
                 .samples
                 .note(provider, StorageOutcome::Mismatch, started);
         }
-        for candidate in found {
+        for mut candidate in found {
             if discovered >= STORAGE_DESCRIPTOR_LIMIT {
                 trace.record(
                     "search_plan_exhausted",
@@ -445,6 +445,9 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
                 Ok(mut acquired) => {
                     // Recheck the live lease after byte/duration validation.
                     still_current().await?;
+                    if provider == MusicProvider::Flacora && candidate.duration_ms.is_none() {
+                        candidate.duration_ms = acquired.media["duration_ms"].as_u64();
+                    }
                     let registered = register(context, &candidate, &mut acquired).await?;
                     trace.record("source_registration", || json!({
                         "candidate": search_trace::candidate_fields(&candidate), "accepted": registered,

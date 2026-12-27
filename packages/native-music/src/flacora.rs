@@ -93,6 +93,16 @@ fn cache_candidates(candidates: Vec<Candidate>) -> Vec<ExternalTrack> {
     tracks
 }
 
+pub(crate) fn deferred_duration(track: &ExternalTrack) -> bool {
+    track.provider == MusicProvider::Flacora
+        && track.duration_ms.is_none()
+        && candidate(&track.external_id).is_some_and(|c| {
+            c.track.duration_ms.is_none()
+                && c.track.title == track.title
+                && c.track.artists == track.artists
+        })
+}
+
 fn build_candidate(
     item: &Value,
     evidence: &[Value],
@@ -103,8 +113,6 @@ fn build_candidate(
         .filter(|candidate| candidate.track.duration_ms.is_some())
 }
 
-// An incomplete recording is held locally for metadata corroboration only.
-// It is never returned by search or passed to a downloader without a real duration.
 fn build_metadata_candidate(
     item: &Value,
     evidence: &[Value],
@@ -180,6 +188,26 @@ fn build_metadata_candidate(
     })
 }
 
+fn qobuz_web_candidate(
+    item: &Value,
+    url: &Url,
+    config: &Config,
+    output: &Path,
+) -> Option<Candidate> {
+    if manifest::service_name(url) != Some("Qobuz") {
+        return None;
+    }
+    let ext = config
+        .downloaders
+        .iter()
+        .find(|ext| ext.id() == "qobuz-web")?;
+    let (quality, _) = ext.download_args(url, output)?;
+    let mut c = build_metadata_candidate(item, &[], config, output)?;
+    c.track.duration_ms = None;
+    c.quality = quality;
+    Some(c)
+}
+
 fn search_with(
     config: &Config,
     query: &str,
@@ -253,6 +281,10 @@ fn search_with(
                 );
             }
             let direct = config.downloaders.iter().any(|ext| ext.accepts(&url));
+            if let Some(c) = qobuz_web_candidate(item, &url, config, output.path()) {
+                candidates.push(c);
+                continue;
+            }
             let mut evidence = vec![];
             if duration(&item["duration_ms"]).is_none() {
                 if let Some(result) = lookup(&url, SEARCH_LIMIT.saturating_sub(started.elapsed())) {
@@ -395,6 +427,11 @@ fn prepare_with(
     let mut choices = vec![];
     for url in &c.urls {
         for ext in &config.downloaders {
+            if c.track.duration_ms.is_none()
+                && (ext.id() != "qobuz-web" || manifest::service_name(url) != Some("Qobuz"))
+            {
+                continue;
+            }
             if let Some((rank, _)) = ext.download_args(url, directory) {
                 choices.push((rank, ext, url));
             }

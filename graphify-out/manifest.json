@@ -36,9 +36,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/audio.rs": {
-    "mtime": 1798282548.2577767,
-    "seen": 1798293815.569504,
-    "ast_hash": "c42c64770625a6036366741debad0a87",
+    "mtime": 1798349556.2439847,
+    "seen": 1798349728.669393,
+    "ast_hash": "4f70c2aa12ef960460420caf3a0096ba",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/audio/journal.rs": {
@@ -354,15 +354,15 @@
     "semantic_hash": ""
   },
   "apps/client/src/shared/i18n/locales/en/common.json": {
-    "mtime": 1798319243.231829,
-    "seen": 1798326692.5080402,
-    "ast_hash": "930d911edc5d442f4594078a6f72101e",
+    "mtime": 1798349556.2506657,
+    "seen": 1798349728.779194,
+    "ast_hash": "a928ea89e6392a8fc638337bd4b4b8a9",
     "semantic_hash": ""
   },
   "apps/client/src/shared/i18n/locales/ru/common.json": {
-    "mtime": 1798319243.2338693,
-    "seen": 1798326692.508042,
-    "ast_hash": "9958c1831591d36be710109316caf671",
+    "mtime": 1798349556.2495081,
+    "seen": 1798349728.7791955,
+    "ast_hash": "630cdb21a9ce897e7d47992226bda75a",
     "semantic_hash": ""
   },
   "apps/client/src/shared/platform/audio.ts": {
@@ -480,9 +480,9 @@
     "semantic_hash": ""
   },
   "apps/client/src/widgets/library-panel/ui/LibraryPanel.vue": {
-    "mtime": 1798111667.939433,
-    "seen": 1798272389.0625472,
-    "ast_hash": "a48b5ac6dbb13795b6f4f463ce944c8e",
+    "mtime": 1798347971.9960253,
+    "seen": 1798348052.185583,
+    "ast_hash": "c3718e2108c23b877f94794722026843",
     "semantic_hash": ""
   },
   "apps/client/src/widgets/local-player/index.ts": {
@@ -1506,9 +1506,9 @@
     "semantic_hash": ""
   },
   "apps/client/src/features/manage-downloads/ui/DownloadsPanel.vue": {
-    "mtime": 1798314286.146808,
-    "seen": 1798326692.4841917,
-    "ast_hash": "6826f63f7efcba0a051e0b47b4faa0d4",
+    "mtime": 1798349339.86341,
+    "seen": 1798349348.599993,
+    "ast_hash": "e8c7ce4b0a3c4a4394b951874d2dc4f6",
     "semantic_hash": ""
   },
   "apps/client/src/shared/platform/downloads.ts": {
@@ -3582,9 +3582,9 @@
     "semantic_hash": ""
   },
   "apps/client/src/features/manage-downloads/model/downloadFailureReasons.ts": {
-    "mtime": 1798273642.65828,
-    "seen": 1798274942.0130315,
-    "ast_hash": "bf2ebd45ea0884b1e91085862644e627",
+    "mtime": 1798349556.245494,
+    "seen": 1798349728.7381647,
+    "ast_hash": "7c044766a4b4ad30b63be304a838a42f",
     "semantic_hash": ""
   },
   "apps/client/src/features/manage-downloads/model/vkAudioId.ts": {
@@ -3654,9 +3654,9 @@
     "semantic_hash": ""
   },
   "packages/native-music/src/source_resolution/plan.rs": {
-    "mtime": 1798273643.0297682,
-    "seen": 1798274942.0143332,
-    "ast_hash": "a265aa642cb3e93f26ce672c2ea86a2d",
+    "mtime": 1798347905.2537277,
+    "seen": 1798348052.597444,
+    "ast_hash": "8d2d2c4932ac6d33cfdfcb69ae76f377",
     "semantic_hash": ""
   },
   "packages/native-music/src/media_layout.rs": {
@@ -5622,9 +5622,9 @@
     "semantic_hash": ""
   },
   "docs/MUSIC_PROVIDERS.md": {
-    "mtime": 1798319243.2521563,
-    "seen": 1798326692.7228024,
-    "ast_hash": "5de9b88b68bbf3f044e6de61b59c4f26",
+    "mtime": 1798348139.1583304,
+    "seen": 1798348192.6940892,
+    "ast_hash": "b3c8dbb663e1b3d91a5a2e0559572b82",
     "semantic_hash": ""
   },
   "apps/client/e2e/central-source-policy.spec.ts": {
@@ -5808,9 +5808,9 @@
     "semantic_hash": ""
   },
   "apps/client/tests/downloads-page.test.ts": {
-    "mtime": 1798282548.3229043,
-    "seen": 1798293815.5702503,
-    "ast_hash": "7e8656ba73b456d49931f7f31bb75c15",
+    "mtime": 1798349339.8618639,
+    "seen": 1798349348.695373,
+    "ast_hash": "7426ec4b9f7f6e4a2d332fef8c36df86",
     "semantic_hash": ""
   },
   "apps/client/tests/file-upload.test.ts": {
@@ -6084,9 +6084,9 @@
     "semantic_hash": ""
   },
   "docs/SHARED_STORAGE.md": {
-    "mtime": 1798319243.256752,
-    "seen": 1798326692.724825,
-    "ast_hash": "effe79b408f553ff6a58fa0c9981db9c",
+    "mtime": 1798353313.8678334,
+    "seen": 1798353373.6383932,
+    "ast_hash": "26b030db07b7155d427b320070829887",
     "semantic_hash": ""
   },
   "docs/TESTING.md": {
@@ -6156,15 +6156,15 @@
     "semantic_hash": ""
   },
   "docs/CATALOG_STORAGE_PLAN.md": {
-    "mtime": 1798111668.0618815,
-    "seen": 1798272389.0637968,
-    "ast_hash": "b1688e0c19a65012f9c059a60c8f2753",
+    "mtime": 1798348139.1573057,
+    "seen": 1798348192.6879785,
+    "ast_hash": "236e4889d79bdda26dedac432aeec7e7",
     "semantic_hash": ""
   },
   "docs/DOWNLOADS.md": {
-    "mtime": 1798309278.743662,
-    "seen": 1798309646.4537623,
-    "ast_hash": "072998cf26e0048d02892795a4511300",
+    "mtime": 1798353313.8657694,
+    "seen": 1798353373.6337729,
+    "ast_hash": "0eebfb1416ea38110aea4a0826804896",
     "semantic_hash": ""
   },
   "docs/SYNC.md": {
@@ -6534,9 +6534,9 @@
     "semantic_hash": ""
   },
   "docs/UI_KIT.md": {
-    "mtime": 1798160049.42804,
-    "seen": 1798272389.0638516,
-    "ast_hash": "fd4dfd976b2794b6b9bb07e6649ee80f",
+    "mtime": 1798347971.9985666,
+    "seen": 1798348052.687688,
+    "ast_hash": "f422338f0fd31ca3e47aedfa46d646ec",
     "semantic_hash": ""
   },
   "apps/server/src/admin/catalog_mutations.rs": {
@@ -6666,9 +6666,9 @@
     "semantic_hash": ""
   },
   "docs/TRACEABILITY.md": {
-    "mtime": 1798314286.2116127,
-    "seen": 1798326692.7254632,
-    "ast_hash": "1eb088335bcc6cab69d6fcd42f42f779",
+    "mtime": 1798348139.1614318,
+    "seen": 1798348192.7023213,
+    "ast_hash": "fdbeb14f94752d48ca455f5b7d82077a",
     "semantic_hash": ""
   },
   "apps/client/e2e/catalog-recording-editor.spec.ts": {
@@ -7338,9 +7338,9 @@
     "semantic_hash": ""
   },
   ".github/workflows/graphify-refresh-main.yml": {
-    "mtime": 1797495320.3712294,
-    "seen": 1798272389.0615692,
-    "ast_hash": "f74aaff97d08f8296f2fa3cd5e8b17a9",
+    "mtime": 1798348139.1560867,
+    "seen": 1798348191.8073187,
+    "ast_hash": "0dd51a822efccc6d2605a6c23f6921f3",
     "semantic_hash": ""
   },
   ".github/workflows/graphify-refresh-pr19.yml": {
@@ -8298,15 +8298,15 @@
     "semantic_hash": ""
   },
   "AGENTS.md": {
-    "mtime": 1797876458.882377,
-    "seen": 1798272389.0637739,
-    "ast_hash": "5a2f0a6e8e1698389a74869d5fe02827",
+    "mtime": 1798348139.154025,
+    "seen": 1798348192.6812627,
+    "ast_hash": "111210f2835655cdba9b593b3e5ef089",
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1798317522.7704222,
-    "seen": 1798326692.7188377,
-    "ast_hash": "dd9df87394eaab161dff6c0104244e12",
+    "mtime": 1798348139.155053,
+    "seen": 1798348192.6812668,
+    "ast_hash": "cb5479fc3bdd533db11f15e69dcd3bae",
     "semantic_hash": ""
   },
   "apps/client/README.md": {
@@ -8352,9 +8352,9 @@
     "semantic_hash": ""
   },
   "docs/ARCHITECTURE.md": {
-    "mtime": 1798273642.7547808,
-    "seen": 1798274942.0144877,
-    "ast_hash": "8418ed75d9acbd230aa23ee22757cd06",
+    "mtime": 1798348139.1566017,
+    "seen": 1798348192.6861136,
+    "ast_hash": "c1f275b4e5809c58a69675e4e8148916",
     "semantic_hash": ""
   },
   "docs/AUDIO_ENGINE.md": {
@@ -8417,12 +8417,6 @@
     "ast_hash": "96dec42fd679b2a77c96b360af6d64ad",
     "semantic_hash": ""
   },
-  "docs/IMPLEMENTATION_PROGRESS.md": {
-    "mtime": 1798322515.66837,
-    "seen": 1798326692.7224715,
-    "ast_hash": "24eb087039981ed4e31e99e1b62deb9a",
-    "semantic_hash": ""
-  },
   "docs/LISTENING_STATS.md": {
     "mtime": 1797138545.0701594,
     "seen": 1798272389.0638115,
@@ -8478,9 +8472,9 @@
     "semantic_hash": ""
   },
   "docs/README.md": {
-    "mtime": 1798289446.3310716,
-    "seen": 1798293815.5713568,
-    "ast_hash": "7ed2db107d1c889102b89ceeb5c4fb0f",
+    "mtime": 1798348139.158846,
+    "seen": 1798348192.6969438,
+    "ast_hash": "53999694aa1961cdd832cd9aec87f74f",
     "semantic_hash": ""
   },
   "docs/RECOMMENDATIONS.md": {
@@ -8502,9 +8496,9 @@
     "semantic_hash": ""
   },
   "docs/REPORT.md": {
-    "mtime": 1797075035.2124352,
-    "seen": 1798272389.0638318,
-    "ast_hash": "2f87689d2278e5518ff9e51467596055",
+    "mtime": 1798348139.1598759,
+    "seen": 1798348192.6979632,
+    "ast_hash": "ee3094ce73e1accb48c81903ebd9b16f",
     "semantic_hash": ""
   },
   "docs/REQUIREMENTS.md": {
@@ -8514,9 +8508,9 @@
     "semantic_hash": ""
   },
   "docs/ROADMAP.md": {
-    "mtime": 1798111668.0759845,
-    "seen": 1798272389.0638347,
-    "ast_hash": "7bea5a30b36c65c5c9bbc377656d6c0b",
+    "mtime": 1798348139.1603901,
+    "seen": 1798348192.6982877,
+    "ast_hash": "ee3077c26aa9ade215c7993dceaa9176",
     "semantic_hash": ""
   },
   "docs/SCHEDULER.md": {
@@ -9414,14 +9408,14 @@
     "semantic_hash": ""
   },
   "packages/native-music/src/flacora.rs": {
-    "mtime": 1798273643.0200977,
-    "seen": 1798274942.014267,
-    "ast_hash": "a5e55de8c014c57cd7fa2dfd8a5abd0b",
+    "mtime": 1798348005.2741992,
+    "seen": 1798348052.5730724,
+    "ast_hash": "9778cdf1e1b0e19f2b06a7d3a04991c3",
     "semantic_hash": ""
   },
   "packages/native-music/src/flacora/manifest.rs": {
-    "mtime": 1798111668.1413014,
-    "seen": 1798272389.0635636,
+    "mtime": 1798327847.0808942,
+    "seen": 1798327861.627749,
     "ast_hash": "bb9eabd199d682c7b3d345b168214f26",
     "semantic_hash": ""
   },
@@ -9438,9 +9432,9 @@
     "semantic_hash": ""
   },
   "packages/native-music/src/flacora/tests.rs": {
-    "mtime": 1798273643.0221372,
-    "seen": 1798274942.0142717,
-    "ast_hash": "027741a612c1852c8423e8441bfe80d6",
+    "mtime": 1798347905.2505262,
+    "seen": 1798348052.5748858,
+    "ast_hash": "5aa061f06d681e9e2198894eaafc506b",
     "semantic_hash": ""
   },
   "apps/client/e2e/library-downloaded.spec.ts": {
@@ -15048,9 +15042,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/downloads/windows/storage_wait.rs": {
-    "mtime": 1798282548.2654624,
-    "seen": 1798293815.5695605,
-    "ast_hash": "748ccec3429da47c4a4615337d7d84ba",
+    "mtime": 1798351369.6270232,
+    "seen": 1798351424.0820894,
+    "ast_hash": "10a903a6d450273f48b89fa6e75f5987",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/catalog/storage/external.rs": {
@@ -16248,9 +16242,9 @@
     "semantic_hash": ""
   },
   "apps/server/tests/admin_jobs/storage_workers/search_dispatch.rs": {
-    "mtime": 1798273642.7382464,
-    "seen": 1798274942.0140874,
-    "ast_hash": "ed3f8f3038b51393922242be12c9e6ad",
+    "mtime": 1798352118.205436,
+    "seen": 1798352236.1422586,
+    "ast_hash": "1bb185d6c94ac7547dde99b2be8895e9",
     "semantic_hash": ""
   },
   "apps/storage/src/dependencies.rs": {
@@ -16296,9 +16290,9 @@
     "semantic_hash": ""
   },
   "apps/storage/src/worker/sources/audio.rs": {
-    "mtime": 1798314286.204502,
-    "seen": 1798326692.673699,
-    "ast_hash": "739c154c057aa27efc17cac50e9d8497",
+    "mtime": 1798347905.0463226,
+    "seen": 1798348052.5454297,
+    "ast_hash": "5483c6e72215c8768d609b5c86972849",
     "semantic_hash": ""
   },
   "scripts/storage/smoke-external-worker.py": {
@@ -16338,9 +16332,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/downloads/queue_status.rs": {
-    "mtime": 1798282548.2628798,
-    "seen": 1798293815.5695488,
-    "ast_hash": "9bd9daf81f23da14cd1e92372e420a77",
+    "mtime": 1798351322.6852734,
+    "seen": 1798351424.080694,
+    "ast_hash": "4cc4ad857b2964f090ee4c3e8214eaff",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/local_audio/auto_download/manual/queue.rs": {
@@ -16410,15 +16404,15 @@
     "semantic_hash": ""
   },
   "packages/native-music/src/flacora/tests/duration.rs": {
-    "mtime": 1798273643.022645,
-    "seen": 1798274942.0142736,
-    "ast_hash": "600057e9a4ee39449b53f6b138d64004",
+    "mtime": 1798347905.2515318,
+    "seen": 1798348052.5753026,
+    "ast_hash": "f544edb16e290906a58dc128f5f9d900",
     "semantic_hash": ""
   },
   "packages/native-music/src/flacora/validation.rs": {
-    "mtime": 1798273643.022645,
-    "seen": 1798274942.0142744,
-    "ast_hash": "fcf53b0a2376593d0f5a5e47e5522652",
+    "mtime": 1798347905.2515318,
+    "seen": 1798348052.575306,
+    "ast_hash": "47dc9af98ce17d60cea8c590cf456793",
     "semantic_hash": ""
   },
   "packages/native-music/src/monochrome/diag.rs": {
@@ -16488,9 +16482,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/local_audio/auto_download/waiting.rs": {
-    "mtime": 1798282548.2810369,
-    "seen": 1798293815.5696328,
-    "ast_hash": "9d79d4788616b734b2c6e3cc025f3410",
+    "mtime": 1798351327.84904,
+    "seen": 1798351424.0965915,
+    "ast_hash": "1cabed7df341240b0cf37a62d5e474b8",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library/local_audio/managed/reconcile.rs": {
@@ -16818,9 +16812,9 @@
     "semantic_hash": ""
   },
   "apps/client/e2e/download-dashboard.spec.ts": {
-    "mtime": 1798314286.1252186,
-    "seen": 1798326692.393363,
-    "ast_hash": "80f087987153ac32d659b1d559c82994",
+    "mtime": 1798347971.991834,
+    "seen": 1798348051.8083944,
+    "ast_hash": "6bdda219d33afc25cfc20b778bc00e28",
     "semantic_hash": ""
   },
   "apps/client/e2e/storage-admin-layout.spec.ts": {
@@ -16854,9 +16848,9 @@
     "semantic_hash": ""
   },
   "apps/client/src/features/manage-downloads/ui/DownloadDashboardLayout.vue": {
-    "mtime": 1798314286.1422548,
-    "seen": 1798326692.4838355,
-    "ast_hash": "2ffa802cd1c5f13efaf9a871fe868e5f",
+    "mtime": 1798347971.9933496,
+    "seen": 1798348052.0473893,
+    "ast_hash": "c4ecbb0e2862bb7f6ecfda56d17b42c6",
     "semantic_hash": ""
   },
   "apps/client/src/pages/android-foundation/model/androidSourcePresentation.ts": {
