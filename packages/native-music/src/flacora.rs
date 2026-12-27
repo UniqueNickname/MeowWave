@@ -113,8 +113,6 @@ fn build_candidate(
         .filter(|candidate| candidate.track.duration_ms.is_some())
 }
 
-// An incomplete recording is held locally for metadata corroboration only.
-// It is never returned by search or passed to a downloader without a real duration.
 fn build_metadata_candidate(
     item: &Value,
     evidence: &[Value],
