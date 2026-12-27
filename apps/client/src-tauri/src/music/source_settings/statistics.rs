@@ -213,8 +213,9 @@ async fn inventory(db: &mut SqliteConnection) -> Result<Vec<InventoryRow>, sqlx:
              WHEN legacy_source_provider IS NOT NULL THEN legacy_source_provider
              WHEN provenance IS NULL AND catalog_payload IS NOT NULL THEN 'import'
              ELSE 'unknown' END AS origin,
-             count(*) AS files, sum(size_bytes) AS bytes
-         FROM managed_audio GROUP BY origin ORDER BY files DESC, origin",
+             count(*) AS files, sum(CASE WHEN copy_number=1 THEN size_bytes ELSE 0 END) AS bytes
+         FROM (SELECT *, row_number() OVER (PARTITION BY sha256 ORDER BY saved_at, recording_id) AS copy_number
+               FROM managed_audio) GROUP BY origin ORDER BY files DESC, origin",
     )
     .fetch_all(db)
     .await
@@ -315,7 +316,13 @@ mod tests {
              (10,'{\"downloaded_via\":\"local_import\"}',NULL,NULL), (40,'{\"origin\":{\"provider\":\"youtube\"},\"downloaded_via\":\"storage\"}',NULL,NULL),
              (60,NULL,NULL,'{}'), (25,NULL,'soundcloud',NULL);
              WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x<10000)
-             INSERT INTO managed_audio SELECT 10,NULL,NULL,NULL FROM n;",
+             INSERT INTO managed_audio SELECT 10,NULL,NULL,NULL FROM n;
+             ALTER TABLE managed_audio ADD COLUMN sha256 BLOB;
+             ALTER TABLE managed_audio ADD COLUMN saved_at INTEGER;
+             ALTER TABLE managed_audio ADD COLUMN recording_id TEXT;
+             UPDATE managed_audio SET sha256=randomblob(32), saved_at=rowid, recording_id=cast(rowid AS TEXT);
+             INSERT INTO managed_audio SELECT size_bytes, NULL, NULL, NULL, sha256, 20000, 'alias'
+                 FROM managed_audio WHERE size_bytes=40;",
         ).execute(&mut db).await.unwrap();
         let grouped = inventory(&mut db).await.unwrap();
         assert_eq!(grouped.len(), 5);
@@ -331,7 +338,7 @@ mod tests {
                 grouped[0].files,
                 grouped[0].bytes
             ),
-            ("unknown", 10001, 100020)
+            ("unknown", 10002, 100020)
         );
         assert!(grouped
             .iter()

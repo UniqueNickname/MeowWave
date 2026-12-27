@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 mod digest;
 mod download_identity;
+mod reuse;
 pub(crate) use digest::digest;
 mod import_recovery;
 pub(crate) mod inventory;
@@ -284,6 +285,10 @@ impl LocalAudioProfile<'_> {
             .as_ref()
             .map(|origin| (origin.size, origin.digest.clone()))
             .or_else(|| acquisition.expected_bytes.take());
+        let owner = match &expected {
+            Some((size, hash)) if !bulk => self.matching_audio(*size, hash).await,
+            _ => None,
+        };
         let (size_bytes, sha256, part, measured_audio) =
             tauri::async_runtime::spawn_blocking(move || {
                 let (size, hash) = digest(&input_path)?;
@@ -297,6 +302,16 @@ impl LocalAudioProfile<'_> {
                     .parent()
                     .ok_or(AudioError::AudioLinkStorageUnavailable)?;
                 layout::ensure_directory(parent)?;
+                if let Some(owner) = owner {
+                    if let Some(part) = reuse::linked_part(&owner, parent, size, &hash) {
+                        let measured = if measure {
+                            quality::measure(part.path())
+                        } else {
+                            None
+                        };
+                        return Ok((size, hash, part, measured));
+                    }
+                }
                 if !super::auto_download::free_bytes(parent).is_some_and(|free| free >= size as u64)
                 {
                     return Err(AudioError::AudioLinkStorageUnavailable);

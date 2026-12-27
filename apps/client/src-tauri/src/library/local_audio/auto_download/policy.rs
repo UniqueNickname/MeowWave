@@ -40,7 +40,7 @@ fn ensure_directory(path: &Path) -> bool {
 pub(crate) async fn read(auth: &AuthClient) -> Result<AutoDownloadSettings, AudioError> {
     let mut profile = LocalAudioProfile::open(auth, None).await?;
     let policy = read_row(&mut profile.database, profile.device).await?;
-    let used_bytes = sqlx::query_scalar("SELECT coalesce(sum(size_bytes), 0) FROM managed_audio")
+    let used_bytes = sqlx::query_scalar("SELECT coalesce(sum(size_bytes), 0) FROM (SELECT max(size_bytes) AS size_bytes FROM managed_audio GROUP BY sha256)")
         .fetch_one(&mut profile.database)
         .await
         .map_err(storage_error)?;

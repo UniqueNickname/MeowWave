@@ -91,7 +91,7 @@ impl LocalAudioProfile<'_> {
     ) -> Result<u64, AudioError> {
         let policy: Option<(i64, i64, i64)> = sqlx::query_as(
             "SELECT max_managed_bytes, reserve_free_bytes,
-                    (SELECT coalesce(sum(size_bytes), 0) FROM managed_audio)
+                    (SELECT coalesce(sum(size_bytes), 0) FROM (SELECT max(size_bytes) AS size_bytes FROM managed_audio GROUP BY sha256))
              FROM auto_download_policy WHERE device_id = ?1
              AND ((enabled = 1 AND EXISTS (SELECT 1 FROM auto_download_likes WHERE recording_id = ?2))
                   OR EXISTS (SELECT 1 FROM playlist_download_tracks WHERE device_id = ?1 AND recording_id = ?2))

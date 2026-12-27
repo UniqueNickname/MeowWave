@@ -42,6 +42,14 @@ async fn migration_keeps_imports_and_verified_origins_separate_from_legacy_match
             ("single".into(), "soundcloud".into())
         ]
     );
+    sqlx::raw_sql(
+        "ALTER TABLE managed_audio ADD COLUMN sha256 BLOB;
+         ALTER TABLE managed_audio ADD COLUMN saved_at INTEGER;
+         UPDATE managed_audio SET sha256=randomblob(32), saved_at=rowid;",
+    )
+    .execute(&mut db)
+    .await
+    .unwrap();
     let rows = super::inventory(&mut db).await.unwrap();
     assert!(rows
         .iter()

@@ -54,6 +54,7 @@ pub(crate) struct DownloadStatus {
 pub(crate) struct DownloadItem {
     pub(super) recording_id: String,
     pub(super) asset_id: String,
+    pub(super) content_id: Uuid,
     pub(super) title: String,
     pub(super) size_bytes: i64,
     pub(super) duration_ms: i64,
