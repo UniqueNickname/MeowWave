@@ -233,9 +233,25 @@ class SourceTests(unittest.TestCase):
             dest.mkdir()
             self.assertTrue(snapshot(repo, dest, None)["dirty"])
             self.assertEqual((dest / "Cargo.toml").read_text(), "working")
-            self.assertFalse(snapshot(repo, dest, "main")["dirty"])
+            subprocess.run(["git", "-C", repo, "branch", "local"], check=True)
+            self.assertFalse(snapshot(repo, dest, "local")["dirty"])
             self.assertEqual((dest / "Cargo.toml").read_text(), "original")
+            origin = Path(root) / "origin"
+            subprocess.run(["git", "clone", "-q", str(repo), str(origin)], check=True)
+            subprocess.run(["git", "-C", repo, "remote", "add", "origin", origin], check=True)
+            local = subprocess.check_output(["git", "-C", repo, "rev-parse", "main"])
+            snapshot(repo, dest, "main")
+            (origin / "Cargo.toml").write_text("updated")
+            subprocess.run(["git", "-C", origin, "-c", "user.name=Smoke", "-c",
+                            "user.email=smoke@example.invalid", "commit", "-qam", "update"], check=True)
+            latest = subprocess.check_output(["git", "-C", origin, "rev-parse", "main"])
+            self.assertEqual(snapshot(repo, dest, "main")["commit"], latest.decode().strip())
+            self.assertEqual((dest / "Cargo.toml").read_text(), "updated")
+            self.assertEqual(subprocess.check_output(["git", "-C", repo, "rev-parse", "main"]), local)
             self.assertEqual((repo / "Cargo.toml").read_text(), "working")
+            origin.rename(Path(root) / "offline")
+            with self.assertRaises(subprocess.CalledProcessError):
+                snapshot(repo, dest, "main")
 
     def test_sqlite_committed_wal_is_backed_up(self):
         with tempfile.TemporaryDirectory() as root:

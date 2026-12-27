@@ -666,9 +666,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/database.rs": {
-    "mtime": 1798394118.9865446,
-    "seen": 1798394234.3288524,
-    "ast_hash": "837d96846a81b154eda02aaac022303e",
+    "mtime": 1798394684.0602293,
+    "seen": 1798395745.8798642,
+    "ast_hash": "fab2b9802a7c895df1c8b13026b0e8f7",
     "semantic_hash": ""
   },
   "apps/server/src/imports.rs": {
@@ -1218,8 +1218,8 @@
     "semantic_hash": ""
   },
   "apps/server/tests/migrations.rs": {
-    "mtime": 1798394081.5141518,
-    "seen": 1798394234.4537275,
+    "mtime": 1798394684.0607376,
+    "seen": 1798395745.938558,
     "ast_hash": "7bfd3e0b2bae175f49fb1e6391a48b3c",
     "semantic_hash": ""
   },
@@ -6090,9 +6090,9 @@
     "semantic_hash": ""
   },
   "docs/TESTING.md": {
-    "mtime": 1798387101.809364,
-    "seen": 1798394234.6127884,
-    "ast_hash": "042b31bf4d3690d0742063649145fcbd",
+    "mtime": 1798395691.9865198,
+    "seen": 1798395746.0284872,
+    "ast_hash": "e7996aed18730860ef756ad5bb663d13",
     "semantic_hash": ""
   },
   "apps/client/e2e/artist-loading.spec.ts": {
@@ -8304,9 +8304,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1798375540.677181,
-    "seen": 1798376522.3507843,
-    "ast_hash": "cb5479fc3bdd533db11f15e69dcd3bae",
+    "mtime": 1798395691.667478,
+    "seen": 1798395746.0148008,
+    "ast_hash": "a2c7ef48d1bf8568ecf33d5af9b158ff",
     "semantic_hash": ""
   },
   "apps/client/README.md": {
@@ -8394,8 +8394,8 @@
     "semantic_hash": ""
   },
   "docs/DEPLOYMENT.md": {
-    "mtime": 1798394179.8658814,
-    "seen": 1798394234.600385,
+    "mtime": 1798394684.0607376,
+    "seen": 1798395746.0180597,
     "ast_hash": "bbf13bfb9f80e0f328c9d5dfc291defc",
     "semantic_hash": ""
   },
@@ -16686,9 +16686,9 @@
     "semantic_hash": ""
   },
   "scripts/deploy/build.py": {
-    "mtime": 1798375541.5692368,
-    "seen": 1798376522.3398223,
-    "ast_hash": "fe2a4e88499ca51a93399296a3c978ff",
+    "mtime": 1798395691.5065925,
+    "seen": 1798395745.9763184,
+    "ast_hash": "67b05b8961a51765b37621cf202facd1",
     "semantic_hash": ""
   },
   "scripts/deploy/common.py": {
@@ -16782,9 +16782,9 @@
     "semantic_hash": ""
   },
   "scripts/deploy/test_deploy.py": {
-    "mtime": 1798375541.577063,
-    "seen": 1798376522.3398418,
-    "ast_hash": "af237ee746bfb3c12cf94806c4384951",
+    "mtime": 1798395647.474627,
+    "seen": 1798395745.9793105,
+    "ast_hash": "515baf909aacef657438f9d247c0562d",
     "semantic_hash": ""
   },
   "scripts/deploy/transaction.py": {
@@ -16794,9 +16794,9 @@
     "semantic_hash": ""
   },
   "docs/server-migration.md": {
-    "mtime": 1798375541.3576896,
-    "seen": 1798376522.3560207,
-    "ast_hash": "3bf2480282a717ecec7d7478a0401f68",
+    "mtime": 1798395691.8271291,
+    "seen": 1798395746.0312421,
+    "ast_hash": "eb45cffb666fb1ec74dbea6d10a8ea7f",
     "semantic_hash": ""
   },
   "apps/client/e2e/android-general-settings.spec.ts": {

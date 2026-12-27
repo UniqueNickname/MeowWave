@@ -26,8 +26,11 @@ def allowed(path):
 
 def snapshot(repo, source, branch):
     if branch:
-        # Local branch only: no origin fetch, no touching the user's checkout.
-        ref = "refs/heads/" + branch
+        if branch == "main":
+            ref = "refs/remotes/origin/main"
+            git(repo, "fetch", "--no-tags", "origin", "+refs/heads/main:" + ref)
+        else:
+            ref = "refs/heads/" + branch
         commit = git(repo, "rev-parse", "--verify", ref + "^{commit}").decode().strip()
         tree = git(repo, "ls-tree", "-r", "-z", commit, "--", *INPUTS)
         entries = [item.split(b"\t", 1) for item in tree.split(b"\0") if item]

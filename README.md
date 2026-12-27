@@ -7,8 +7,8 @@ MeowWave — частный музыкальный сервис с локаль�
 ## Локальный деплой Server и Storage на старый Android
 
 Для подготовленного Galaxy M51 используйте `.\meowwave.cmd deploy status`
-и `.\meowwave.cmd deploy` из корня проекта. Для сборки другой локальной
-ветки укажите `.\meowwave.cmd deploy --branch main`. Повторять `init` и
+и `.\meowwave.cmd deploy` из корня проекта. Для сборки актуального
+`origin/main` укажите `.\meowwave.cmd deploy --branch main`. Повторять `init` и
 `migrate` при обновлении не нужно. [Сеть, данные и восстановление на M51](docs/server-migration.md#galaxy-m51).
 
 Сборка ARM64 выполняется на ПК в WSL 2, а телефон запускает Linux-бинарники
