@@ -1,4 +1,4 @@
-import type { BackgroundArtworkLabel } from '../platform/ambient-background'
+import type { BackgroundArtworkLabel } from '../platform'
 import { computed, readonly, ref, watch } from 'vue'
 import { clearAmbientBackground, readAmbientBackground, readBackgroundVariant, saveAmbientBackground } from '../platform'
 import { readPreference, writePreference } from '../preferences'

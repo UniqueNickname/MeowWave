@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import type { BackgroundArtworkLabel } from '../../../shared/platform/ambient-background'
+import type { BackgroundArtworkLabel } from '../../../shared/platform'
 import { Image } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { queueRowArtwork, useRowVisibility } from '../../../entities/catalog-entry'
-import { readBackgroundQueuePreview } from '../../../shared/platform/ambient-background'
+import { readBackgroundQueuePreview } from '../../../shared/platform'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
 
 const props = defineProps<{
