@@ -1,6 +1,6 @@
 import type { Ref } from 'vue'
 import type { Account, CatalogFilter, CatalogNavigationDestination, CatalogView, Playlist } from '../../../shared/platform'
-import { computed, ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useCurrentRecommendationRoute } from './useCurrentRecommendationRoute'
 import { useWorkspaceScroll } from './useWorkspaceScroll'
@@ -26,6 +26,7 @@ interface Options {
   view: Ref<CatalogView>
   show: (view: CatalogView) => unknown
   navigateCatalog: (view: CatalogView, history: boolean) => unknown
+  player: () => { expanded: boolean } | undefined
 }
 
 export function useWorkspaceNavigation(options: Options) {
@@ -44,6 +45,29 @@ export function useWorkspaceNavigation(options: Options) {
   const canForward = computed(() => Boolean(route.fullPath && router.options.history.state.forward))
   let pendingPlaylist: Playlist | undefined
   let pendingView: CatalogView | undefined
+
+  function closeExpandedPlayer(): boolean {
+    const player = options.player()
+    if (!player?.expanded) return false
+    player.expanded = false
+    return true
+  }
+
+  // Native mouse/system Back and browser history Back must dismiss the
+  // overlay without leaving the underlying catalog route. Returning false
+  // lets Vue Router restore the existing history entry on a pop navigation.
+  let dismissOnBack = false
+  const unlisten = router.options.history.listen((_to, _from, info) => {
+    dismissOnBack = info.direction === 'back' && Boolean(options.player()?.expanded)
+  })
+  const unguard = router.beforeEach(() => {
+    if (!dismissOnBack) return
+    dismissOnBack = false
+    closeExpandedPlayer()
+    return false
+  })
+  const unhook = router.afterEach(() => { dismissOnBack = false })
+  onScopeDispose(() => { unlisten(); unguard(); unhook() })
 
   function openPlaylist(playlist: Playlist) {
     if (route.name === 'playlist' && route.params.id === playlist.id) {
@@ -90,6 +114,7 @@ export function useWorkspaceNavigation(options: Options) {
   }
 
   function openCatalog(destination: CatalogNavigationDestination) {
+    closeExpandedPlayer()
     openView(destination)
   }
 
@@ -102,6 +127,7 @@ export function useWorkspaceNavigation(options: Options) {
   const homeVisible = computed(() => options.status() === 'active' && (route.path === '/' || route.name === 'thematic-list'))
 
   function navigateHistory(direction: -1 | 1) {
+    if (direction === -1 && closeExpandedPlayer()) return
     router.go(direction)
   }
 

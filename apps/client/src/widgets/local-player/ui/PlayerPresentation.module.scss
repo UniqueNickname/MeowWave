@@ -36,11 +36,19 @@
   background: color-mix(in srgb, var(--color-surface) 30%, transparent);
 }
 
-.close {
+.close, .back {
   position: absolute;
   z-index: 1;
-  inset-block-start: var(--space-md);
+}
+
+.close {
+  inset-block-end: var(--space-md);
   inset-inline-end: var(--space-md);
+}
+
+.back {
+  inset-block-start: var(--space-md);
+  inset-inline-start: var(--space-md);
 }
 
 .player-column {

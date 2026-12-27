@@ -96,7 +96,7 @@ const {
   openView, openCatalog, openHome, navigateHistory, syncRoutes,
 } = useWorkspaceNavigation({
   status: () => account.status, accountId: () => account.id, playlists: () => playlists.items.value,
-  refreshPlaylist, view, show, navigateCatalog,
+  refreshPlaylist, view, show, navigateCatalog, player: () => player.value,
 })
 const collectionSubtitle = ref('')
 const collectionArtists = ref<(CatalogDestination | DiscoveryDestination)[]>([])
