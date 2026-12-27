@@ -5622,9 +5622,9 @@
     "semantic_hash": ""
   },
   "docs/MUSIC_PROVIDERS.md": {
-    "mtime": 1798319243.2521563,
-    "seen": 1798326692.7228024,
-    "ast_hash": "5de9b88b68bbf3f044e6de61b59c4f26",
+    "mtime": 1798348139.1583304,
+    "seen": 1798348192.6940892,
+    "ast_hash": "b3c8dbb663e1b3d91a5a2e0559572b82",
     "semantic_hash": ""
   },
   "apps/client/e2e/central-source-policy.spec.ts": {
@@ -6156,9 +6156,9 @@
     "semantic_hash": ""
   },
   "docs/CATALOG_STORAGE_PLAN.md": {
-    "mtime": 1798111668.0618815,
-    "seen": 1798272389.0637968,
-    "ast_hash": "b1688e0c19a65012f9c059a60c8f2753",
+    "mtime": 1798348139.1573057,
+    "seen": 1798348192.6879785,
+    "ast_hash": "236e4889d79bdda26dedac432aeec7e7",
     "semantic_hash": ""
   },
   "docs/DOWNLOADS.md": {
@@ -6666,9 +6666,9 @@
     "semantic_hash": ""
   },
   "docs/TRACEABILITY.md": {
-    "mtime": 1798314286.2116127,
-    "seen": 1798326692.7254632,
-    "ast_hash": "1eb088335bcc6cab69d6fcd42f42f779",
+    "mtime": 1798348139.1614318,
+    "seen": 1798348192.7023213,
+    "ast_hash": "fdbeb14f94752d48ca455f5b7d82077a",
     "semantic_hash": ""
   },
   "apps/client/e2e/catalog-recording-editor.spec.ts": {
@@ -7338,9 +7338,9 @@
     "semantic_hash": ""
   },
   ".github/workflows/graphify-refresh-main.yml": {
-    "mtime": 1797495320.3712294,
-    "seen": 1798272389.0615692,
-    "ast_hash": "f74aaff97d08f8296f2fa3cd5e8b17a9",
+    "mtime": 1798348139.1560867,
+    "seen": 1798348191.8073187,
+    "ast_hash": "0dd51a822efccc6d2605a6c23f6921f3",
     "semantic_hash": ""
   },
   ".github/workflows/graphify-refresh-pr19.yml": {
@@ -8298,15 +8298,15 @@
     "semantic_hash": ""
   },
   "AGENTS.md": {
-    "mtime": 1797876458.882377,
-    "seen": 1798272389.0637739,
-    "ast_hash": "5a2f0a6e8e1698389a74869d5fe02827",
+    "mtime": 1798348139.154025,
+    "seen": 1798348192.6812627,
+    "ast_hash": "111210f2835655cdba9b593b3e5ef089",
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1798317522.7704222,
-    "seen": 1798326692.7188377,
-    "ast_hash": "dd9df87394eaab161dff6c0104244e12",
+    "mtime": 1798348139.155053,
+    "seen": 1798348192.6812668,
+    "ast_hash": "cb5479fc3bdd533db11f15e69dcd3bae",
     "semantic_hash": ""
   },
   "apps/client/README.md": {
@@ -8352,9 +8352,9 @@
     "semantic_hash": ""
   },
   "docs/ARCHITECTURE.md": {
-    "mtime": 1798273642.7547808,
-    "seen": 1798274942.0144877,
-    "ast_hash": "8418ed75d9acbd230aa23ee22757cd06",
+    "mtime": 1798348139.1566017,
+    "seen": 1798348192.6861136,
+    "ast_hash": "c1f275b4e5809c58a69675e4e8148916",
     "semantic_hash": ""
   },
   "docs/AUDIO_ENGINE.md": {
@@ -8417,12 +8417,6 @@
     "ast_hash": "96dec42fd679b2a77c96b360af6d64ad",
     "semantic_hash": ""
   },
-  "docs/IMPLEMENTATION_PROGRESS.md": {
-    "mtime": 1798347989.6658382,
-    "seen": 1798348052.674316,
-    "ast_hash": "d3ea4935bac633f9805d3cf1cb969c24",
-    "semantic_hash": ""
-  },
   "docs/LISTENING_STATS.md": {
     "mtime": 1797138545.0701594,
     "seen": 1798272389.0638115,
@@ -8478,9 +8472,9 @@
     "semantic_hash": ""
   },
   "docs/README.md": {
-    "mtime": 1798289446.3310716,
-    "seen": 1798293815.5713568,
-    "ast_hash": "7ed2db107d1c889102b89ceeb5c4fb0f",
+    "mtime": 1798348139.158846,
+    "seen": 1798348192.6969438,
+    "ast_hash": "53999694aa1961cdd832cd9aec87f74f",
     "semantic_hash": ""
   },
   "docs/RECOMMENDATIONS.md": {
@@ -8502,9 +8496,9 @@
     "semantic_hash": ""
   },
   "docs/REPORT.md": {
-    "mtime": 1797075035.2124352,
-    "seen": 1798272389.0638318,
-    "ast_hash": "2f87689d2278e5518ff9e51467596055",
+    "mtime": 1798348139.1598759,
+    "seen": 1798348192.6979632,
+    "ast_hash": "ee3094ce73e1accb48c81903ebd9b16f",
     "semantic_hash": ""
   },
   "docs/REQUIREMENTS.md": {
@@ -8514,9 +8508,9 @@
     "semantic_hash": ""
   },
   "docs/ROADMAP.md": {
-    "mtime": 1798111668.0759845,
-    "seen": 1798272389.0638347,
-    "ast_hash": "7bea5a30b36c65c5c9bbc377656d6c0b",
+    "mtime": 1798348139.1603901,
+    "seen": 1798348192.6982877,
+    "ast_hash": "ee3077c26aa9ade215c7993dceaa9176",
     "semantic_hash": ""
   },
   "docs/SCHEDULER.md": {

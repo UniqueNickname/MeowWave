@@ -77,7 +77,7 @@
 | AC-27/28 | [Публикация векторов](../apps/server/tests/catalog_embeddings.rs), [настройки автозагрузок](../apps/client/tests/auto-download-settings.test.ts) | Новый протокол claim, Windows worker, Android runtime и синхронизация двух устройств. |
 | AC-29 | [Runbook](DEPLOYMENT.md), [сценарии восстановления базы](../apps/server/tests/restore_apply.rs) | Фактический перенос Server и Storage с M51 на Windows с очередью, файлами, ключами и профилями. |
 
-Статус и зависимости задач поддерживаются в [IMPLEMENTATION_PROGRESS.md](IMPLEMENTATION_PROGRESS.md) и [CATALOG_STORAGE_PLAN.md](CATALOG_STORAGE_PLAN.md).
+Зависимости задач описаны в [CATALOG_STORAGE_PLAN.md](CATALOG_STORAGE_PLAN.md).
 
 ## Дополнительные доказательства для среза PR #26
 
@@ -89,7 +89,7 @@
 | AC-13: темы | [thematic](../apps/server/tests/recommendations/thematic.rs) | Качество на реальных данных и неподдержанные предикаты. |
 | AC-27: анализ | [leases](../apps/server/tests/catalog_embeddings/leases.rs), [Windows worker](../apps/client/src-tauri/src/library/local_audio/analysis/tests.rs), [package test](../scripts/windows-analyzer/test-package.ps1) | Целевой Windows, модель и бюджет ресурсов. |
 
-Наличие теста не означает успешный прогон или приёмку; результаты текущего среза см. [IMPLEMENTATION_PROGRESS.md](IMPLEMENTATION_PROGRESS.md).
+Наличие теста не означает успешный прогон или приёмку.
 
 Регрессия LRCLIB: `packages/native-music/src/lyrics/lrclib/tests.rs` — частично несовместимый массив, nullable albumName, проверка метаданных точного запроса; неразбираемый ответ не считается отсутствием текста.
 
