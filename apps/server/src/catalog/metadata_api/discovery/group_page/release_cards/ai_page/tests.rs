@@ -20,6 +20,18 @@ fn row(id: &str, owner: &str, title: &str, day: &str) -> (DiscoveryAlbum, String
     )
 }
 #[test]
+fn import_reviews_three_berserk_singles_across_providers() {
+    let rows = vec![
+        row("101", "11", "БЕРСЕРК", "2022-02-04"),
+        row("mc-a-1", "mc-b-11", "БЕРСЕРК", "2022-02-19"),
+        row("ne-a-21", "ne-b-22", "БЕРСЕРК", "2022-02-04"),
+    ];
+    let enabled = HashSet::from(["11", "mc-b-11", "ne-b-22"]);
+    let pairs = plan_scoped(&rows, &enabled, &BTreeMap::new(), &[], true, |_, _| true);
+    assert_eq!(pairs.len(), 3);
+}
+
+#[test]
 fn exact_titles_with_regional_date_drift_are_nominated_but_not_other_reissues() {
     let rows = vec![
         row("101", "11", "MOSTRO", "2026-02-04"),

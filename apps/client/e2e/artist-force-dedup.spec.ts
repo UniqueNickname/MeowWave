@@ -28,6 +28,7 @@ for (const role of ['admin', 'user'] as const) {
             release_card_aliases: complete ? { [b.id]: a.id } : {},
           }
           if (name === 'artist_release_visibility') return { release_visibility_ids: { [a.id]: a.id, [b.id]: complete ? a.id : b.id }, hidden_releases: [] }
+          if (name === 'import_metadata_lookup') return { providers: [], ai_enabled: false }
           if (name === 'catalog_artist_deduplicate') {
             await Reflect.get(window, 'forceArtistFixture')(args?.artistId)
             complete = true
@@ -61,6 +62,8 @@ for (const role of ['admin', 'user'] as const) {
     await expect(action).toBeVisible()
     await page.screenshot({ path: '/tmp/artist-force-dedup-menu.png' })
     await action.click()
+    await expect(page.getByText(/ИИ выключен|AI is off/).first()).toBeVisible()
+    await page.screenshot({ path: '/tmp/artist-ai-disabled.png' })
     await expect.poll(() => calls).toEqual([artistId])
     await expect(page.getByText('Duplicate album', { exact: true })).toHaveCount(0)
     // A second explicit click must still run even seconds after completion.
