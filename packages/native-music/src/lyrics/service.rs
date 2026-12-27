@@ -14,7 +14,19 @@ use super::{
     LyricsError, LyricsQuery,
 };
 
-const RESPONSE_LIMIT: usize = 512 * 1024;
+// v1 records now also contain raw Lyricsfile YAML (including word timings).
+// Bound metadata-only lists separately from full records and legacy lists.
+const SUMMARY_LIMIT: usize = 512 * 1024;
+const RECORD_LIMIT: usize = 4 * 1024 * 1024;
+const LEGACY_SEARCH_LIMIT: usize = 8 * 1024 * 1024;
+
+fn response_limit(path: &str) -> usize {
+    match path {
+        "/api/v2/search" => SUMMARY_LIMIT,
+        "/api/search" => LEGACY_SEARCH_LIMIT,
+        _ => RECORD_LIMIT,
+    }
+}
 const INTERVAL: Duration = Duration::from_millis(500);
 const WINDOW: Duration = Duration::from_secs(60);
 
@@ -107,11 +119,16 @@ impl ResolveFailure {
 fn lookup_slots(query: &LyricsQuery, limit: usize) -> usize {
     if query.external_id.is_some() {
         1
-    } else if query.album.is_some() {
-        limit.min(3)
     } else {
-        limit.min(2)
+        limit.min(3)
     }
+}
+
+fn is_provider_pause(failure: &ResolveFailure) -> bool {
+    matches!(
+        failure.reason,
+        "http_429" | "http_503" | "rate_limited" | "network"
+    )
 }
 
 pub struct LyricsService {
@@ -119,6 +136,8 @@ pub struct LyricsService {
     pub adapter: LrclibAdapter,
     budget: Mutex<Budget>,
     pub resolution: Mutex<()>,
+    #[cfg(test)]
+    test_origin: Option<Url>,
 }
 
 impl LyricsService {
@@ -134,6 +153,8 @@ impl LyricsService {
                 .build()?,
             adapter: LrclibAdapter::new(enabled),
             resolution: Mutex::new(()),
+            #[cfg(test)]
+            test_origin: None,
             budget: Mutex::new(Budget {
                 requests: VecDeque::new(),
                 retry_until: None,
@@ -164,11 +185,48 @@ impl LyricsService {
             .map_err(ResolveFailure::request)?;
         let limit = self.budget.lock().await.limit;
         let has_album = query.album.is_some() && query.external_id.is_none();
-        let slots = lookup_slots(query, limit);
+        let mut slots = lookup_slots(query, limit);
+        let mut summary_failure = None;
+        if query.external_id.is_none() && slots >= 3 {
+            let mut summary_url = url.clone();
+            summary_url.set_path("/api/v2/search");
+            slots -= 1;
+            let candidate = match self.fetch(summary_url).await {
+                Ok(bytes) => self
+                    .adapter
+                    .summary_candidate(query, &bytes)
+                    .map_err(ResolveFailure::decode),
+                Err(failure) => Err(failure),
+            };
+            match candidate {
+                Ok(Some(id)) => {
+                    slots -= 1;
+                    let mut selected = query.clone();
+                    selected.external_id = Some(id.to_string());
+                    match self.resolve_exact_id(&selected).await {
+                        Ok(result) => return Ok(result),
+                        Err(failure) if is_provider_pause(&failure) => return Err(failure),
+                        Err(failure) => {
+                            summary_failure =
+                                Some(if failure.error == LyricsError::LyricsNotFound {
+                                    ResolveFailure::unavailable("response")
+                                } else {
+                                    failure
+                                });
+                        }
+                    }
+                }
+                Ok(None) => {}
+                Err(failure) if is_provider_pause(&failure) => return Err(failure),
+                // v2 is beta. A non-rate-limit failure must not make a
+                // successful stable v1 lookup (including an empty list) fail.
+                Err(_) => {}
+            }
+        }
         let fallback = slots >= 2;
         // A one-request budget cannot support a two-request lookup. Search
         // broadly and still rank and validate candidates against the full query.
-        if has_album && !fallback {
+        if has_album && !fallback && limit == 1 {
             url.query_pairs_mut()
                 .clear()
                 .append_pair("track_name", &lookup_title(&query.title, &query.artist))
@@ -181,23 +239,11 @@ impl LyricsService {
                 .map_err(ResolveFailure::decode),
             Err(failure) => Err(failure),
         };
-        match first {
+        let result = match first {
             // Search returns a list; an incompatible response must not block
             // an independent single-record metadata lookup.
             Err(failure) if fallback && matches!(failure.reason, "response" | "response_size") => {
                 match self.resolve_exact(query).await {
-                    Err(exact)
-                        if slots == 3
-                            && (exact.error == LyricsError::LyricsNotFound
-                                || matches!(exact.reason, "response" | "response_size")) =>
-                    {
-                        match self.resolve_without_album(query).await {
-                            Err(broad) if broad.error == LyricsError::LyricsNotFound => {
-                                Err(failure)
-                            }
-                            result => result,
-                        }
-                    }
                     Err(exact) if exact.error == LyricsError::LyricsNotFound => Err(failure),
                     result => result,
                 }
@@ -208,7 +254,32 @@ impl LyricsService {
                 self.resolve_without_album(query).await
             }
             result => result,
+        };
+        // A failed selected-ID lookup is not evidence that lyrics
+        // are absent when the fallback index cannot find a record.
+        match (result, summary_failure) {
+            (Err(failure), Some(previous))
+                if failure.error == LyricsError::LyricsNotFound
+                    && previous.error != LyricsError::LyricsNotFound =>
+            {
+                Err(previous)
+            }
+            (result, _) => result,
         }
+    }
+
+    async fn resolve_exact_id(
+        &self,
+        query: &LyricsQuery,
+    ) -> Result<ResolvedLyrics, ResolveFailure> {
+        let url = self
+            .adapter
+            .request_url(query)
+            .map_err(ResolveFailure::request)?;
+        let bytes = self.fetch(url).await?;
+        self.adapter
+            .decode_exact(query, &bytes)
+            .map_err(ResolveFailure::decode)
     }
 
     async fn resolve_without_album(
@@ -252,10 +323,28 @@ impl LyricsService {
             return Err(ResolveFailure::unavailable("rate_limited"));
         }
         let exact = url.path().starts_with("/api/get");
+        let limit = response_limit(url.path());
+        let stage = if exact {
+            "record"
+        } else if url.path() == "/api/v2/search" {
+            "summary"
+        } else {
+            "legacy search"
+        };
+        #[cfg(test)]
+        let url = if let Some(origin) = &self.test_origin {
+            let mut local = origin.clone();
+            local.set_path(url.path());
+            local.set_query(url.query());
+            local
+        } else {
+            url
+        };
         let mut response = self
             .http
             .get(url)
             .header(reqwest::header::ACCEPT, "application/json")
+            .header(reqwest::header::ACCEPT_ENCODING, "identity")
             .send()
             .await
             .map_err(|_| ResolveFailure::unavailable("network"))?;
@@ -284,9 +373,19 @@ impl LyricsService {
             return Err(ResolveFailure::unavailable(reason));
         }
         if response
-            .content_length()
-            .is_some_and(|length| length > RESPONSE_LIMIT as u64)
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|value| value.to_ascii_lowercase().starts_with("text/html"))
         {
+            eprintln!("Lyrics: LRCLIB {stage} returned HTML instead of JSON");
+            return Err(ResolveFailure::unavailable("response"));
+        }
+        if let Some(length) = response
+            .content_length()
+            .filter(|length| *length > limit as u64)
+        {
+            eprintln!("Lyrics: LRCLIB {stage} response size {length} exceeds {limit}");
             return Err(ResolveFailure::unavailable("response_size"));
         }
         let mut bytes = Vec::new();
@@ -295,7 +394,8 @@ impl LyricsService {
             .await
             .map_err(|_| ResolveFailure::unavailable("network"))?
         {
-            if chunk.len() > RESPONSE_LIMIT - bytes.len() {
+            if chunk.len() > limit - bytes.len() {
+                eprintln!("Lyrics: LRCLIB {stage} streamed response exceeds {limit}");
                 return Err(ResolveFailure::unavailable("response_size"));
             }
             bytes.extend_from_slice(&chunk);
@@ -305,63 +405,4 @@ impl LyricsService {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn fallback_slots_are_bounded_by_configured_budget() {
-        let mut query = LyricsQuery {
-            title: "Song".into(),
-            artist: "Artist".into(),
-            album: Some("Album".into()),
-            duration_ms: Some(180_000),
-            external_id: None,
-            version_kind: None,
-        };
-        assert_eq!(lookup_slots(&query, 30), 3);
-        assert_eq!(lookup_slots(&query, 2), 2);
-        assert_eq!(lookup_slots(&query, 1), 1);
-        query.album = None;
-        assert_eq!(lookup_slots(&query, 30), 2);
-        query.external_id = Some("1".into());
-        assert_eq!(lookup_slots(&query, 30), 1);
-    }
-
-    #[test]
-    fn background_delay_tracks_window_and_retry_after() {
-        let start = Instant::now();
-        let mut budget = Budget {
-            requests: VecDeque::new(),
-            retry_until: None,
-            limit: 2,
-        };
-        assert_eq!(budget.delay(start, 1), Duration::ZERO);
-        assert!(budget.reserve(start));
-        assert_eq!(budget.delay(start, 1), INTERVAL);
-        // A two-request search must not start with only one slot left.
-        assert_eq!(budget.delay(start + INTERVAL, 2), WINDOW - INTERVAL);
-        assert!(budget.reserve(start + INTERVAL));
-        assert_eq!(budget.delay(start + INTERVAL, 1), WINDOW - INTERVAL);
-        assert_eq!(budget.delay(start + WINDOW, 1), Duration::ZERO);
-        budget.retry_until = Some(start + Duration::from_secs(120));
-        assert_eq!(budget.delay(start + WINDOW, 1), WINDOW);
-    }
-
-    #[test]
-    fn interval_window_and_retry_after_are_enforced() {
-        let start = Instant::now();
-        let mut budget = Budget {
-            requests: VecDeque::new(),
-            retry_until: None,
-            limit: 2,
-        };
-        assert!(budget.reserve(start));
-        assert!(!budget.reserve(start + Duration::from_millis(499)));
-        assert!(budget.reserve(start + INTERVAL));
-        assert!(!budget.reserve(start + Duration::from_secs(1)));
-        assert!(budget.reserve(start + WINDOW));
-        budget.retry_until = Some(start + Duration::from_secs(120));
-        assert!(!budget.reserve(start + Duration::from_secs(90)));
-        assert!(budget.reserve(start + Duration::from_secs(120)));
-    }
-}
+mod tests;
