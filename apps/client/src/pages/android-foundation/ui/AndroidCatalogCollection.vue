@@ -1,17 +1,19 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { AndroidArtist, AndroidDownloadControl, AndroidDownloadRow, AndroidPlaybackSource, AndroidRelease, AndroidTrack } from '../../../shared/platform'
+import type { AndroidArtist, AndroidDownloadControl, AndroidDownloadRow, AndroidPlaybackSource, AndroidRelease, AndroidTrack, DiscoveryResult } from '../../../shared/platform'
+import type { AlbumCard } from '../model/mobileDiscography'
 import { Check, Download, Filter, Play, Plus, Radio, Search, Shuffle } from '@lucide/vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { androidAccount, androidBrowse } from '../../../shared/platform'
 import { UiButton, UiField, UiIconButton, UiModal } from '../../../shared/ui'
+import { albumTracks, artistAlbums, queueAlbum, resolveTrack } from '../model/mobileDiscography'
 import { useMobilePage } from '../model/useMobilePage'
 import AndroidMobileCover from './AndroidMobileCover.vue'
 import AndroidMobileTracks from './AndroidMobileTracks.vue'
 
 const props = defineProps<{ kind: 'artist' | 'release', id: string, busy: boolean, currentRecordingId?: string, downloadRows?: AndroidDownloadRow[], likedIds?: ReadonlySet<string>, queue: (source: AndroidPlaybackSource, shuffle?: boolean, start?: string) => Promise<void>, download: (command: AndroidDownloadControl) => Promise<void> }>()
-defineEmits<{ artist: [id: string, name: string], release: [id: string, title: string], actions: [track: AndroidTrack], radio: [id: string, name: string] }>()
+const emit = defineEmits<{ artist: [id: string, name: string], release: [id: string, title: string], actions: [track: AndroidTrack], radio: [id: string, name: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const artist = ref<AndroidArtist>()
 const release = ref<AndroidRelease>()
@@ -28,20 +30,76 @@ const collectionKind = computed(() => props.kind === 'artist' ? 'follow_artist' 
 const collectionId = computed(() => props.kind === 'artist' ? props.id : release.value?.group_id)
 const title = computed(() => artist.value?.name ?? release.value?.title ?? '')
 const releases = useMobilePage(cursor => androidBrowse.artistReleases(props.id,cursor), row => row.id)
-const tracks = useMobilePage(cursor => props.kind === 'artist' ? androidBrowse.artistTracks(props.id,cursor) : androidBrowse.releaseTracks(props.id,cursor), row => `${row.id}:${row.disc ?? 0}:${row.position ?? 0}`)
-const { rows: albumRows, next: albumNext, busy: albumBusy, error: albumError, sentinel: albumSentinel, load: loadAlbums } = releases
+let releaseInfo: Promise<AndroidRelease>
+const tracks = useMobilePage(cursor => props.kind === 'artist' ? androidBrowse.artistTracks(props.id,cursor) : albumTracks(props.id,cursor,releaseInfo), row => `${row.id}:${row.disc ?? 0}:${row.position ?? 0}`)
+const { rows: catalogRows, next: albumNext, busy: albumBusy, error: albumError, sentinel: albumSentinel, load: loadAlbums } = releases
 const { rows: trackRows, next: trackNext, busy: trackBusy, error: trackError, sentinel: trackSentinel, load: loadTracks } = tracks
+const discovery = ref<DiscoveryResult>()
+const discovering = ref(false)
+const opening = ref(false)
+const openFailed = ref(false)
+const preparing = ref(false)
+
+async function loadDiscography() {
+  discovering.value = true
+  try { discovery.value = await androidBrowse.discography(props.id) }
+  catch { discovery.value = undefined }
+  finally { discovering.value = false }
+}
+
+const albumRows = computed(() => artistAlbums(props.id,catalogRows.value,discovery.value))
+
+async function selectAlbum(row: AlbumCard, play = false) {
+  if (opening.value || props.busy) return
+  opening.value = true
+  openFailed.value = false
+  try {
+    const id = row.releaseId ?? (await androidBrowse.importAlbum(row.id)).id
+    if (play) {
+      const page = await albumTracks(id, null, Promise.resolve({ discovery_id: row.providerId }))
+      await props.queue(page.items[0]?.providerId ? await queueAlbum(id,page.items) : { source: 'release', release_id: id })
+    }
+    else emit('release', id, row.title)
+  } catch { openFailed.value = true }
+  finally { opening.value = false }
+}
+
 const visibleAlbums = computed(() => albumRows.value.filter(row => {
   const match = row.title.toLocaleLowerCase().includes(query.value.toLocaleLowerCase())
-  const primary = row.artists?.some(person => person.id === props.id)
+  const primary = row.primary
   return match && (filter.value === 'all' || (filter.value === 'guests' ? !primary : filter.value === 'albums' ? primary && row.type === 'album' : primary && ['single','ep'].includes(row.type.toLocaleLowerCase())))
 }))
 let tracksLoaded = false
+async function playAlbum(shuffle = false, row?: AndroidTrack) {
+  if (preparing.value) return
+  preparing.value = true
+  openFailed.value = false
+  try {
+    if (row?.providerId) {
+      const track = await resolveTrack(row)
+      await props.queue({ source: 'single', recording_id: track.id })
+      return
+    }
+    const remote = trackRows.value[0]?.providerId
+    const target = remote ? await queueAlbum(props.id,trackRows.value) : source.value
+    await props.queue(target,shuffle,row?.id)
+  } catch { openFailed.value = true }
+  finally { preparing.value = false }
+}
+
+async function actions(row: AndroidTrack) {
+  try { emit('actions',await resolveTrack(row)) }
+  catch { openFailed.value = true }
+}
+
 async function metadata() {
   failed.value = false
   try {
     if (props.kind === 'artist') artist.value = await androidBrowse.artist(props.id)
-    else release.value = await androidBrowse.release(props.id)
+    else {
+      releaseInfo = androidBrowse.release(props.id)
+      release.value = await releaseInfo
+    }
     if (!title.value) throw new Error('not found')
     if (collectionId.value) personal.value = (await androidAccount.collectionState(collectionKind.value, collectionId.value)).active
   } catch { failed.value = true }
@@ -61,13 +119,19 @@ function selectTab(value: 'releases' | 'tracks') {
 }
 onMounted(() => {
   void metadata()
-  if (props.kind === 'artist') void loadAlbums(true)
+  if (props.kind === 'artist') {
+    void loadAlbums(true)
+    void loadDiscography()
+  }
   else { tracksLoaded = true; void loadTracks(true) }
 })
 </script>
 
 <template>
   <section :class="$style.page">
+    <p v-if="openFailed" role="alert">
+      {{ t('androidMobile.error') }}
+    </p>
     <div :class="[$style.hero,{[$style['artist-hero']]:kind === 'artist'}]">
       <div :class="$style.artwork">
         <AndroidMobileCover :id="id" :kind="kind" />
@@ -79,7 +143,7 @@ onMounted(() => {
             <Radio :size="20" />
           </UiIconButton>
         </div>
-        <span v-if="kind === 'artist'">{{ albumNext === null && !albumBusy ? t('androidMobile.releaseCount',{count:albumRows.length}) : t('androidMobile.artist') }}</span>
+        <span v-if="kind === 'artist'">{{ albumNext === null && !albumBusy && !discovering ? t('androidMobile.releaseCount',{count:albumRows.length}) : t('androidMobile.artist') }}</span>
         <div v-if="release?.artists?.length" :class="$style.artists">
           <button v-for="person in release.artists" :key="person.id" type="button" @click="$emit('artist',person.id,person.name)">
             {{ person.name }}
@@ -90,10 +154,10 @@ onMounted(() => {
         </span>
       </div>
       <div :class="$style.actions">
-        <UiButton variant="primary" :aria-label="t('androidPlayer.playAll')" :disabled="busy || !title" @click="queue(source)">
+        <UiButton variant="primary" :aria-label="t('androidPlayer.playAll')" :disabled="busy || preparing || !title || trackBusy" @click="playAlbum()">
           <Play :size="18" />{{ t('androidPlayer.play') }}
         </UiButton>
-        <UiIconButton :label="t('androidPlayer.shuffleAll')" :disabled="busy || !title" @click="queue(source,true)">
+        <UiIconButton :label="t('androidPlayer.shuffleAll')" :disabled="busy || preparing || !title || trackBusy" @click="playAlbum(true)">
           <Shuffle />
         </UiIconButton>
 
@@ -103,7 +167,7 @@ onMounted(() => {
         <UiIconButton v-else :label="t(personal ? 'androidMobile.removeAlbum' : 'androidMobile.saveAlbum')" :pressed="personal" :disabled="personalBusy || !collectionId" @click="toggle">
           <Check v-if="personal" /><Plus v-else />
         </UiIconButton>
-        <UiIconButton v-if="kind === 'release'" :label="t('androidMobile.downloadAlbum')" :disabled="busy || !title" @click="download({action:'enqueue_release',release_id:id,allow_metered:false})">
+        <UiIconButton v-if="kind === 'release' && !trackRows[0]?.providerId" :label="t('androidMobile.downloadAlbum')" :disabled="busy || !title" @click="download({action:'enqueue_release',release_id:id,allow_metered:false})">
           <Download />
         </UiIconButton>
       </div>
@@ -150,12 +214,13 @@ onMounted(() => {
             </UiButton>
           </div>
         </UiModal>
-        <p v-if="albumError" role="alert">
-          {{ t('androidMobile.error') }} <UiButton @click="loadAlbums(true)">
+
+        <p v-if="albumError && !albumRows.length && !discovering" role="alert">
+          {{ t('androidMobile.error') }} <UiButton @click="loadAlbums(true);loadDiscography()">
             {{ t('authRetry') }}
           </UiButton>
         </p>
-        <p v-else-if="albumBusy && !albumRows.length" role="status">
+        <p v-else-if="(albumBusy || discovering) && !albumRows.length" role="status">
           {{ t('androidMobile.loading') }}
         </p>
         <p v-else-if="!visibleAlbums.length && albumNext === null">
@@ -163,12 +228,12 @@ onMounted(() => {
         </p>
         <div :class="$style.grid">
           <article v-for="row in visibleAlbums" :key="row.id" :class="$style['release-card']">
-            <button type="button" :class="$style.card" @click="$emit('release',row.id,row.title)">
-              <AndroidMobileCover :id="row.id" kind="release" />
+            <button type="button" :class="$style.card" :disabled="opening" @click="selectAlbum(row)">
+              <AndroidMobileCover :id="row.releaseId" kind="release" />
               <strong>{{ row.title }}</strong>
               <span>{{ [row.release_date?.slice(0,4), t(`albumEditor.${['album','single','ep','compilation'].includes(row.type.toLocaleLowerCase()) ? row.type.toLocaleLowerCase() : 'other'}`)].filter(Boolean).join(' · ') }}</span>
             </button>
-            <UiIconButton :class="$style['card-play']" :label="t('androidPlayer.play')" :disabled="busy" @click="queue({ source: 'release', release_id: row.id })">
+            <UiIconButton :class="$style['card-play']" :label="t('androidPlayer.play')" :disabled="busy || opening" @click="selectAlbum(row,true)">
               <Play :size="17" fill="currentColor" />
             </UiIconButton>
           </article>
@@ -187,7 +252,7 @@ onMounted(() => {
         <p v-else-if="!trackRows.length">
           {{ t('androidMobile.noTracks') }}
         </p>
-        <AndroidMobileTracks :rows="trackRows" :busy="busy" :current-recording-id="currentRecordingId" :download-rows="downloadRows" :liked-ids="likedIds" @play="row => queue(source,false,row.id)" @actions="row => $emit('actions',row)" />
+        <AndroidMobileTracks :rows="trackRows" :busy="busy || preparing" :current-recording-id="currentRecordingId" :download-rows="downloadRows" :liked-ids="likedIds" @play="row => playAlbum(false,row)" @actions="actions" />
         <div v-if="trackNext !== null" ref="trackSentinel" :class="$style.sentinel" aria-hidden="true" />
       </template>
     </div>

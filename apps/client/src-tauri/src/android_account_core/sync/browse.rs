@@ -1,4 +1,4 @@
-//! Narrow metadata reads for Android. Never imports discovery records or
+//! Narrow metadata reads for Android. Imports album metadata only on demand. Never
 //! requests audio acquisition; the authenticated native transport owns the URL.
 use super::*;
 
@@ -30,6 +30,19 @@ pub(crate) enum Browse {
     },
     Artist {
         id: Uuid,
+    },
+    Discography {
+        id: Uuid,
+    },
+    ImportAlbum {
+        id: String,
+    },
+    AlbumPage {
+        id: String,
+        offset: u32,
+    },
+    ImportTrack {
+        id: String,
     },
     ArtistReleases {
         id: Uuid,
@@ -78,7 +91,21 @@ impl Browse {
                 }
                 Self::validate_page(cursor, *limit)
             }
-            Self::Artist { id } | Self::Release { id } | Self::Artwork { id, .. } => {
+            Self::ImportAlbum { id } | Self::AlbumPage { id, .. } | Self::ImportTrack { id } => {
+                if id.is_empty()
+                    || id.len() > 512
+                    || !id
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
+                {
+                    return Err(invalid);
+                }
+                Ok(())
+            }
+            Self::Discography { id }
+            | Self::Artist { id }
+            | Self::Release { id }
+            | Self::Artwork { id, .. } => {
                 if id.is_nil() {
                     return Err(invalid);
                 }
@@ -129,6 +156,14 @@ impl Browse {
                 cursor,
                 limit,
             } => page("v1/catalog/search".into(), cursor, *limit, Some(query)),
+            Self::AlbumPage { id, offset } => Some(format!(
+                "v1/catalog/discovery?scope=release&id={id}&offset={offset}"
+            )),
+            Self::ImportTrack { id } => {
+                Some(format!("v1/catalog/discovery/recordings/{id}/import"))
+            }
+            Self::Discography { id } => Some(format!("v1/catalog/discovery?scope=artist&id={id}")),
+            Self::ImportAlbum { id } => Some(format!("v1/catalog/discovery/albums/{id}/import")),
             Self::Artist { id } => Some(format!("v1/catalog/artists/{id}")),
             Self::ArtistReleases { id, cursor, limit } => page(
                 format!("v1/catalog/artists/{id}/releases"),
@@ -184,6 +219,24 @@ impl<I: SyncIo> AccountCore<'_, I> {
         if s.user.status != "active" {
             return Err(AccountError("AUTH_FORBIDDEN"));
         }
+        if matches!(browse, Browse::ImportTrack { .. }) {
+            let track: Value = self.fetch(&mut file, &path, "POST", None, None)?;
+            let id = track["id"].as_str().ok_or(AccountError::UNEXPECTED)?;
+            Uuid::parse_str(id).map_err(|_| AccountError::UNEXPECTED)?;
+            let key = format!("discovery/recording/{id}");
+            let value = json!({"items":[{"recording_id":id,"recording":track}]});
+            self.local::<Value>("personal_cache_write", json!({"key":key,"value":value}))?;
+            return Ok(track);
+        }
+        if matches!(browse, Browse::ImportAlbum { .. }) {
+            return self.fetch(&mut file, &path, "POST", None, None);
+        }
+        if matches!(
+            browse,
+            Browse::Discography { .. } | Browse::AlbumPage { .. }
+        ) {
+            return self.fetch(&mut file, &path, "GET", None, None);
+        }
         match self.fetch::<Value>(&mut file, &path, "GET", None, None) {
             Ok(value) => Ok(value),
             Err(error) if !browse.has_remote_cursor() && error.permits_offline() => {
@@ -203,6 +256,37 @@ impl<I: SyncIo> AccountCore<'_, I> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn discography_uses_the_artist_uuid_and_import_is_scoped_to_one_album() {
+        let id = Uuid::new_v4();
+        let browse = Browse::Discography { id };
+        assert_eq!(
+            browse.path().unwrap(),
+            format!("v1/catalog/discovery?scope=artist&id={id}")
+        );
+        let page = Browse::AlbumPage {
+            id: "12".into(),
+            offset: 30,
+        };
+        assert_eq!(
+            page.path().unwrap(),
+            "v1/catalog/discovery?scope=release&id=12&offset=30"
+        );
+        let album = Browse::ImportAlbum {
+            id: "ne-a-42".into(),
+        };
+        album.validate().unwrap();
+        assert_eq!(
+            album.path().unwrap(),
+            "v1/catalog/discovery/albums/ne-a-42/import"
+        );
+        assert!(Browse::ImportAlbum {
+            id: "../artists".into()
+        }
+        .validate()
+        .is_err());
+    }
+
     #[test]
     fn search_path_is_fixed_and_encoded_and_cursors_do_not_cross_origins() {
         let browse = Browse::Search {

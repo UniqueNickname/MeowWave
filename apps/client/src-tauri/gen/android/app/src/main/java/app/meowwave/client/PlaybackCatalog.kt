@@ -27,10 +27,13 @@ internal object PlaybackCatalog {
             items.put(PlaybackEntry.create(track,context).json())
         }
         when (args.getString("source")) {
-            "personal" -> {
+            "personal", "release" -> if (args.has("recording_ids")) {
                 val ids=args.getJSONArray("recording_ids")
                 require(ids.length() in 1..1000)
                 for(i in 0 until ids.length())append(track(db,ids.getString(i)))
+            } else {
+                require(args.getString("source") == "release")
+                for (id in ProjectionBrowse.releaseTrackIds(db, canonicalUuid(args.getString("release_id")))) append(track(db,id))
             }
             "single" -> append(track(db, args.getString("recording_id")))
             "catalog" -> db.rawQuery(
@@ -53,7 +56,6 @@ internal object PlaybackCatalog {
                 val id = canonicalUuid(args.getString("playlist_id"))
                 for (recording in ProjectionPlaylist.recordingIds(db, id)) append(track(db, recording))
             }
-            "release" -> for(id in ProjectionBrowse.releaseTrackIds(db,canonicalUuid(args.getString("release_id")))) append(track(db,id))
             "artist" -> for(recording in ProjectionBrowse.artistTracks(db,canonicalUuid(args.getString("artist_id")))) append(recording)
             else -> error("invalid queue")
         }

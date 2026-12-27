@@ -37,7 +37,8 @@ internal object AccountTransport {
             connection.instanceFollowRedirects = false
             connection.useCaches = false
             connection.connectTimeout = 5000
-            connection.readTimeout = 10000
+            // A cold artist page can spend ten seconds verifying provider links alone.
+            connection.readTimeout = if (uri.path.endsWith("/v1/catalog/discovery")) 60000 else 10000
             connection.requestMethod = method
             val artwork=CatalogArtworkTransport.accepts(method,uri)
             connection.setRequestProperty("Accept", if(artwork) "image/jpeg, image/png, image/webp" else "application/json")

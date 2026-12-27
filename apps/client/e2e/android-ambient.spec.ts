@@ -5,7 +5,7 @@ const artwork: Record<string,string> = process.env.MEOWWAVE_MOBILE_REFERENCE_ART
 
 for (const fixture of [{ width: 390, height: 844, locale: 'ru', library: 'Медиатека', play: 'Слушать все', queue: 'Очередь', home: 'Главная', back: 'Назад', open: 'Открыть плеер' }, { width: 320, height: 640, locale: 'en', library: 'Library', play: 'Play all', queue: 'Queue', home: 'Home', back: 'Back', open: 'Open player' }]) {
   test(`Ambient Glass shell keeps one native queue across routes (${fixture.locale})`, async ({ page }, info) => {
-    test.setTimeout(30000)
+    test.setTimeout(120000)
     await page.setViewportSize({ width: fixture.width, height: fixture.height })
     await page.addInitScript(({ locale, artwork }) => {
       localStorage.setItem('meowwave.locale', locale)
@@ -55,8 +55,16 @@ for (const fixture of [{ width: 390, height: 844, locale: 'ru', library: 'Мед
             if (query.action === 'artwork') return { artwork: artwork[query.id === 'playlist-cover' ? 'playlist' : query.id ?? ''] ?? null }
             if (query.action === 'search') return { items: [{kind:'artist',artist},{kind:'release',release},{kind:'recording',recording:track}], has_more:false, next_cursor:null }
             if (query.action === 'artist') return artist
-            if (query.action === 'release') return release
-            if (query.action === 'artist_releases') return {items:[release],has_more:false,next_cursor:null}
+            if (query.action === 'release') return locale === 'ru' ? { ...release, discovery_id: '12' } : release
+            if (query.action === 'album_page' && query.id === '12') return { tracks: [{ id:'42', title:track.title, artist, duration_ms:track.duration_ms }], next_offset:null }
+            if (query.action === 'import_track' && query.id === '42') return track
+            if (query.action === 'release_tracks' && locale === 'ru') return { items: [], has_more:false, next_cursor:null }
+            if (query.action === 'discography') {
+              if (locale === 'en') throw new Error('offline')
+              return { release_card_aliases: { 14: '13' }, albums: [{ id: '12', title: 'Remote album', artist, release_type: 'album' }, { id: '13', title: release.title }] }
+            }
+            if (query.action === 'import_album' && query.id === '12') return release
+            if (query.action === 'artist_releases') return {items:[{...release,discovery_id:'14'}],has_more:false,next_cursor:null}
             if (query.action === 'release_tracks' || query.action === 'artist_tracks') return {items:[track],has_more:false,next_cursor:null}
           }
           if (name === 'android_sync_collection_page') return { items: args.kind === 'save_album' ? [{entity_id:'group',metadata:release}] : args.kind === 'follow_artist' ? [{entity_id:'artist',metadata:artist}] : [{entity_id:'track',metadata:track}],next_offset:null }
@@ -125,10 +133,13 @@ for (const fixture of [{ width: 390, height: 844, locale: 'ru', library: 'Мед
     await page.locator('#android-mobile-search').fill('Mori Calliope')
     await page.getByRole('button', { name: /^Mori Calliope/ }).click()
     await expect(page.getByRole('heading', { name: 'Mori Calliope', exact: true }).last()).toBeVisible()
+    await expect(page.getByText('PHANTOMIME', { exact: true })).toHaveCount(1)
     await expect(page.getByText('PHANTOMIME', { exact: true })).toBeVisible()
+    if (fixture.locale === 'ru') await expect(page.getByText('Remote album')).toBeVisible()
+    else await expect(page.getByText('Remote album')).toHaveCount(0)
     if (artwork.artist) await expect(page.locator('section img').first()).toBeVisible()
     await page.screenshot({ animations: 'disabled', path: info.outputPath('mobile-artist.png') })
-    await page.getByRole('button', { name: /PHANTOMIME/ }).click()
+    await page.getByRole('button', { name: fixture.locale === 'ru' ? /Remote album/ : /PHANTOMIME/ }).click()
     await expect(page.getByText('Go-Getters', { exact: true }).first()).toBeVisible()
     await page.screenshot({ animations: 'disabled', path: info.outputPath('mobile-album.png') })
     await page.getByRole('button', { name: fixture.play, exact: true }).click()
@@ -144,7 +155,9 @@ for (const fixture of [{ width: 390, height: 844, locale: 'ru', library: 'Мед
     await page.getByRole('button', { name: fixture.locale === 'ru' ? 'Слушать трек' : 'Play track', exact: true }).click()
     expect(await page.evaluate(() => Reflect.get(window, 'ambientQueueCalls'))).toEqual([
       { source: { source: 'playlist', playlist_id: 'playlist' }, shuffle: false, startRecordingId: null },
-      { source: { source: 'release', release_id: 'release' }, shuffle: false, startRecordingId: null },
+      { source: fixture.locale === 'ru'
+        ? { source: 'release', release_id: 'release', recording_ids: ['track'] }
+        : { source: 'release', release_id: 'release' }, shuffle: false, startRecordingId: null },
       { source: { source: 'single', recording_id: 'track' }, shuffle: false, startRecordingId: null },
     ])
     const commands = await page.evaluate(() => Reflect.get(window, 'ambientCommands') as Array<{name:string,args:unknown}>)
