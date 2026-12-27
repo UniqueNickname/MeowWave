@@ -116,6 +116,18 @@ def smoke(root, package, emulator, branch_package):
         token = api(origin, "/v1/auth/login", {"username": "SmokeOwner", "password": PASSWORD,
                     "device": {"id": device, "name": "Synthetic", "platform": "windows"},
                     "desktop_proof": proof, "desktop_enrollment": enrollment})["access_token"]
+        cli = [sys.executable, str(HERE / "service_cli.py"), str(root), "server"]
+        assert device in subprocess.check_output([*cli, "embedding-devices"], text=True)
+        definition = root / "model.json"
+        atomic(definition, {
+            "id": str(uuid.uuid4()), "name": "CLAP", "version": "1", "dim": 512,
+            "artifact_digest": "a" * 64, "license": "Apache-2.0",
+            "manifest": {"runtime": "onnxruntime", "windows": {
+                "runner_sha256": "b" * 64, "onnxruntime_sha256": "c" * 64,
+            }},
+        })
+        subprocess.run([*cli, "embedding-setup", str(definition), device], check=True)
+        assert api(origin, "/v1/me/embedding-analysis/model", token=token)["model"]["id"] == read(definition)["id"]
         storage_args = [str(r.data["storage"]), "1000000000", "0"]
         args, env = command("storage", ["check", *storage_args])
         result = subprocess.check_output(args, cwd=r.data["storage"], env=env, text=True)
