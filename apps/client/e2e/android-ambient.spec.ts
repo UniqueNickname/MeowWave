@@ -13,7 +13,9 @@ for (const fixture of [{ width: 390, height: 844, locale: 'ru', library: 'Мед
       Reflect.set(window, 'ambientQueueCalls', [])
       const entry = { id: 'entry', recording_id: 'track', title: 'Go-Getters', artist: 'Mori Calliope', duration_ms: 196000 }
       const state = { loaded: true, queue_id: 'q', revision: 1, sequence: 1, size: 0, current: null as typeof entry | null, position_ms: 0, duration_ms: 0, playing: false, play_when_ready: false, buffering: false, shuffle: false, repeat: 0, error: null, items: [] as typeof entry[], next_offset: null }
-      const playlist = { id: 'playlist', title: 'Anime On Replay', item_count: 76, cover_recording_id: 'playlist-cover' }
+      const playlist = { id: 'playlist', title: 'Anime On Replay', revision: 1, item_count: 76, cover_recording_id: 'playlist-cover' }
+      const playlistPages = { offsets: [] as number[], allowedOffset: 0 }
+      Reflect.set(window, 'androidPlaylistPages', playlistPages)
       const artist = { id: 'artist', name: 'Mori Calliope' }
       const release = { id: 'release', group_id: 'group', title: 'PHANTOMIME', artists: [artist], type: 'album', release_date: '2024' }
       const track = { id: 'track', title: entry.title, artists: [artist], duration_ms: entry.duration_ms, metadata: { release_id: 'release', album_title: release.title } }
@@ -61,7 +63,22 @@ for (const fixture of [{ width: 390, height: 844, locale: 'ru', library: 'Мед
           if (name === 'android_sync_collection_state' || name === 'android_sync_set_collection') return {active:true,version:1,pending:false,conflict:false}
           if (name === 'android_sync_catalog_page') return {items:[track],next_key:null}
           if (name === 'android_sync_playlist_list') return { items: [playlist], next_offset: null }
-          if (name === 'android_sync_playlist_read') return { playlist_id: playlist.id, playlist, items: [{ id: 'item', recording_id: 'track', metadata: track }], next_offset: null, pending: false, conflict: false }
+          if (name === 'android_sync_playlist_read') {
+            const offset = Number(args.offset ?? 0)
+            const limit = Number(args.limit ?? 20)
+            if (limit === 20) {
+              playlistPages.offsets.push(offset)
+              while (offset > playlistPages.allowedOffset) await new Promise(resolve => setTimeout(resolve, 10))
+            }
+            const count = Math.min(limit, playlist.item_count - offset)
+            const rows = Array.from({ length: count }, (_, index) => {
+              const number = offset + index + 1
+              return number === 1 ? { id: 'item', recording_id: 'track', metadata: track } : {
+                id: `item-${number}`, recording_id: `fixture-${number}`, metadata: { ...track, id: `fixture-${number}`, title: `Synthetic playlist ${number}` },
+              }
+            })
+            return { playlist_id: playlist.id, playlist, items: rows, next_offset: offset + count < playlist.item_count ? offset + count : null, pending: false, conflict: false }
+          }
           if (name === 'android_sync_recording') return { requested_id: 'track', canonical_id: 'track', recording: { id: 'track', title: entry.title, artists: [{ name: entry.artist }] } }
           if (name === 'android_sync_like_state') return { active: true, version: 1, pending: false, conflict: false }
           if (name === 'android_download_control') return { items: [], settings: { auto_liked: false, wifi_only: true, auto_cleanup: true, quota_bytes: 5368709120 }, ready_count: 0, saved_bytes: 0, total: 0, next_offset: null }
@@ -85,6 +102,12 @@ for (const fixture of [{ width: 390, height: 844, locale: 'ru', library: 'Мед
     await page.screenshot({ animations: 'disabled', path: info.outputPath('mobile-home.png') })
     await page.getByRole('button', { name: /Anime On Replay/ }).first().click()
     await expect(page.getByText('Go-Getters', { exact: true })).toBeVisible()
+    await expect.poll(() => page.evaluate(() => Reflect.get(window, 'androidPlaylistPages').offsets)).toEqual([0, 20])
+    await expect(page.getByText('Synthetic playlist 20', { exact: true })).toHaveCount(1)
+    await expect(page.getByText('Synthetic playlist 21', { exact: true })).toHaveCount(0)
+    await page.evaluate(() => { Reflect.get(window, 'androidPlaylistPages').allowedOffset = Infinity })
+    await expect(page.getByText('Synthetic playlist 76', { exact: true })).toHaveCount(1)
+    expect(await page.evaluate(() => Reflect.get(window, 'androidPlaylistPages').offsets)).toEqual([0, 20, 40, 60])
     await page.screenshot({ animations: 'disabled', path: info.outputPath('mobile-playlist.png') })
     await page.getByRole('button', { name: fixture.play, exact: true }).click()
     await page.getByRole('button', { name: fixture.open, exact: true }).click()

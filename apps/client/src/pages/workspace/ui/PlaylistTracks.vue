@@ -40,7 +40,7 @@ const emit = defineEmits<{ expired: []; refreshed: [playlist: Playlist]; playCon
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const editError = ref<keyof Messages>()
 const editing = ref(false)
-const { items, visibleItems, hasMore, complete, playlist, cached, changesPending, version, loading, checkingLocal, refreshing, loadingMore, completing, error, load, loadMore, completeItems } = usePlaylistContents({
+const { items, visibleItems, hasMore, complete, playlist, cached, changesPending, version, loading, checkingLocal, refreshing, loadingMore, completing, error, load, completeItems } = usePlaylistContents({
   id: () => props.playlistId,
   cache: () => props.snapshotCache,
   revision: () => props.libraryRevision,
@@ -59,27 +59,6 @@ const playingCollection = ref(false)
 const coverOpen = ref(false)
 let disposed = false
 onScopeDispose(() => { disposed = true })
-const sentinel = ref<HTMLElement>()
-const canLoadMore = computed(() => hasMore.value && !loading.value && !refreshing.value && !loadingMore.value && !completing.value && !editing.value && !error.value)
-watch([sentinel, visibleItems, canLoadMore], ([element], _, onCleanup) => {
-  if (!element || !canLoadMore.value) return
-  if (typeof IntersectionObserver !== 'undefined') {
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some(entry => entry.isIntersecting) && canLoadMore.value) void loadMore()
-    })
-    observer.observe(element)
-    onCleanup(() => observer.disconnect())
-    return
-  }
-  const root = element.closest('main')
-  if (!root) return
-  const onScroll = () => {
-    if (canLoadMore.value && element.getBoundingClientRect().top <= root.getBoundingClientRect().bottom) void loadMore()
-  }
-  root.addEventListener('scroll', onScroll, { passive: true })
-  onCleanup(() => root.removeEventListener('scroll', onScroll))
-}, { flush: 'post' })
-
 watch([playlist, items], () => {
   const card = playlist.value
   if (!card) return
@@ -456,7 +435,6 @@ async function removeTrack(itemId: string) {
         </UiTrackRow>
       </li>
     </UiTrackList>
-    <div v-if="hasMore" ref="sentinel" :class="$style.sentinel" aria-hidden="true" />
     <p v-if="!items.length && !loading && !error">
       {{ t('playlistEmpty') }}
     </p>

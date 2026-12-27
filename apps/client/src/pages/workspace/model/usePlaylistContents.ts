@@ -42,6 +42,7 @@ export function usePlaylistContents(options: Options) {
   let completeTask: Promise<PlaylistItem[]> | undefined
   let loadedRevision = options.revision()
   let requestedPlaylistRevision = 0
+  const visitedCursors = new Set<string>()
 
   function applyPage(page: PlaylistCollection) {
     const current = playlist.value
@@ -86,6 +87,7 @@ export function usePlaylistContents(options: Options) {
   function load(preferLocal = false) {
     if (loading.value || refreshing.value || loadingMore.value || completing.value || disposed) return activeTask ?? Promise.resolve()
     const { id, owner, active, scope, finish } = beginRead()
+    visitedCursors.clear()
     loading.value = !playlist.value
     refreshing.value = Boolean(playlist.value)
     error.value = undefined
@@ -139,8 +141,11 @@ export function usePlaylistContents(options: Options) {
     loadingMore.value = true
     const task = (async () => {
       try {
+        if (page.next_cursor !== null && visitedCursors.has(page.next_cursor)) throw new Error('Repeated playlist cursor')
+        if (page.next_cursor !== null) visitedCursors.add(page.next_cursor)
         const next = await extendPlaylistWindow(page, wanted, active, scope)
         if (active()) {
+          if (next.next_cursor !== null && visitedCursors.has(next.next_cursor)) throw new Error('Repeated playlist cursor')
           applyPage(next)
           visibleCount.value = wanted
         }
@@ -176,6 +181,9 @@ export function usePlaylistContents(options: Options) {
           const full = await extendPlaylistWindow(page, Infinity, active, scope)
           if (!active() || full.playlist.revision !== playlist.value?.revision) throw new Error('Collection request cancelled')
           applyPage(full)
+          // The explicit action already fetched the entire verified snapshot.
+          // No artificial twenty-row wait remains once every page is present.
+          visibleCount.value = full.items.length
           return [...full.items]
         } catch (reason) {
           if (active()) fail(reason, owner, id)
@@ -233,6 +241,14 @@ export function usePlaylistContents(options: Options) {
       void load()
     }
   })
+  // Continue with the next window only after publishing the current rows.
+  // Yield a browser task between pages so rendering and user actions can run.
+  // Explicit collection actions share activeTask and pause this continuation.
+  watch([hasMore, visibleCount, loading, refreshing, loadingMore, completing, options.editing, error], (_, __, onCleanup) => {
+    if (!hasMore.value || loading.value || refreshing.value || loadingMore.value || completing.value || options.editing() || error.value) return
+    const timer = setTimeout(() => { void loadMore() }, 0)
+    onCleanup(() => clearTimeout(timer))
+  }, { flush: 'post' })
   onScopeDispose(() => { disposed = true; activeRead?.abort() })
   return { items, visibleItems, hasMore, complete, playlist, cached, changesPending, version, loading, checkingLocal, refreshing, loadingMore, completing, error, load, loadMore, completeItems }
 }

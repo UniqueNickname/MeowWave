@@ -4,6 +4,7 @@ import type { AndroidDownloadControl, AndroidDownloadRow, AndroidPlaybackSource,
 import { Download, Ellipsis, Heart, Pencil, Play, Shuffle, Trash2 } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { enforceCollectionSize } from '../../../shared/collections'
 import { androidAccount } from '../../../shared/platform'
 import { UiButton, UiField, UiIconButton, UiModal } from '../../../shared/ui'
 import { readyTrackFormats } from '../model/androidTrackPresentation'
@@ -26,17 +27,23 @@ const draftName = ref('')
 const next = ref<number | null>(null)
 const loading = ref(false)
 const failed = ref(false)
-const sentinel = ref<HTMLElement>()
-let observer: IntersectionObserver | undefined
 let generation = 0
+let revision: unknown
 async function load(reset = false) {
-  if (!reset && (loading.value || next.value === null)) return
+  if (!reset && (loading.value || next.value === null || failed.value || editing.value || deleting.value)) return
   const token = ++generation
   loading.value = true
   failed.value = false
   try {
-    const page = await androidAccount.playlistRead(props.id, reset ? 0 : next.value ?? 0, 20)
-    if (!page.playlist) throw new Error('not found')
+    const offset = reset ? 0 : next.value ?? 0
+    const page = await androidAccount.playlistRead(props.id, offset, 20)
+    if (token !== generation) return
+    if (!page.playlist || page.playlist_id !== props.id) throw new Error('not found')
+    const expectedCount = Number(page.playlist.item_count) || 0
+    enforceCollectionSize(expectedCount)
+    if (!reset && (page.playlist.revision !== revision || expectedCount !== count.value)) throw new Error('Playlist changed')
+    if (page.next_offset !== null && (!Number.isSafeInteger(page.next_offset) || page.next_offset <= offset || !page.items.length)) throw new Error('Repeated playlist offset')
+    enforceCollectionSize((reset ? 0 : tracks.value.length) + page.items.length)
     const rows = await Promise.all(page.items.map(async item => {
       const recording = String(item.recording_id)
       const meta = typeof item.metadata === 'object' && item.metadata ? item.metadata as Record<string,unknown> : (await androidAccount.recording(recording)).recording
@@ -46,12 +53,17 @@ async function load(reset = false) {
     }))
     if (token !== generation) return
     const known = new Set(reset ? [] : tracks.value.map(row => row.itemId))
-    tracks.value = [...(reset ? [] : tracks.value), ...rows.filter(row => !known.has(row.itemId))]
+    for (const row of rows) {
+      if (known.has(row.itemId)) throw new Error('Repeated playlist position')
+      known.add(row.itemId)
+    }
+    tracks.value = [...(reset ? [] : tracks.value), ...rows]
+    revision = page.playlist.revision
     title.value = String(page.playlist.title ?? '')
     coverRecording.value = typeof page.playlist.cover_recording_id === 'string' ? page.playlist.cover_recording_id : tracks.value[0]?.recording
     emit('cover',coverRecording.value)
-    count.value = Number(page.playlist.item_count) || 0
-    next.value = !reset && page.next_offset === next.value ? null : page.next_offset
+    count.value = expectedCount
+    next.value = page.next_offset
   } catch { if (token === generation) failed.value = true }
   finally { if (token === generation) loading.value = false }
 }
@@ -79,15 +91,13 @@ async function erase() {
     emit('deleted')
   } catch { failed.value = true }
 }
-onMounted(() => {
-  observer = new IntersectionObserver(records => { if (records.some(row => row.isIntersecting)) void load() }, { rootMargin: '120px' })
-  void load(true)
-})
-watch(sentinel, (current, previous) => {
-  if (previous) observer?.unobserve(previous)
-  if (current) observer?.observe(current)
-})
-onUnmounted(() => { observer?.disconnect(); generation++ })
+onMounted(() => { void load(true) })
+watch([next, loading, failed, editing, deleting], (_, __, onCleanup) => {
+  if (next.value === null || loading.value || failed.value || editing.value || deleting.value) return
+  const timer = setTimeout(() => { void load() }, 0)
+  onCleanup(() => clearTimeout(timer))
+}, { flush: 'post' })
+onUnmounted(() => { generation++ })
 </script>
 
 <template>
@@ -137,7 +147,9 @@ onUnmounted(() => { observer?.disconnect(); generation++ })
           <Ellipsis :size="20" />
         </UiIconButton>
       </div>
-      <div v-if="next !== null" ref="sentinel" :class="$style.sentinel" aria-hidden="true" />
+      <p v-if="loading && tracks.length" role="status">
+        {{ t('androidMobile.loading') }}
+      </p>
     </section>
     <AndroidMobileActionSheet v-if="selected" :id="selected.recording" kind="recording" :title="selected.title" :subtitle="selected.artist" @close="selected = undefined">
       <div data-mobile-sheet-group>
@@ -350,10 +362,6 @@ onUnmounted(() => { observer?.disconnect(); generation++ })
 .form {
   display: grid;
   gap: var(--space-md);
-}
-
-.sentinel {
-  block-size: 1px;
 }
 
 @media (width <= 345px) {
