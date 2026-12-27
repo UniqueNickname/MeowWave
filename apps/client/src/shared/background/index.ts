@@ -1,3 +1,4 @@
+import type { BackgroundArtworkLabel } from '../platform'
 import { computed, readonly, ref, watch } from 'vue'
 import { clearAmbientBackground, readAmbientBackground, readBackgroundVariant, saveAmbientBackground } from '../platform'
 import { readPreference, writePreference } from '../preferences'
@@ -14,6 +15,8 @@ export interface BackgroundContext {
   trackArtwork?: string | null
   isPlaying?: boolean
   trackDownloaded?: boolean
+  collectionLabel?: BackgroundArtworkLabel
+  trackLabel?: BackgroundArtworkLabel
 }
 
 const key = 'meowwave.ambient-background'
@@ -36,11 +39,11 @@ function readSettings(): BackgroundSettings {
 
 export function requestedBackgroundArtwork(context: BackgroundContext, settings: BackgroundSettings) {
   if (settings.onCollection && context.collectionArtwork)
-    return { artwork: context.collectionArtwork, pin: false }
+    return { artwork: context.collectionArtwork, pin: false, ...(context.collectionLabel ? { label: context.collectionLabel } : {}) }
   // An eligible open playlist takes precedence even while its cover is read.
   if (settings.onCollection && context.collectionArtworkPending) return
   if (settings.onTrack && context.isPlaying && context.trackArtwork)
-    return { artwork: context.trackArtwork, pin: Boolean(context.trackDownloaded) }
+    return { artwork: context.trackArtwork, pin: Boolean(context.trackDownloaded), ...(context.trackLabel ? { label: context.trackLabel } : {}) }
 }
 
 /** Only authoritative ready background variants may replace the static wallpaper. */
@@ -140,14 +143,15 @@ export function useSharedBackgroundVariant(context: () => BackgroundContext, set
     // change, disabling contextual backgrounds and profile changes invalidate it.
     if (collection.value || current.source === source.value) return current.image
   })
-  watch([source, () => request.value?.pin, profile, collection], ([artwork, pin, owner, key], _, onCleanup) => {
+  watch([source, () => request.value?.pin, profile, collection, () => JSON.stringify(request.value?.label ?? null)], ([artwork, pin, owner, key, label], _, onCleanup) => {
     if (!improved.value) ready.value = undefined
     if (!owner || !artwork?.startsWith('data:image/')) return
     let active = true
     let timeout: ReturnType<typeof setTimeout> | undefined
     onCleanup(() => { active = false; if (timeout) clearTimeout(timeout) })
     async function attempt() {
-      const image = await readBackgroundVariant(artwork!, Boolean(pin)).catch(() => null)
+      const context = JSON.parse(label) as BackgroundArtworkLabel | null
+      const image = await (context ? readBackgroundVariant(artwork!, Boolean(pin), context) : readBackgroundVariant(artwork!, Boolean(pin))).catch(() => null)
       if (!active) return
       if (image) { ready.value = { source: artwork!, image, profile: owner!, collection: key }; return }
       timeout = setTimeout(() => { void attempt() }, 5000)
