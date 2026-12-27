@@ -3,6 +3,7 @@
 pub(crate) mod external;
 #[cfg(windows)]
 pub(crate) mod recovery;
+mod reuse;
 mod transfer;
 use transfer::transfer;
 
@@ -431,7 +432,7 @@ async fn fetch_for(
     } else {
         None
     };
-    let stage = receipt.as_ref().map(|receipt| (&scope, receipt));
+    let stage = receipt.as_ref().map(|receipt| (state, &scope, receipt));
     let Some(audio) = transfer(grant, byte_budget, &progress, stage).await else {
         eprintln!("meowwave: shared audio transfer or digest verification failed");
         return Ok(None);

@@ -76,6 +76,7 @@ fn item(asset: ManagedAudio, display: DownloadDisplay) -> DownloadItem {
         .map(|metadata| metadata.with_declared_origin(asset.declared_import_origin)),
         recording_id: asset.recording_id,
         asset_id: asset.asset_id,
+        content_id: Uuid::new_v5(&Uuid::NAMESPACE_OID, &asset.sha256),
         title: display.title.unwrap_or(asset.title),
         size_bytes: asset.size_bytes,
         duration_ms: asset.duration_ms,

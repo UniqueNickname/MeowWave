@@ -49,7 +49,11 @@ pub(super) async fn transfer(
     grant: Grant,
     byte_budget: u64,
     progress: &impl Fn(u64) -> bool,
-    recovery: Option<(&super::ProfileScope, &super::recovery::Receipt)>,
+    recovery: Option<(
+        &super::AuthClient,
+        &super::ProfileScope,
+        &super::recovery::Receipt,
+    )>,
 ) -> Option<PreparedAudio> {
     let extension = super::recovery::extension(&grant.mime_type)?;
     let ticket = Zeroizing::new(grant.ticket);
@@ -74,7 +78,12 @@ pub(super) async fn transfer(
         .build()
         .ok()?;
     let mut directory = match recovery {
-        Some((scope, receipt)) => super::recovery::stage(scope, receipt)?,
+        Some((state, scope, receipt)) => {
+            if let Some(audio) = super::reuse::prepare(state, scope, receipt).await {
+                return Some(audio);
+            }
+            super::recovery::stage(scope, receipt)?
+        }
         None => tempfile::Builder::new()
             .prefix("meowwave-shared-")
             .tempdir()

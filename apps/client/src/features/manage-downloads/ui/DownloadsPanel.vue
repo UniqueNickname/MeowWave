@@ -227,7 +227,11 @@ const savedCount = computed(() => listComplete.value
   : inventory.previewTotal.value)
 const savedSpace = computed(() => {
   if (!listComplete.value) return undefined
-  const bytes = items.value.filter(item => availability(item.recording_id) !== 'missing').reduce((total, item) => total + item.size_bytes, 0)
+  const sizes = new Map<string, number>()
+  for (const item of items.value) {
+    if (availability(item.recording_id) !== 'missing') sizes.set(item.content_id ?? item.recording_id, item.size_bytes)
+  }
+  const bytes = [...sizes.values()].reduce((total, size) => total + size, 0)
   const gib = bytes >= 1073741824
   const size = new Intl.NumberFormat(locale.value, { maximumFractionDigits: 2 }).format(bytes / (gib ? 1073741824 : 1048576))
   return t(gib ? 'downloadDashboardStorageBytes' : 'downloadBytes', { size })

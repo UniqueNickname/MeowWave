@@ -44,6 +44,7 @@ export interface DownloadStatus {
 }
 
 export interface DownloadItem {
+  content_id?: string
   recording_id: string
   asset_id?: string
   title: string

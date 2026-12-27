@@ -90,6 +90,43 @@ async fn publishes_new_download_quality_from_real_file_without_preseeded_metadat
         )
         .await
         .unwrap();
+    let owner = profile
+        .matching_audio(saved.size_bytes, &saved.sha256)
+        .await
+        .unwrap();
+    assert!(profile
+        .matching_audio(saved.size_bytes, &[0; 32])
+        .await
+        .is_none());
+    assert!(reuse::linked_part(&owner, directory.path(), saved.size_bytes, &[0; 32]).is_none());
+    let link =
+        reuse::linked_part(&owner, directory.path(), saved.size_bytes, &saved.sha256).unwrap();
+    assert_eq!(
+        digest(link.path()).unwrap(),
+        (saved.size_bytes, saved.sha256.clone())
+    );
+    drop(link);
+    let origin = CommitOrigin {
+        expected_bytes: Some((saved.size_bytes, saved.sha256.clone())),
+        ..CommitOrigin::default()
+    };
+    let alias = Uuid::new_v4();
+    profile
+        .commit_managed(
+            alias,
+            "Other provider".into(),
+            &source,
+            280,
+            &layout::Metadata::default(),
+            origin,
+        )
+        .await
+        .unwrap();
+    let (_, alias_path) = profile.verified_managed(alias).await.unwrap().unwrap();
+    assert_ne!(alias_path, owner);
+    let unique: i64 = sqlx::query_scalar("SELECT coalesce(sum(size_bytes), 0) FROM (SELECT max(size_bytes) AS size_bytes FROM managed_audio GROUP BY sha256)")
+        .fetch_one(&mut profile.database).await.unwrap();
+    assert_eq!(unique, saved.size_bytes);
     let measured = saved.audio_quality.as_deref().unwrap();
     let audio: MeasuredAudio = serde_json::from_str(measured).unwrap();
     assert_eq!(audio.bitrate, Some(320_000));

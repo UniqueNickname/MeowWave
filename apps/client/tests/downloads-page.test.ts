@@ -72,6 +72,26 @@ it('shows actionable download errors beside the affected track and the timestamp
   expect(invoke).not.toHaveBeenCalledWith('download_remove', expect.anything())
 })
 
+it('counts identical bytes once across recording IDs and keeps equal-sized distinct files', async () => {
+  const fallback = vi.mocked(invoke).getMockImplementation()!
+  const items = ['shared', 'shared', 'other'].map((content_id, index) => ({
+    recording_id: String(index), content_id, title: `Edition ${index}`,
+    size_bytes: 1048576, duration_ms: 90000, saved_at: 1700000000,
+  }))
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'download_list') return items
+    return fallback(command, args)
+  })
+  await signIn()
+  await vi.waitFor(() => expect(mount.querySelector('#open-downloads')).not.toBeNull())
+  mount.querySelector<HTMLButtonElement>('#open-downloads')!.click()
+  await vi.waitFor(() => {
+    const panel = mount.querySelector('#downloads-panel')
+    for (const item of items) expect(panel?.textContent).toContain(item.title)
+    expect(panel?.textContent).toMatch(/2\s*(MiB|МиБ|МБ)/)
+  })
+})
+
 it('clears only download history, persists it across navigation and keeps new downloads visible', async () => {
   const fallback = vi.mocked(invoke).getMockImplementation()!
   const saved = { recording_id: 'saved', title: 'Saved track', size_bytes: 1048576, duration_ms: 90000, saved_at: 1700000000 }
