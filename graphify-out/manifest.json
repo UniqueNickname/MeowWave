@@ -24,9 +24,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/build.rs": {
-    "mtime": 1798387101.7793837,
-    "seen": 1798394233.8142893,
-    "ast_hash": "976bb1266a10be83a8e8367781d7dff4",
+    "mtime": 1798402125.2460897,
+    "seen": 1798402218.6863103,
+    "ast_hash": "a56a7f0a912fa3a7c830e1e4477bec1e",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/capabilities/main-runtime.json": {
@@ -90,9 +90,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/main.rs": {
-    "mtime": 1796924053.0578454,
-    "seen": 1798272389.0621033,
-    "ast_hash": "9b3087f85e93bbfbd6ea2ddc40ad7462",
+    "mtime": 1798402125.246606,
+    "seen": 1798402218.8236535,
+    "ast_hash": "180cbaa1ad81a9330be203e56cef6c1a",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/tauri.conf.json": {
@@ -3576,9 +3576,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/downloads/windows/local_file/vk_audio.rs": {
-    "mtime": 1797703213.3372555,
-    "seen": 1798272389.0619092,
-    "ast_hash": "debbe20a7abe2edeb4d66c5088b2303f",
+    "mtime": 1798402142.6823976,
+    "seen": 1798402218.7508743,
+    "ast_hash": "4e1f6d23d7d7b1a820370fc71d14156e",
     "semantic_hash": ""
   },
   "apps/client/src/features/manage-downloads/model/downloadFailureReasons.ts": {
@@ -6090,9 +6090,9 @@
     "semantic_hash": ""
   },
   "docs/TESTING.md": {
-    "mtime": 1798395893.8893495,
-    "seen": 1798397112.9272919,
-    "ast_hash": "042b31bf4d3690d0742063649145fcbd",
+    "mtime": 1798402142.685919,
+    "seen": 1798402219.2658472,
+    "ast_hash": "9eecadb6229c09037f64a37630ed8eef",
     "semantic_hash": ""
   },
   "apps/client/e2e/artist-loading.spec.ts": {
@@ -6162,9 +6162,9 @@
     "semantic_hash": ""
   },
   "docs/DOWNLOADS.md": {
-    "mtime": 1798387101.807346,
-    "seen": 1798394234.60073,
-    "ast_hash": "1acb29505fe712f9d1de6b6ee3a712a2",
+    "mtime": 1798402142.6839018,
+    "seen": 1798402219.259041,
+    "ast_hash": "a835372643fa701dbdcecf88e0110e4c",
     "semantic_hash": ""
   },
   "docs/SYNC.md": {
@@ -17067,6 +17067,12 @@
     "mtime": 1798387101.7753167,
     "seen": 1798394233.7830174,
     "ast_hash": "9fff6e9bf96cccef45ce2a62f357b46e",
+    "semantic_hash": ""
+  },
+  "apps/client/src-tauri/build_desktop.rs": {
+    "mtime": 1798402147.0099874,
+    "seen": 1798402218.6863163,
+    "ast_hash": "0d0758f78e22775ec51b8f6bb83e6a89",
     "semantic_hash": ""
   },
   "apps/client/package-lock.json": {
