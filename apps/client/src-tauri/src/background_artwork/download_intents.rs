@@ -114,6 +114,7 @@ pub(super) async fn process(state: &AuthClient, scope: &ProfileScope) -> Result<
     let Some((bytes, side)) = size else {
         return Ok(());
     };
+    let _ = super::metadata::recording(state, scope, &row.recording_id, &bytes).await;
     // Large verified originals are already suitable as backgrounds.
     if side >= 1536 || resolve(state, scope, bytes, true, false).await?.is_some() {
         finish(state, scope, &row).await?;

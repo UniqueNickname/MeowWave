@@ -146,6 +146,22 @@ pub(super) fn read(profile: &Path, key: &str, pin: bool) -> Option<Vec<u8>> {
     }
     Some(bytes)
 }
+/// Read a local preview without creating work or pinning a cache entry.
+pub(super) fn preview(profile: &Path, key: &str) -> Option<Vec<u8>> {
+    let _lock = LOCK.lock().ok()?;
+    if !valid_key(key) {
+        return None;
+    }
+    let pending = directory(profile, "pending")
+        .and_then(|dir| read_file(&dir.join(key)))
+        .filter(|bytes| digest(bytes) == key);
+    let bytes = pending.or_else(|| {
+        ["pinned", "cache"]
+            .into_iter()
+            .find_map(|kind| read_ready(&directory(profile, kind)?, key).map(|(bytes, _)| bytes))
+    })?;
+    super::metadata::thumbnail(&bytes)
+}
 pub(super) fn save(profile: &Path, key: &str, bytes: &[u8], pin: bool) -> bool {
     let Ok(_lock) = LOCK.lock() else {
         return false;

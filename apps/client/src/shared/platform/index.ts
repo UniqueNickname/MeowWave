@@ -2,7 +2,7 @@ import { isTauri } from '@tauri-apps/api/core'
 
 export { isTauri as isNativeApp }
 export { type AiConnectionCheck, type AiSettings, type AiSettingsChange, type AiSettingsConfig, checkAiConnection, readAiSettings, saveAiSettings } from './ai-admin'
-export { type BackgroundArtworkQueue, backgroundFileLimit, clearAmbientBackground, readAmbientBackground, readBackgroundArtworkQueue, readBackgroundVariant, saveAmbientBackground } from './ambient-background'
+export { type BackgroundArtworkLabel, type BackgroundArtworkQueue, backgroundFileLimit, clearAmbientBackground, readAmbientBackground, readBackgroundArtworkQueue, readBackgroundQueuePreview, readBackgroundVariant, saveAmbientBackground } from './ambient-background'
 export { androidAccount, type AndroidAccountView, type AndroidCatalogPage, type AndroidCollectionKind, type AndroidCollectionPage, type AndroidConflict, type AndroidConflictStream, type AndroidDevice, type AndroidDevices, type AndroidLikeView, type AndroidPlaylistList, type AndroidPlaylistMutation, type AndroidPlaylistView, type AndroidRecordingView, type AndroidSyncView } from './android-account'
 export { androidBackground } from './android-background'
 export { type AndroidArtist, androidBrowse, type AndroidBrowsePage, type AndroidRelease, type AndroidSearchItem, type AndroidTrack } from './android-browse'

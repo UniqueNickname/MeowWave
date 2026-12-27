@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { BackgroundArtworkQueue } from '../../../shared/platform'
-import { Check, CircleAlert, Image } from '@lucide/vue'
+import { Check, CircleAlert } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readBackgroundArtworkQueue } from '../../../shared/platform'
+import ArtworkQueueIdentity from './ArtworkQueueIdentity.vue'
 import DownloadDashboardLayout from './DownloadDashboardLayout.vue'
 import summary from './DownloadDashboardSummary.module.scss'
 
@@ -40,9 +41,6 @@ const breakdown = computed(() => waitingStages.map(phase => ({
   phase, count: queue.value?.server?.items.filter(item => item.phase === phase).length ?? 0,
 })))
 const waitingCount = computed(() => Math.max(0, (queue.value?.server?.total ?? 0) - (queue.value?.server?.ready ?? 0) - (queue.value?.server?.active ?? 0)))
-function shortDigest(value: string) {
-  return `${value.slice(0, 8)}…${value.slice(-8)}`
-}
 function date(ms: number) {
   return new Date(ms).toLocaleString(locale.value, { dateStyle: 'short', timeStyle: 'short' })
 }
@@ -76,17 +74,12 @@ onUnmounted(() => {
       <p v-if="queue.server.total > queue.server.items.length" :class="$style.metadata">
         {{ t('artworkQueueLimited', { count: queue.server.items.length, total: queue.server.total }) }}
       </p>
+      <p v-if="queue.recovering" role="status" :class="$style.metadata">
+        {{ t('artworkQueueRecovering') }}
+      </p>
       <ul :class="$style.items">
         <li v-for="item in queue.server.items" :key="item.source_digest" :class="[$style.row, item.phase === 'processing' && $style.active]">
-          <div :class="$style.identity">
-            <div :class="$style.cover">
-              <Image :size="21" aria-hidden="true" />
-            </div>
-            <div :class="$style.details">
-              <strong :class="$style.digest" :title="item.source_digest">{{ shortDigest(item.source_digest) }}</strong>
-              <span :class="$style.metadata">SHA-256</span>
-            </div>
-          </div>
+          <ArtworkQueueIdentity :digest="item.source_digest" :labels="item.labels" :count="item.label_count" :preview="item.preview" :ready="item.phase === 'ready'" />
           <time :class="$style.source" :datetime="new Date(item.requested_at).toISOString()">{{ date(item.requested_at) }}</time>
           <div :class="[$style.status, item.phase === 'storage_unavailable' && $style.error, ['ready', 'processing'].includes(item.phase) && $style.accent]">
             <Check v-if="item.phase === 'ready'" :size="19" aria-hidden="true" />
@@ -107,12 +100,7 @@ onUnmounted(() => {
       </p>
       <ul :class="$style.items">
         <li v-for="item in queue.local_items" :key="item.recording_id" :class="$style.row">
-          <div :class="$style.identity">
-            <div :class="$style.cover">
-              <Image :size="21" aria-hidden="true" />
-            </div>
-            <strong :class="$style.digest">{{ item.title }}</strong>
-          </div>
+          <ArtworkQueueIdentity :title="item.title" :recording-id="item.recording_id" :album="item.album" :artist="item.artist" />
           <div :class="$style.source" aria-hidden="true">
             —
           </div>
@@ -194,37 +182,6 @@ onUnmounted(() => {
 .active {
   border-color: var(--glass-border);
   background: var(--ag-row-active, var(--color-elevated));
-}
-
-.identity {
-  display: flex;
-  align-items: center;
-  min-inline-size: 0;
-  gap: 0.875rem;
-}
-
-.cover {
-  display: grid;
-  flex: none;
-  place-items: center;
-  inline-size: 3.125rem;
-  aspect-ratio: 1;
-  border-radius: 0.625rem;
-  background: var(--ag-control-fill, var(--color-field));
-  color: var(--color-iris);
-}
-
-.details {
-  min-inline-size: 0;
-  display: grid;
-  gap: 0.0625rem;
-}
-
-.digest {
-  overflow-wrap: anywhere;
-
-  @include type.text-style(track-title);
-  @include type.text-weight(extra-bold);
 }
 
 .metadata, .source {
