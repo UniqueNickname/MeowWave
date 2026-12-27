@@ -130,8 +130,13 @@ fn fixture_service(replies: Vec<Reply>) -> (LyricsService, thread::JoinHandle<()
                     Err(error) => panic!("fixture request missing: {error}"),
                 }
             };
+            // Windows accepted sockets inherit the listener's nonblocking mode.
+            socket.set_nonblocking(false).unwrap();
             socket
-                .set_read_timeout(Some(Duration::from_secs(2)))
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            socket
+                .set_write_timeout(Some(Duration::from_secs(5)))
                 .unwrap();
             let mut request = Vec::new();
             let mut buf = [0; 1024];
