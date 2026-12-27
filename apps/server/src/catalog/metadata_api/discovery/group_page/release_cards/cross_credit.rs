@@ -210,40 +210,6 @@ async fn confirm(
     crate::ai::decisions::album(&catalog.database, &settings, a.0, b.0, &x, &y).await
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::catalog::artist_evidence::Track;
-
-    #[test]
-    fn berserk_with_reversed_leads_can_reach_cover_and_model_review() {
-        let mut mono = Release {
-            title: "БЕРСЕРК".into(),
-            kind: "single".into(),
-            date: Some("2022-08-12".into()),
-            standard_id: None,
-            tracks: vec![Track {
-                title: "БЕРСЕРК".into(),
-                position: (1, 1),
-                duration_ms: 204247,
-                credits: vec!["ТЕППО".into(), "Лжедмитрий IV".into()],
-                isrc: None,
-            }],
-        };
-        let mut deezer = mono.clone();
-        deezer.tracks[0].duration_ms = 204000;
-        deezer.tracks[0].credits.remove(0);
-        assert!(comparable(&mut mono, &mut deezer));
-        assert!(shared_single_credit(&mono, &deezer));
-        assert!(shared_single_credit(&deezer, &mono));
-        deezer.tracks[0].credits = vec!["Другой артист".into()];
-        assert!(!shared_single_credit(&mono, &deezer));
-        deezer.tracks[0].credits = mono.tracks[0].credits.clone();
-        deezer.tracks[0].duration_ms += 2000;
-        assert!(!shared_single_credit(&mono, &deezer));
-    }
-}
-
 pub(super) async fn verify(
     catalog: &Catalog,
     albums: &[(DiscoveryAlbum, String)],
@@ -282,4 +248,38 @@ pub(super) async fn verify(
         .map(|(a, b, _)| (a.0.id.clone(), b.0.id.clone()))
         .collect();
     (pairs, partial)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::artist_evidence::Track;
+
+    #[test]
+    fn berserk_with_reversed_leads_can_reach_cover_and_model_review() {
+        let mut mono = Release {
+            title: "БЕРСЕРК".into(),
+            kind: "single".into(),
+            date: Some("2022-08-12".into()),
+            standard_id: None,
+            tracks: vec![Track {
+                title: "БЕРСЕРК".into(),
+                position: (1, 1),
+                duration_ms: 204247,
+                credits: vec!["ТЕППО".into(), "Лжедмитрий IV".into()],
+                isrc: None,
+            }],
+        };
+        let mut deezer = mono.clone();
+        deezer.tracks[0].duration_ms = 204000;
+        deezer.tracks[0].credits.remove(0);
+        assert!(comparable(&mut mono, &mut deezer));
+        assert!(shared_single_credit(&mono, &deezer));
+        assert!(shared_single_credit(&deezer, &mono));
+        deezer.tracks[0].credits = vec!["Другой артист".into()];
+        assert!(!shared_single_credit(&mono, &deezer));
+        deezer.tracks[0].credits = mono.tracks[0].credits.clone();
+        deezer.tracks[0].duration_ms += 2000;
+        assert!(!shared_single_credit(&mono, &deezer));
+    }
 }
