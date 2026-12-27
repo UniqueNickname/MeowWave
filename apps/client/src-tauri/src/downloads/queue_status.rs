@@ -50,11 +50,10 @@ impl QueuedDownload {
                 self.progress_bytes = status.bytes;
             }
         }
-        if matches!(status.status.as_str(), "queued" | "running" | "completed")
-            && (self.phase == "waiting"
-                || self.error.as_deref().is_some_and(
-                    crate::library::local_audio::auto_download::waiting::is_stale_server_error,
-                ))
+        if self.error.as_deref().is_some_and(|code| {
+            crate::library::local_audio::auto_download::waiting::server_replaced_error(code, status)
+        }) || (self.phase == "waiting"
+            && matches!(status.status.as_str(), "queued" | "running" | "completed"))
         {
             self.phase = "queued".to_owned();
             self.error = None;
@@ -123,6 +122,10 @@ mod tests {
             stage: None,
             bytes: None,
         };
+        row.error = Some("DOWNLOAD_OWNER_CANCELED".into());
+        row.apply_storage_progress(&status("retry", Some("NETWORK")));
+        assert_eq!(row.error, None);
+        assert_eq!(row.phase, "queued");
         row.apply_storage_progress(&status("retry", Some("MONOCHROME_AUTH_REQUIRED")));
         assert_eq!(row.error.as_deref(), Some("MONOCHROME_AUTH_REQUIRED"));
         assert_eq!(row.phase, "retry");

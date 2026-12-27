@@ -165,8 +165,11 @@ async function retry(item?: QueuedDownload) {
       if (await retryDownload(item.operation_id) && !disposed && profile === props.historyProfile)
         inventory.acknowledge({ ...item, phase: 'queued', error: null, attempt: undefined, progress_bytes: undefined }, false)
     } else await startDownload(id)
-  } catch (reason) {
-    if (!isStorageDownloadWaiting(reason)) notify.error(t('downloadListFailed'))
+  } catch (error) {
+    if (!disposed && profile === props.historyProfile && !isStorageDownloadWaiting(error)) {
+      const code = error instanceof Error ? error.message : error
+      notify.error(typeof code === 'string' && reasons[code] ? reason(code) : t('downloadRetryFailed'))
+    }
   } finally {
     retrying.value = undefined
     await inventory.refreshJobs()

@@ -1,6 +1,53 @@
 use super::*;
 
 #[tokio::test]
+async fn flacora_only_claims_fresh_manual_search_without_client_audio() {
+    let dir = tempfile::tempdir().unwrap();
+    let (database, router) = setup(dir.path()).await;
+    let owner = owner_token(&router).await;
+    let token = paired_node(
+        &router,
+        &owner,
+        Uuid::new_v4(),
+        "https://storage.local",
+        None,
+        None,
+    )
+    .await;
+    policy(&database, 2, 1).await;
+    let capabilities = json!({"ffprobe":true,"flacora":true,"sources":["flacora"]});
+    assert_eq!(
+        beat(&router, &token, 1, Some(capabilities)).await,
+        StatusCode::OK
+    );
+    queue_audio_job(&database, "search-only", "track-only", "youtube").await;
+    sqlx::raw_sql(
+        "DELETE FROM recording_sources WHERE recording_id='track-only';
+         UPDATE recordings SET duration_ms=194345 WHERE id='track-only';
+         INSERT INTO artists (id,name,sort_key,created_at) VALUES ('artist','Test Artist','test',0);
+         INSERT INTO recording_credits VALUES ('track-only',0,'artist','credited');
+         INSERT INTO device_availability
+           SELECT user_id,device_id,'track-only','available',1,0 FROM sessions LIMIT 1;
+         UPDATE storage_jobs SET created_at=unixepoch()*1000,kind='resolve',
+            source_preferences=json_array('flacora') WHERE id='search-only';",
+    )
+    .execute(&database)
+    .await
+    .unwrap();
+    let (status, reply) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/jobs/claim",
+        Some(&token),
+        None,
+        Some(&json!({"generation":1,"policy_revision":2,"kind":"resolve"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(reply["job"]["id"], "search-only", "{reply}");
+}
+
+#[tokio::test]
 async fn preferred_search_worker_reserves_descriptorless_jobs_only_with_usable_sources() {
     let directory = tempfile::tempdir().unwrap();
     let (database, router) = setup(directory.path()).await;

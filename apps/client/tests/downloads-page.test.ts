@@ -21,6 +21,7 @@ it('shows actionable download errors beside the affected track and the timestamp
         audio: null,
       },
     }]
+    if (command === 'download_retry') throw new Error('DOWNLOAD_OWNER_CANCELED')
     if (command === 'download_discard') {
       dismissed = true
       return true
@@ -64,6 +65,7 @@ it('shows actionable download errors beside the affected track and the timestamp
 
   row()?.querySelector<HTMLButtonElement>('[aria-label="Retry download"]')?.click()
   await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('download_retry', { operationId: 'needs-retry' }))
+  await vi.waitFor(() => expect(document.body.textContent).toContain('The owner canceled this download.'))
   row()?.querySelector<HTMLButtonElement>('[aria-label="Remove task"]')?.click()
   await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('download_discard', { operationId: 'needs-retry' }))
   await vi.waitFor(() => expect(row()).toBeUndefined())

@@ -74,7 +74,11 @@ WHERE id = (
     AND (j.quality_profile='playback' OR j.quality_profile LIKE 'improve:%' OR NOT EXISTS (
         SELECT 1 FROM storage_local_import_targets local_import
         WHERE local_import.recording_id=j.recording_id))
-    AND (j.quality_profile='playback' OR j.quality_profile LIKE 'improve:%' OR NOT EXISTS (
+    -- A manual download can race an ordinary local offer. Exact imports above
+    -- still require the selected bytes, and only a queued job can be leased.
+    AND (j.quality_profile='playback' OR j.quality_profile LIKE 'improve:%' OR EXISTS (
+        SELECT 1 FROM storage_manual_requests m WHERE m.recording_id=j.recording_id
+    ) OR NOT EXISTS (
         SELECT 1 FROM preferred p WHERE (p.recording_id=j.recording_id
           OR EXISTS (SELECT 1 FROM release_tracks t
             WHERE t.release_id=j.release_id AND t.recording_id=p.recording_id))
