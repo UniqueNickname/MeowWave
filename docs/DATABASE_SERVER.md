@@ -5,6 +5,7 @@
 | Таблица | Поля и связи | Ограничения, изменение и удаление |
 |---|---|---|
 | users | id U PK, username S, username_key S, password_hash S, role S, status S, version I, created_at T, updated_at T | UNIQUE username_key, enum ролей и статусов, версия от 1. Блокировка сохраняет данные и отзывает сессии. Удаление аккаунта одной транзакцией вносит запись в журнал `user_deletions`, отзывает сессии, устройства и токены и удаляет все персональные строки владельца ([ADR-17](DECISIONS.md)). Часовой пояс пользователя хранится в preferences. |
+| central_source_policy | id I PK, version I, overrides J, hitmos_mirrors J? | Одна строка id=1. NULL — встроенная политика, [] — запрет страниц Hitmos. Список уникальных доменов хранится по приоритету. При изменении одновременно увеличивается ревизия Storage. |
 | invites | id U PK, token_hash B, created_by U→users, expires_at T, used_by U?→users, revoked_at T?, used_at T?, label S? | UNIQUE token_hash, индекс expires_at; одноразовое потребление транзакционно. |
 | invite_receipts | user_id U, device_id U, request_id U, invite_id U→invites, digest B, retry_until T, sealed_response B? | PK(user_id,device_id,request_id), FK устройства и владельца. Подтверждение выдачи остаётся после окончания окна выдачи секрета. |
 | devices | id U PK, user_id U→users, name S, platform S, last_seen T, revoked_at T? | UNIQUE(user_id,id); отзыв прекращает авторизацию; связь с историей сохраняется. |

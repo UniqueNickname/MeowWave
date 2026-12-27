@@ -15,3 +15,7 @@ export function readCentralSourcePolicy(): Promise<CentralSourcePolicy> {
 export function writeCentralSourcePolicy(change: CentralSourceSnapshot, requestId: string): Promise<{ version: number }> {
   return invoke('source_policy_admin_write', { change, requestId })
 }
+
+export function checkHitmosMirror(host: string): Promise<number | null> {
+  return invoke('source_policy_admin_check_mirror', { host })
+}

@@ -40,7 +40,7 @@ impl QueuedDownload {
         self.progress_bytes = None;
         if status.status == "retry" && status.error_code.as_deref() == Some("WAITING_FOR_SOURCE") {
             self.phase = "waiting".to_owned();
-            self.error = None;
+            self.error = Some("DOWNLOAD_WAITING_FOR_SOURCE".to_owned());
             return;
         }
         if status.status == "running" {
@@ -68,6 +68,10 @@ impl QueuedDownload {
                 }
                 Some("AUTH_REQUIRED") => {
                     self.error = Some("EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED".to_owned());
+                    self.phase = "retry".to_owned();
+                }
+                Some("SOURCE_UNAVAILABLE") if status.status == "failed" => {
+                    self.error = Some("EXTERNAL_SOURCE_MISSING".to_owned());
                     self.phase = "retry".to_owned();
                 }
                 _ if self.error.as_deref() == Some("MONOCHROME_AUTH_REQUIRED") => {
@@ -139,10 +143,10 @@ mod tests {
         );
         row.apply_storage_progress(&status("retry", Some("MONOCHROME_AUTH_REQUIRED")));
         row.apply_storage_progress(&status("failed", Some("SOURCE_UNAVAILABLE")));
-        assert_eq!(row.error.as_deref(), Some("EXTERNAL_AUDIO_UNAVAILABLE"));
+        assert_eq!(row.error.as_deref(), Some("EXTERNAL_SOURCE_MISSING"));
         row.apply_storage_progress(&status("retry", Some("WAITING_FOR_SOURCE")));
         assert_eq!(row.phase, "waiting");
-        assert_eq!(row.error, None);
+        assert_eq!(row.error.as_deref(), Some("DOWNLOAD_WAITING_FOR_SOURCE"));
         row.apply_storage_progress(&status("completed", None));
         assert_eq!(row.phase, "queued");
         assert_eq!(row.error, None);

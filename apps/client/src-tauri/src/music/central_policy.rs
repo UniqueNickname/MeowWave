@@ -15,7 +15,9 @@ pub(crate) async fn fresh(auth: &AuthClient) -> SourceSnapshot {
         ReadProfile::new(session)
     };
     let snapshot = profile
-        .request::<SourceSnapshot>(auth, "v1/source-policy", 8192, |url| auth.http.get(url))
+        .request::<SourceSnapshot>(auth, "v1/source-policy", 16384, |url| {
+            auth.http.get(url).header("x-hitmos-mirrors", "1")
+        })
         .await;
     let session = auth.lock_session().await;
     if session.as_ref().is_some_and(|s| profile.matches(s)) {

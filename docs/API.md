@@ -65,6 +65,8 @@
 | `GET /v1/me/media-work/{kind}` | active user | Личная read-only сводка общего состояния текстов или эмбеддингов; без сведений о чужих аккаунтах, устройствах и узлах. Счётчики по всей области, до 40 строк по приоритету состояния | `kind=lyrics/embeddings` → 200 `PersonalMediaWork` |
 | `POST /v1/storage/download-requests/{recording_id}` | active Android device | Явное персональное намерение пополнения при отсутствии готовой копии. Идемпотентный UUID операции и необязательный упорядоченный список допустимых источников | `operation_id, source_preferences?` → 200, принятое состояние и предпочтения общего задания |
 | `GET /v1/storage/download-source-policy` | active Android device | Только чтение глобально допустимых операций download для Storage | 200, версия и правила |
+
+Для администраторов `GET /v1/admin/source-policy` возвращает `hitmos_hosts` (встроенные домены) и `hitmos_mirrors` (порядок разрешённых страниц). В PUT отсутствие поля сохраняет текущий список, пустой массив запрещает страницы. Дубли и адреса вне реестра отклоняются. Клиент Windows запрашивает список заголовком `x-hitmos-mirrors: 1` при чтении `GET /v1/source-policy`. Storage получает его при heartbeat.
 | `GET /v1/storage/downloads/{op_id}` | active user, own device operation | Фактическое состояние общего задания, доступное устройству через собственную операцию | 200, статус и известный этап/источник |
 | `GET /v1/me/likes` | user | Активные лайки аккаунта по убыванию даты изменения и ID | — → 200 `SavedEntity` (страница) |
 | `PUT /v1/me/likes/{recording_id}` | user | Задать состояние лайка. При конфликте версии `params.current` возвращает текущее состояние | `SetSaved` → 200 `SavedEntity` |

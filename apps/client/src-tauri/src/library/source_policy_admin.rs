@@ -21,6 +21,17 @@ pub(crate) async fn source_policy_admin_read(
 }
 
 #[tauri::command]
+pub(crate) async fn source_policy_admin_check_mirror(
+    state: State<'_, AuthClient>,
+    host: String,
+) -> Result<Option<u16>, AuthError> {
+    source_policy_admin_read(state).await?;
+    Ok(meowwave_native_music::hitmos_policy::check(&host)
+        .await
+        .ok())
+}
+
+#[tauri::command]
 pub(crate) async fn source_policy_admin_write(
     state: State<'_, AuthClient>,
     change: SourceSnapshot,

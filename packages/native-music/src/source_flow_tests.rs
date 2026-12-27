@@ -44,6 +44,7 @@ fn discover_only(
     mode: SearchPolicy,
 ) -> crate::ExternalTrack {
     let snapshot = SourceSnapshot {
+        hitmos_mirrors: None,
         version: 1,
         rules: [SourceOperation::Playback, SourceOperation::Download]
             .map(|operation| SourceRule {
@@ -261,6 +262,7 @@ fn hitmo_and_soundcloud_dispatch_in_policy_order_and_stop_at_the_winner() {
             source(SourceId::Soundcloud, if hitmo_first { 1 } else { 0 }),
         ];
         let snapshot = SourceSnapshot {
+            hitmos_mirrors: None,
             version: 1,
             rules: rules.to_vec(),
         };

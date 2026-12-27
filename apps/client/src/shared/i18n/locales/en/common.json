@@ -2300,6 +2300,20 @@
       "cancelled": "Cancelled"
     }
   },
+  "hitmosMirrors": {
+    "title": "Hitmos mirrors",
+    "help": "Search runs from top to bottom. Connections are checked from this device.",
+    "add": "Add",
+    "remove": "Remove",
+    "up": "Move up",
+    "down": "Move down",
+    "check": "Check",
+    "pending": "Checking…",
+    "online": "Connected",
+    "offline": "Connection failed",
+    "redirect": "Redirect",
+    "empty": "Hitmos search is off. Add an address to connect."
+  },
   "centralSources": {
     "generalRules": "General rules",
     "title": "Data sources",

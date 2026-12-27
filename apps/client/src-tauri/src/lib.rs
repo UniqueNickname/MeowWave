@@ -158,6 +158,7 @@ pub fn run() {
             library::ai_admin::ai_admin_save,
             library::ai_admin::ai_admin_check,
             library::source_policy_admin::source_policy_admin_read,
+            library::source_policy_admin::source_policy_admin_check_mirror,
             library::source_policy_admin::source_policy_admin_write,
             library::recommendation_admin::recommendation_admin_jobs,
             library::storage_admin::storage_admin_overview,

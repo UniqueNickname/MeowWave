@@ -34,6 +34,7 @@
     "allow-ai-admin-save",
     "allow-ai-admin-check",
     "allow-source-policy-admin-read",
+    "allow-source-policy-admin-check-mirror",
     "allow-source-policy-admin-write",
     "allow-recommendation-admin-jobs",
     "allow-storage-admin-overview",

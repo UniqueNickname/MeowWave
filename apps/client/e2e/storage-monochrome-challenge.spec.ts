@@ -74,3 +74,17 @@ test('trusted admin receives a background challenge only once across Storage pol
   await expect.poll(() => reads, { timeout: 25_000 }).toBeGreaterThanOrEqual(3)
   expect(requests).toBe(1)
 })
+
+test('exhausted Storage search offers both manual sources', async ({ page }) => {
+  test.setTimeout(60_000)
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await page.exposeFunction('storageAuthError', () => 'DOWNLOAD_WAITING_FOR_SOURCE')
+  await openWorkspace(page, false)
+  await page.locator('#open-downloads').click()
+  const row = page.locator('#download-queue-list li').first()
+  await expect(row).toContainText('Подходящий источник аудио не найден.')
+  await row.getByRole('button', { name: 'Указать источник аудио' }).click()
+  await expect(page.locator('#manual-youtube-url')).toBeVisible()
+  await page.locator('#manual-source-file-tab').click()
+  await expect(page.locator('#manual-audio-upload')).toBeVisible()
+})

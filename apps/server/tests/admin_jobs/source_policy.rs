@@ -218,3 +218,53 @@ async fn storage_admission_changes_fence_old_acquisition_policy_once() {
         );
     }
 }
+
+#[tokio::test]
+async fn central_source_policy_validates_ordered_hitmos_hosts() {
+    let dir = tempfile::tempdir().unwrap();
+    let (db, app) = setup(dir.path()).await;
+    let owner = owner_token(&app).await;
+    let (_, original) = call_key(&app, Method::GET, ADMIN, Some(&owner), None, None).await;
+    let hosts = &original["hitmos_hosts"];
+    let mut body = update();
+    for invalid in [
+        json!(["localhost"]),
+        json!([hosts[0], hosts[0]]),
+        json!(["https://127.0.0.1/"]),
+    ] {
+        body["hitmos_mirrors"] = invalid;
+        let (status, _) = call_key(
+            &app,
+            Method::PUT,
+            ADMIN,
+            Some(&owner),
+            Some(Uuid::new_v4()),
+            Some(&body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+    body["hitmos_mirrors"] = json!([hosts[2], hosts[0]]);
+    let (status, _) = call_key(
+        &app,
+        Method::PUT,
+        ADMIN,
+        Some(&owner),
+        Some(Uuid::new_v4()),
+        Some(&body),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, saved) = call_key(&app, Method::GET, ADMIN, Some(&owner), None, None).await;
+    assert_eq!(saved["hitmos_mirrors"], body["hitmos_mirrors"]);
+    let mut connection = db.acquire().await.unwrap();
+    let json: String =
+        sqlx::query_scalar("SELECT hitmos_mirrors FROM central_source_policy WHERE id=1")
+            .fetch_one(&mut *connection)
+            .await
+            .unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&json).unwrap(),
+        body["hitmos_mirrors"]
+    );
+}

@@ -116,6 +116,7 @@ fn disabled_or_missing_download_rule_never_borrows_playback_permission() {
             .any(|(p, _)| p.source() == hitmo));
     }
     let missing = SourceSnapshot {
+        hitmos_mirrors: None,
         version: 2,
         rules: vec![],
     };

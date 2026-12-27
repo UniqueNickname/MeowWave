@@ -240,6 +240,7 @@ mod tests {
         }))
         .unwrap();
         let central = SourceSnapshot {
+            hitmos_mirrors: None,
             version: 1,
             rules: vec![
                 meowwave_native_music::provider_registry::central::SourceRule {
@@ -310,6 +311,7 @@ mod tests {
             "sources": [{"id":"source","provider":"youtube","external_key":"abcdefghijk","observed_duration_ms":1000}],
         })).unwrap();
         let policy = SourceSnapshot {
+            hitmos_mirrors: None,
             version: 1,
             rules: vec![
                 meowwave_native_music::provider_registry::central::SourceRule {

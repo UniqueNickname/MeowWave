@@ -140,6 +140,9 @@ impl ProviderPolicy {
     /// ranks still preserve each caller's existing provider order.
     pub fn intersect(&self, snapshot: &SourceSnapshot, operation: SourceOperation) -> Self {
         let mut allowed = Vec::new();
+        if snapshot.version > 0 {
+            crate::hitmos_policy::install(snapshot.hitmos_mirrors.as_deref());
+        }
         let mut effective = Self::unavailable();
         for provider in super::REGISTRY.iter().filter_map(|p| p.source) {
             let reason = if let Some(reason) = self.disabled_reason(provider) {
@@ -315,6 +318,7 @@ mod tests {
         use crate::provider_registry::central::{SourceId, SourceRule};
         use MusicProvider::{Bandcamp, Netease, Soundcloud, Youtube};
         let central = SourceSnapshot {
+            hitmos_mirrors: None,
             version: 1,
             rules: vec![
                 SourceRule {
@@ -375,6 +379,7 @@ mod tests {
             serde_json::from_str(r#"{"youtube":{"priority":1},"hitmos_fm":{"enabled":false}}"#)
                 .unwrap();
         let snapshot = SourceSnapshot {
+            hitmos_mirrors: None,
             version: 1,
             rules: vec![
                 SourceRule {

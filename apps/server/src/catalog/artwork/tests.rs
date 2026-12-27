@@ -48,6 +48,7 @@ use meowwave_native_music::provider_registry::central::{
 
 fn artwork_policy(deezer: Option<u8>, caa: Option<u8>) -> SourceSnapshot {
     SourceSnapshot {
+        hitmos_mirrors: None,
         version: 1,
         rules: [(SourceId::Deezer, deezer), (SourceId::CoverArtArchive, caa)]
             .into_iter()
