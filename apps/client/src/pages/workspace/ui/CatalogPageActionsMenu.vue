@@ -4,7 +4,7 @@ import type { AppLocale, Messages } from '../../../shared/i18n'
 import { Ban, Copy, Disc3, ImagePlus, Music2, Pencil, Radio, ScanSearch, UserRoundPen } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { invoke } from '../../../shared/platform'
+import { invoke, readImportMetadataConfig } from '../../../shared/platform'
 import { readArtistFeedback, setArtistFeedback } from '../../../shared/platform/recommendations'
 import { notify, UiButton, UiDropdownMenu, UiModal } from '../../../shared/ui'
 
@@ -88,6 +88,9 @@ async function deduplicate() {
   dedupBusy.value = true
   stopAnalysisNotice = notify.loading(t('artistDeduplicationRunning'))
   try {
+    const config = await readImportMetadataConfig().catch(() => null)
+    if (request !== generation) return
+    if (config?.ai_enabled === false) notify.error(t('discographyAiDisabled'))
     const result = await invoke<components['schemas']['ArtistDeduplicationResult']>('catalog_artist_deduplicate', { artistId })
     if (request !== generation || artistId !== props.artistId) return
     if (!result || typeof result.partial !== 'boolean') throw new Error('INVALID_ANALYSIS_RESULT')

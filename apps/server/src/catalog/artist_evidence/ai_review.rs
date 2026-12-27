@@ -74,6 +74,13 @@ fn review_rejection(
     if !day(a).zip(day(b)).is_some_and(|(x, y)| {
         let gap = (x - y).whole_days().abs();
         gap <= 1
+            || (semantic
+                && gap <= 31
+                && x.year() == y.year()
+                && kinds == ("single", "single")
+                && same_title
+                && n == 1
+                && label(&a.tracks[0].title) == label(&b.tracks[0].title))
             || (semantic && corroborated_title && gap <= 31)
             || (semantic && kind_variant && n >= 2 && gap <= 31 && x.year() == y.year())
             || (gap <= 7
@@ -222,6 +229,19 @@ mod tests {
         assert!(!eligible(&a, &b, "Artist", "Artist"));
         b.tracks.truncate(4);
         assert!(!strong_track_list(&a, &b));
+    }
+
+    #[test]
+    fn model_can_confirm_a_regional_single_with_matching_recording() {
+        let a = single("БЕРСЕРК", "Artist");
+        let mut b = a.clone();
+        b.date = Some("2026-09-24".into());
+        assert_eq!(semantic_rejection(&a, &b, "Artist", "Artist"), None);
+        b.tracks[0].title = "Other".into();
+        assert_eq!(
+            semantic_rejection(&a, &b, "Artist", "Artist"),
+            Some("release_date")
+        );
     }
 
     #[test]

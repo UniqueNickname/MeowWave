@@ -121,9 +121,13 @@ fn candidates(id: &str, body: &[u8]) -> Result<Vec<(&'static str, Url)>, AudioEr
 }
 
 pub(super) fn api_key() -> Result<HeaderValue, AudioError> {
-    let secret =
-        zeroize::Zeroizing::new(std::env::var("MEOWWAVE_CRAWLORA_API_KEY").unwrap_or_default());
-    key_header(&secret)
+    match std::env::var("MEOWWAVE_CRAWLORA_API_KEY") {
+        Ok(value) => key_header(&zeroize::Zeroizing::new(value)),
+        Err(std::env::VarError::NotPresent) => {
+            key_header(include_str!(concat!(env!("OUT_DIR"), "/crawlora.key")))
+        }
+        Err(_) => Err(AudioError::CrawloraAuthFailed),
+    }
 }
 
 fn key_header(secret: &str) -> Result<HeaderValue, AudioError> {

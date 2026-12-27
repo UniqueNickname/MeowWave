@@ -6,7 +6,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { readDownloads, readImportMetadataConfig } from '../../../shared/platform'
-import { UiButton, UiField, UiPanel, UiSwitch } from '../../../shared/ui'
+import { notify, UiButton, UiField, UiPanel, UiSwitch } from '../../../shared/ui'
 import { useImportJobs } from '../model/importJobs'
 import { automaticCollectionSource, canEditMatches, checkedCount, fileCollectionSource, preparingCount, readyCount } from '../model/importJobTypes'
 import { importReviewRows } from '../model/importReview'
@@ -86,7 +86,14 @@ function openPlaylist() {
 
 watch(() => props.initialTitle, value => { if (!job.value) draftTitle.value = value.slice(0, 200) })
 
-function start() {
+const starting = ref(false)
+async function start() {
+  if (starting.value) return
+  starting.value = true
+  const config = await readImportMetadataConfig().catch(() => null)
+  starting.value = false
+  if (config?.ai_enabled === false) notify.error(t('discographyAiDisabled'))
+  if (config) fileAiEnabled.value = config.ai_enabled === true
   createdId.value = manager.start({ source: props.source, items: props.items, initialTitle: props.initialTitle, sourceAlbums: props.sourceAlbums }, title.value, alsoLike.value, fileAiEnabled.value)
 }
 </script>
@@ -112,7 +119,7 @@ function start() {
     <p v-if="items.length > 1000" role="alert">
       {{ t('importServerLimit') }}
     </p>
-    <UiButton v-if="!job" variant="primary" :disabled="!available || storageFailed || jobs.length >= 8 || !items.length || items.length > 1000 || !title.trim()" @click="start">
+    <UiButton v-if="!job" variant="primary" :disabled="starting || !available || storageFailed || jobs.length >= 8 || !items.length || items.length > 1000 || !title.trim()" @click="start">
       {{ t(yandex ? 'importConfirm' : 'importMatch') }}
     </UiButton>
     <template v-if="job">

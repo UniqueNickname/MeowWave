@@ -1391,6 +1391,7 @@
   "releaseEditLocalCatalog": "Локальный каталог",
   "releaseEditUnknownSource": "Источник неизвестен",
   "artistDeduplicationAction": "Найти и объединить дубли",
+  "discographyAiDisabled": "ИИ выключен. Анализ дискографии пройдёт без ИИ.",
   "artistDeduplicationRunning": "Анализируем исполнителя и альбомы…",
   "artistDeduplicationDone": "Анализ завершён. Подтверждённые дубли объединены.",
   "artistDeduplicationPartial": "Анализ завершён частично. Не все источники или сравнения доступны.",
