@@ -66,7 +66,9 @@ jobs:
         run: cargo +${{ env.RUST_VERSION }} audit --file Cargo.lock
       - name: Audit native client Cargo.lock
         if: ${{ !cancelled() }}
-        run: cargo +${{ env.RUST_VERSION }} audit --file apps/client/src-tauri/Cargo.lock
+        run: |
+          bash .github/scripts/test-audit-native-client.sh
+          bash .github/scripts/audit-native-client.sh "${{ env.RUST_VERSION }}"
 
   server:
     strategy:
