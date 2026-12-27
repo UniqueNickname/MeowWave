@@ -18,7 +18,7 @@ fn fake(root: &Path, id: &str, kind: &str, catalog: bool) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, b"fixture").unwrap();
     }
-    let manifest = json!({"id":id,"package_format":3,"kind":kind,"catalog":catalog,"hosts":["deezer.com","tidal.com"],"executable":executables,"args":if kind=="downloader"{vec!["{url}","--output","{output}"]}else{vec!["{url}"]},"options":if kind=="downloader"{json!([{"choices":[{"value":"cd","audio_quality":"cd"},{"value":"hires","audio_quality":"hires"},{"value":"best","audio_quality":"best"}],"args":["--quality","{value}"],"default":"cd"}])}else{json!([])}});
+    let manifest = json!({"id":id,"package_format":3,"kind":kind,"catalog":catalog,"hosts":["deezer.com","tidal.com","qobuz.com"],"executable":executables,"args":if kind=="downloader"{vec!["{url}","--output","{output}"]}else{vec!["{url}"]},"options":if kind=="downloader"{json!([{"choices":[{"value":"cd","audio_quality":"cd"},{"value":"hires","audio_quality":"hires"},{"value":"best","audio_quality":"best"}],"args":["--quality","{value}"],"default":"cd"}])}else{json!([])}});
     std::fs::write(dir.join("extension.json"), manifest.to_string()).unwrap();
 }
 #[cfg(unix)]
@@ -176,6 +176,11 @@ fn accepts_only_verified_tagged_flac_inside_private_output() {
     let events = vec![json!({"event":"saved","path":path.to_str().unwrap()})];
     let selected = selected_file(&out, &events).unwrap();
     verify(&selected, &c).unwrap();
+    let mut deferred = c.clone();
+    deferred.track.duration_ms = None;
+    verify(&selected, &deferred).unwrap();
+    deferred.track.title = "Wrong recording".into();
+    assert!(verify(&selected, &deferred).is_err());
     assert_eq!(selected, path);
     #[cfg(windows)]
     assert!(matches!(selected.components().next(),

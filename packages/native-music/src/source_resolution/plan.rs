@@ -268,7 +268,11 @@ impl SearchPlan {
         self.identities
             .iter()
             .map(|(artist, title)| {
-                let rank = matching::source_rank(artist, title, self.duration_ms, candidate);
+                let rank = if crate::flacora::deferred_duration(candidate) {
+                    u64::from(matching::matches_identity(artist, title, candidate))
+                } else {
+                    matching::source_rank(artist, title, self.duration_ms, candidate)
+                };
                 let assessment =
                     source_assessment::assess(artist, title, self.duration_ms, candidate);
                 (rank, assessment.score, artist.as_str(), title.as_str())

@@ -118,3 +118,23 @@ printf '%s\n' '@flacora {"event":"catalog","page":{"items":[{"kind":"track","tit
         1
     );
 }
+
+#[test]
+fn qobuz_web_defers_duration_without_isrc() {
+    let dir = tempfile::tempdir().unwrap();
+    fake(dir.path(), "catalog", "metadata", true);
+    fake(dir.path(), "qobuz-web", "downloader", false);
+    let config = Config::load(dir.path().into(), "catalog,qobuz-web").unwrap();
+    let item = json!({"kind":"track","title":"Song","detail":"Artist","url":"https://qobuz.com/track/71234"});
+    let url = track_url(item["url"].as_str().unwrap()).unwrap();
+    let c = qobuz_web_candidate(&item, &url, &config, dir.path()).unwrap();
+    assert!(c.isrc.is_none());
+    assert!(c.track.duration_ms.is_none());
+    let tracks = cache_candidates(vec![c]);
+    let plan =
+        crate::source_resolution::storage_search_plan("Artist", "Song", 180000, &[]).unwrap();
+    assert!(plan.matches(&tracks[0]));
+    let wrong = crate::source_resolution::storage_search_plan("Artist", "Song (Live)", 180000, &[])
+        .unwrap();
+    assert!(!wrong.matches(&tracks[0]));
+}

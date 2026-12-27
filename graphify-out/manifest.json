@@ -3654,9 +3654,9 @@
     "semantic_hash": ""
   },
   "packages/native-music/src/source_resolution/plan.rs": {
-    "mtime": 1798273643.0297682,
-    "seen": 1798274942.0143332,
-    "ast_hash": "a265aa642cb3e93f26ce672c2ea86a2d",
+    "mtime": 1798327614.1046038,
+    "seen": 1798327861.6538084,
+    "ast_hash": "b6d34cb3d6c2dba7e1c0166c5555ee4b",
     "semantic_hash": ""
   },
   "packages/native-music/src/media_layout.rs": {
@@ -6162,9 +6162,9 @@
     "semantic_hash": ""
   },
   "docs/DOWNLOADS.md": {
-    "mtime": 1798309278.743662,
-    "seen": 1798309646.4537623,
-    "ast_hash": "072998cf26e0048d02892795a4511300",
+    "mtime": 1798327786.1922717,
+    "seen": 1798327861.7307725,
+    "ast_hash": "2423d29cd56255cf64a7554e59252a4c",
     "semantic_hash": ""
   },
   "docs/SYNC.md": {
@@ -8418,9 +8418,9 @@
     "semantic_hash": ""
   },
   "docs/IMPLEMENTATION_PROGRESS.md": {
-    "mtime": 1798322515.66837,
-    "seen": 1798326692.7224715,
-    "ast_hash": "24eb087039981ed4e31e99e1b62deb9a",
+    "mtime": 1798327836.5377476,
+    "seen": 1798327861.731857,
+    "ast_hash": "6bd66d8a8e967efff44847afb015e5e0",
     "semantic_hash": ""
   },
   "docs/LISTENING_STATS.md": {
@@ -9414,14 +9414,14 @@
     "semantic_hash": ""
   },
   "packages/native-music/src/flacora.rs": {
-    "mtime": 1798273643.0200977,
-    "seen": 1798274942.014267,
-    "ast_hash": "a5e55de8c014c57cd7fa2dfd8a5abd0b",
+    "mtime": 1798327774.7973735,
+    "seen": 1798327861.6277435,
+    "ast_hash": "668cb4fbb7870c273b9c4ae7f52bf3b8",
     "semantic_hash": ""
   },
   "packages/native-music/src/flacora/manifest.rs": {
-    "mtime": 1798111668.1413014,
-    "seen": 1798272389.0635636,
+    "mtime": 1798327847.0808942,
+    "seen": 1798327861.627749,
     "ast_hash": "bb9eabd199d682c7b3d345b168214f26",
     "semantic_hash": ""
   },
@@ -9438,9 +9438,9 @@
     "semantic_hash": ""
   },
   "packages/native-music/src/flacora/tests.rs": {
-    "mtime": 1798273643.0221372,
-    "seen": 1798274942.0142717,
-    "ast_hash": "027741a612c1852c8423e8441bfe80d6",
+    "mtime": 1798327702.0089421,
+    "seen": 1798327861.6290822,
+    "ast_hash": "a011eeb0bebf651d44532fbe55836882",
     "semantic_hash": ""
   },
   "apps/client/e2e/library-downloaded.spec.ts": {
@@ -16296,9 +16296,9 @@
     "semantic_hash": ""
   },
   "apps/storage/src/worker/sources/audio.rs": {
-    "mtime": 1798314286.204502,
-    "seen": 1798326692.673699,
-    "ast_hash": "739c154c057aa27efc17cac50e9d8497",
+    "mtime": 1798327773.4333415,
+    "seen": 1798327861.5983453,
+    "ast_hash": "f699b58851e81b36708876caa2f4d8ad",
     "semantic_hash": ""
   },
   "scripts/storage/smoke-external-worker.py": {
@@ -16410,15 +16410,15 @@
     "semantic_hash": ""
   },
   "packages/native-music/src/flacora/tests/duration.rs": {
-    "mtime": 1798273643.022645,
-    "seen": 1798274942.0142736,
-    "ast_hash": "600057e9a4ee39449b53f6b138d64004",
+    "mtime": 1798327774.8036673,
+    "seen": 1798327861.629482,
+    "ast_hash": "f82bef1aec07316b50c025ff7c33b44a",
     "semantic_hash": ""
   },
   "packages/native-music/src/flacora/validation.rs": {
-    "mtime": 1798273643.022645,
-    "seen": 1798274942.0142744,
-    "ast_hash": "fcf53b0a2376593d0f5a5e47e5522652",
+    "mtime": 1798327774.8071973,
+    "seen": 1798327861.6294854,
+    "ast_hash": "f80c3db0cd3a727a6b502fe5a4a2d9c6",
     "semantic_hash": ""
   },
   "packages/native-music/src/monochrome/diag.rs": {
