@@ -459,3 +459,28 @@ it('bounds mounted rows and restores the saved page without reading the full inv
   await vi.waitFor(() => expect(rows()[0]?.querySelector('strong')?.textContent).toBe(pageStart))
   expect(full).toHaveBeenCalledTimes(1)
 })
+
+
+it('cancels the whole native queue without removing saved files', async () => {
+  const fallback = vi.mocked(invoke).getMockImplementation()!
+  let canceled = false
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'download_list') return [{ recording_id: 'saved', title: 'Saved track', size_bytes: 1024, duration_ms: 90000 }]
+    if (command === 'download_queue') return canceled ? [] : Array.from({ length: 42 }, (_, i) => ({ operation_id: `queue-${i}`, recording_id: `track-${i}`, title: `Queued ${i}`, phase: 'queued', error: null }))
+    if (command === 'download_status') return canceled ? null : { recording_id: 'active', phase: 'downloading', bytes: 42, error: null }
+    if (command === 'download_cancel_all') { canceled = true; return undefined }
+    return fallback(command, args)
+  })
+  await signIn()
+  await vi.waitFor(() => expect(mount.querySelector('#open-downloads')).not.toBeNull())
+  mount.querySelector<HTMLButtonElement>('#open-downloads')!.click()
+  await vi.waitFor(() => expect(mount.querySelector('#cancel-all-downloads')).not.toBeNull())
+  mount.querySelector<HTMLButtonElement>('#cancel-all-downloads')!.click()
+  await vi.waitFor(() => {
+    expect(mount.querySelector('#cancel-all-downloads')).toBeNull()
+    expect(mount.querySelector('#download-saved-list')?.textContent).toContain('Saved track')
+    expect(mount.querySelector('#download-queue-list')).toBeNull()
+  })
+  expect(vi.mocked(invoke).mock.calls.filter(([name]) => name === 'download_cancel_all')).toHaveLength(1)
+  expect(invoke).not.toHaveBeenCalledWith('download_remove', expect.anything())
+})

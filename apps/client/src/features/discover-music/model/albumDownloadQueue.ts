@@ -3,7 +3,7 @@ import type { CatalogTrack, DiscoveryTrack, DownloadItem } from '../../../shared
 import type { QueuedDownload } from '../../../shared/platform/downloads'
 import { computed, inject, onScopeDispose, provide, reactive, shallowReactive, watch } from 'vue'
 import { enforceCollectionSize, walkPages } from '../../../shared/collections'
-import { discardDownload, isDownloadSourceError, isPendingDownload, isStorageDownloadWaiting, readDownloadQueue, requestStorageDownloads, startDownload } from '../../../shared/platform/downloads'
+import { cancelAllDownloads, discardDownload, isDownloadSourceError, isPendingDownload, isStorageDownloadWaiting, readDownloadQueue, requestStorageDownloads, startDownload } from '../../../shared/platform/downloads'
 import { submitDiscoveryAction, submitManualYoutubeDownload } from './submitDiscoveryAction'
 
 type Track = { kind: 'catalog'; track: CatalogTrack; album?: string } | { kind: 'discovery'; track: DiscoveryTrack }
@@ -43,6 +43,11 @@ export function provideAlbumDownloadQueue(
   const jobs = reactive(new Map<string, Job>())
   const collections = reactive(new Map<string, CollectionRequest>())
   const fetching = shallowReactive(new Map<string, AbortController>())
+  const submissions = new Set<Promise<unknown>>()
+  function trackSubmission<T>(request: Promise<T>): Promise<T> {
+    submissions.add(request)
+    return request.finally(() => submissions.delete(request))
+  }
   let generation = 0
   let running = false
   let busyRetry: ReturnType<typeof setTimeout> | undefined
@@ -55,6 +60,18 @@ export function provideAlbumDownloadQueue(
     fetching.clear()
     clearTimeout(busyRetry)
     busyRetry = undefined
+  }
+  async function cancelAll() {
+    const pending = [...submissions]
+    const owner = profile()
+    reset()
+    const attempt = generation
+    await cancelAllDownloads()
+    // The workspace outlives the download page. Drain accepted operations
+    // before retiring late intents, but never perform the second sweep for
+    // a different account/session after a reset.
+    await Promise.allSettled(pending)
+    if (pending.length && generation === attempt && profile() === owner) await cancelAllDownloads()
   }
   watch(profile, reset, { flush: 'sync' })
   onScopeDispose(reset)
@@ -133,7 +150,7 @@ export function provideAlbumDownloadQueue(
       enforceCollectionSize(tracks.size)
       const catalogIds = unique.flatMap(entry => entry.kind === 'catalog' ? [entry.track.id] : [])
       for (let i = 0; i < catalogIds.length && current(); i += 500)
-        await requestStorageDownloads(catalogIds.slice(i, i + 500))
+        await trackSubmission(requestStorageDownloads(catalogIds.slice(i, i + 500)))
       if (current()) enqueue(unique, collection.id)
     }
     try {
@@ -169,7 +186,7 @@ export function provideAlbumDownloadQueue(
       if (ready(job)) {
         jobs.delete(id)
       } else if (job.kind === 'catalog') {
-        await startDownload(job.track.id, job.youtubeId, job.ignoreDuration)
+        await trackSubmission(startDownload(job.track.id, job.youtubeId, job.ignoreDuration))
         if (current()) {
           job.phase = 'committing'
           const settle = () => { if (current()) jobs.delete(id) }
@@ -178,8 +195,8 @@ export function provideAlbumDownloadQueue(
       } else {
         const excluded = new Set([...job.tried, ...failedDiscoverySources(job.track, native())])
         const source = job.youtubeId
-          ? await submitManualYoutubeDownload(job.track, job.youtubeId, job.ignoreDuration)
-          : await submitDiscoveryAction(job.track, 'download', current, excluded)
+          ? await trackSubmission(submitManualYoutubeDownload(job.track, job.youtubeId, job.ignoreDuration))
+          : await trackSubmission(submitDiscoveryAction(job.track, 'download', current, excluded))
         if (!current()) return
         if (!source) {
           if (!job.owners.size) jobs.delete(id)
@@ -364,7 +381,7 @@ export function provideAlbumDownloadQueue(
   }
 
   const activeCatalogId = computed(() => [...jobs.values()].find(job => job.kind === 'catalog' && job.phase === 'resolving')?.track.id)
-  const queue = { enqueueTrack, canChooseManualSource, enqueueManualYoutube, enqueuePages, pending, retry, canRetryYoutube, retryYoutube, discard, rows, active, cancelCollection, collectionRows, activeCatalogId }
+  const queue = { enqueueTrack, canChooseManualSource, enqueueManualYoutube, enqueuePages, pending, retry, canRetryYoutube, retryYoutube, discard, rows, active, cancelCollection, cancelAll, collectionRows, activeCatalogId }
   provide(albumQueueKey, queue)
   return queue
 }

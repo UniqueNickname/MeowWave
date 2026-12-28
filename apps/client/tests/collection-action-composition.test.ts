@@ -93,8 +93,9 @@ describe('recommendation collection action composition', () => {
       offline.value = false
       await nextTick()
       button(batchLabel)!.click()
-      await vi.waitFor(() => expect(queue.active('snapshot:mix')).toBe(true))
-      expect(queue.rows.value.map(row => row.recording_id)).toEqual(['first', 'second'])
+      // The collection is active while its native request is still in flight.
+      await vi.waitFor(() => expect(queue.rows.value.map(row => row.recording_id)).toEqual(['first', 'second']))
+      expect(queue.active('snapshot:mix')).toBe(true)
       expect(invoke).not.toHaveBeenCalledWith('download_start', expect.anything())
     } finally {
       app.unmount()

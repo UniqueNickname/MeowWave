@@ -55,6 +55,7 @@ export interface AndroidDownloadSnapshot {
   items: AndroidDownloadRow[]
   settings: AndroidDownloadSettings
   source_settings?: AndroidAudioSourceSettings
+  pending_count?: number
   ready_count: number
   saved_bytes: number
   total: number
@@ -66,6 +67,7 @@ export type AndroidDownloadControl =
   | { action: 'enqueue' | 'retry' | 'upgrade', recording_id: string, allow_metered: boolean }
   | { action: 'enqueue_playlist', playlist_id: string, allow_metered: boolean }
   | { action: 'enqueue_release', release_id: string, recording_ids?: string[], allow_metered: boolean }
+  | { action: 'cancel_all' }
   | { action: 'cancel' | 'remove' | 'cancel_upgrade', recording_id: string }
   | ({ action: 'configure' } & AndroidDownloadSettings)
   | ({ action: 'configure_sources' } & AndroidAudioSourceSettings)

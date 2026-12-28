@@ -141,6 +141,7 @@
     "allow-embedding-analysis-status",
     "allow-set-embedding-parallelism",
     "allow-download-cancel",
+    "allow-download-cancel-all",
     "allow-download-list",
     "allow-download-inventory-revision",
     "allow-download-inventory-snapshot",

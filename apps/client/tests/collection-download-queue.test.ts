@@ -238,3 +238,28 @@ it('follows a newly accepted native transfer instead of displaying the earlier a
     app.unmount()
   }
 })
+
+
+it('bulk cancellation fences a late collection request before it can enqueue tracks', async () => {
+  let queue!: ReturnType<typeof provideAlbumDownloadQueue>
+  const app = createApp({ setup() {
+    queue = provideAlbumDownloadQueue(() => 'profile', () => [], () => [], () => false)
+    return () => h('div')
+  } })
+  app.mount(document.createElement('div'))
+  let finish!: () => void
+  vi.mocked(invoke).mockReset()
+  vi.mocked(invoke).mockImplementation(command => command === 'request_storage_downloads'
+    ? new Promise<void>(resolve => { finish = resolve }) : Promise.resolve(undefined))
+  try {
+    const request = queue.enqueuePages([entry('first')], 'next', async () => ({ entries: [entry('late')], next: null }), vi.fn(), { id: 'bulk', title: 'Bulk' })
+    const drained = queue.cancelAll()
+    finish()
+    await drained
+    expect(vi.mocked(invoke).mock.calls.filter(([name]) => name === 'download_cancel_all')).toHaveLength(2)
+    await request
+    expect(queue.rows.value).toHaveLength(0)
+    expect(queue.collectionRows.value).toHaveLength(0)
+    expect(invoke).not.toHaveBeenCalledWith('download_start', expect.anything())
+  } finally { app.unmount() }
+})

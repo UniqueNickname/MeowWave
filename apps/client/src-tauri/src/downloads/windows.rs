@@ -1,4 +1,5 @@
 mod bulk_import;
+mod cancel_all;
 mod interrupted;
 pub(super) mod inventory;
 mod job_run;
@@ -10,7 +11,10 @@ use storage_wait::{commit_shared_audio, run, STORAGE_WAIT_POLL};
 use crate::library::local_profile::{profile_scope, ProfileScope};
 use std::{
     path::Path,
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, Mutex, MutexGuard,
+    },
     time::Duration,
 };
 
@@ -29,6 +33,7 @@ use crate::{
 pub(crate) struct DownloadService {
     active: Mutex<Option<Arc<Job>>>,
     maintenance: tokio::sync::Mutex<()>,
+    cancel_generation: AtomicU64,
     recovery_retry: Mutex<std::collections::HashMap<std::path::PathBuf, std::time::Instant>>,
 }
 
@@ -101,7 +106,11 @@ impl DownloadService {
         if bulk_import::process(self, auth).await? || local_file::process_next(self, auth).await? {
             return Ok(true);
         }
+        let generation = self.cancel_generation.load(Ordering::Acquire);
         if let Some(candidate) = auto_download::next_manual(auth).await? {
+            if generation != self.cancel_generation.load(Ordering::Acquire) {
+                return Ok(false);
+            }
             let result = self
                 .start_scoped(
                     auth,
@@ -112,7 +121,9 @@ impl DownloadService {
                     candidate.ignore_duration,
                 )
                 .await;
-            auto_download::finish_manual(auth, &candidate, &result).await?;
+            if generation == self.cancel_generation.load(Ordering::Acquire) {
+                auto_download::finish_manual(auth, &candidate, &result).await?;
+            }
             return result.map(|()| true);
         }
         if !allow_auto {
@@ -121,6 +132,9 @@ impl DownloadService {
         let Some(candidate) = auto_download::next(auth).await? else {
             return Ok(false);
         };
+        if generation != self.cancel_generation.load(Ordering::Acquire) {
+            return Ok(false);
+        }
         let result = self
             .start_scoped(
                 auth,
@@ -131,7 +145,9 @@ impl DownloadService {
                 false,
             )
             .await;
-        auto_download::finish(auth, &candidate, &result).await?;
+        if generation == self.cancel_generation.load(Ordering::Acquire) {
+            auto_download::finish(auth, &candidate, &result).await?;
+        }
         result.map(|()| true)
     }
 

@@ -52,6 +52,7 @@ const number = computed(() => new Intl.NumberFormat(undefined, { maximumFraction
 const format = (mime: string | null) => ({ 'audio/flac': 'FLAC', 'audio/mp4': 'M4A', 'audio/mpeg': 'MP3', 'audio/aac': 'AAC', 'audio/wav': 'WAV', 'audio/ogg': 'OGG' })[mime ?? ''] ?? ''
 const size = (value: number) => value >= 1024 ** 3 ? `${number.value.format(value / 1024 ** 3)} GiB` : `${number.value.format(value / 1024 ** 2)} MiB`
 const upgrading = (state?: AndroidUpgrade['state']) => !!state && ['queued', 'downloading', 'waiting_storage', 'waiting_wifi', 'retry'].includes(state)
+const canCancelAll = computed(() => (props.snapshot?.pending_count ?? rows.value.filter(row => upgrading(row.upgrade?.state) || ['queued', 'downloading', 'waiting_storage', 'waiting_wifi', 'retry', 'failed', 'paused'].includes(row.state)).length) > 0)
 onMounted(() => {
   observer = new IntersectionObserver(records => { if (records.some(row => row.isIntersecting)) void props.more() }, {rootMargin:'120px'})
   if (sentinel.value) observer.observe(sentinel.value)
@@ -88,7 +89,7 @@ async function play(shuffle: boolean) {
         <strong>{{ t('androidDownloads.summary', { count: number.format(snapshot.ready_count), size: size(snapshot.saved_bytes) }) }}</strong>
         <progress :value="snapshot.saved_bytes" :max="snapshot.settings.quota_bytes" :aria-label="t('androidDownloads.quota')" />
         <div :class="$style['summary-meta']">
-          <span>{{ t('androidPlayer.queueCount', { count: number.format(Math.max(0, snapshot.total - snapshot.ready_count)) }) }}</span>
+          <span>{{ t('androidPlayer.queueCount', { count: number.format(snapshot.pending_count ?? Math.max(0, snapshot.total - snapshot.ready_count)) }) }}</span>
           <span>{{ size(snapshot.saved_bytes) }} / {{ size(snapshot.settings.quota_bytes) }}</span>
         </div>
       </div>
@@ -103,6 +104,9 @@ async function play(shuffle: boolean) {
           <Shuffle :size="16" />{{ t('androidPlayer.shuffleAll') }}
         </UiButton>
       </div>
+      <UiButton v-if="canCancelAll" id="android-cancel-all-downloads" variant="ghost" :disabled="busy || moreBusy" @click="command({ action: 'cancel_all' })">
+        <X :size="19" aria-hidden="true" />{{ t('downloadsCancelAll') }}
+      </UiButton>
       <AndroidDownloadSettings :snapshot="snapshot" :error="error" :busy="busy" :command="command">
         <label :class="$style.setting">
           <span>{{ t('androidDownloads.meteredRetry') }}</span>

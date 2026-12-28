@@ -27,6 +27,7 @@ pub(crate) enum DownloadControl {
         recording_ids: Option<Vec<Uuid>>,
         allow_metered: bool,
     },
+    CancelAll,
     Cancel {
         recording_id: Uuid,
     },

@@ -412,7 +412,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
     <DownloadsPanel
       v-else-if="section === 'downloads' && downloadsSupported" :audio-busy="!localPlayer || (player?.busy ?? false)"
       :history-profile="JSON.stringify([session.serverUrl.value, account.id])"
-      :album-queue="albumRows" :collections="albumDownloads.collectionRows.value" :discard-album="albumDownloads.discard" :can-retry-youtube="albumDownloads.canRetryYoutube" :retry-youtube="albumDownloads.retryYoutube" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId"
+      :album-queue="albumRows" :collections="albumDownloads.collectionRows.value" :discard-album="albumDownloads.discard" :cancel-album-queue="albumDownloads.cancelAll" :can-retry-youtube="albumDownloads.canRetryYoutube" :retry-youtube="albumDownloads.retryYoutube" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId"
       :playing="player?.playing" @retry-album="albumDownloads.retry" @cancel-collection="albumDownloads.cancelCollection" @play="item => player?.openManagedTrack(item)"
       @remove="item => player?.requestRemove({ id: item.recording_id, title: item.title })"
     />

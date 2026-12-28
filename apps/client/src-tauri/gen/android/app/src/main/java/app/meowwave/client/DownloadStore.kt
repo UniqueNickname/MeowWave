@@ -211,6 +211,18 @@ internal object DownloadStore {
         files.cleanParts(rows.mapNotNull { if(it.getString("state") in setOf("canceled","paused","ready","removed"))null else it.getString("attempt") }.toSet()+DownloadUpgrades.attempts(db))
     }
 
+    private const val cancelable = "'queued','downloading','waiting_storage','waiting_wifi','retry','failed','paused'"
+
+    private fun cancelAll(db: SQLiteDatabase) {
+        val ids = mutableListOf<String>()
+        db.rawQuery("SELECT recording_id FROM android_downloads WHERE state IN ($cancelable)", null).use { c ->
+            while (c.moveToNext()) ids.add(c.getString(0))
+        }
+        // Rotate every attempt to fence any Worker still writing to the old one.
+        for (id in ids) db.execSQL("UPDATE android_downloads SET state='canceled',attempt=?,bytes=0,digest=NULL,size=0,error=NULL,updated=? WHERE recording_id=?",arrayOf<Any?>(uuid(),now(),id))
+        DownloadUpgrades.cancelAll(db)
+    }
+
     private fun snapshot(db: SQLiteDatabase,files:DownloadFiles,offset: Int=0,limit:Int=30): JSObject {
         require(offset in 0..25000 && limit in 1..100)
         val items=JSONArray()
@@ -234,8 +246,9 @@ internal object DownloadStore {
         }
         val count=db.rawQuery("SELECT count(*) FROM android_downloads WHERE state='ready'",null).use { it.moveToFirst();it.getInt(0) }
         val saved=db.rawQuery("SELECT coalesce(sum(size),0) FROM (SELECT digest,max(size) size FROM android_downloads WHERE state='ready' GROUP BY digest)",null).use {it.moveToFirst();it.getLong(0)}
+        val pending=db.rawQuery("SELECT count(*) FROM android_downloads WHERE state IN ($cancelable)",null).use { it.moveToFirst();it.getInt(0) } + DownloadUpgrades.count(db)
         val total=db.rawQuery("SELECT count(*) FROM android_downloads WHERE state<>'removed'",null).use {it.moveToFirst();it.getInt(0)}
-        return JSObject().apply { put("items",items);put("settings",prefs(db));put("source_settings",DownloadSources.settings(db));put("ready_count",count);put("saved_bytes",saved);put("next_offset",if(offset+items.length()<total)offset+items.length() else JSONObject.NULL);put("total",total) }
+        return JSObject().apply { put("items",items);put("settings",prefs(db));put("source_settings",DownloadSources.settings(db));put("ready_count",count);put("pending_count",pending);put("saved_bytes",saved);put("next_offset",if(offset+items.length()<total)offset+items.length() else JSONObject.NULL);put("total",total) }
     }
 
     fun control(db: SQLiteDatabase, files: DownloadFiles, command: JSONObject): JSObject {
@@ -243,6 +256,7 @@ internal object DownloadStore {
         val settings=prefs(db)
         when(action) {
             "read" -> return snapshot(db,files,command.getInt("offset"),command.getInt("limit"))
+            "cancel_all" -> cancelAll(db)
             "enqueue", "retry", "cancel", "remove", "upgrade", "cancel_upgrade" -> {
                 val requested=canonicalUuid(command.getString("recording_id"))
                 val id=canonical(db,requested) ?: requested
