@@ -103,7 +103,7 @@ onUnmounted(() => { generation++ })
 <template>
   <section :class="$style.page">
     <div :class="$style.hero">
-      <span :class="$style.artwork"><AndroidMobileCover kind="playlist" :recording-id="coverRecording" /></span>
+      <span :class="$style.artwork"><AndroidMobileCover kind="playlist" :recording-id="coverRecording" :release-id="tracks.find(row => row.recording === coverRecording)?.track.metadata?.release_id" /></span>
       <div :class="$style.heading">
         <h2>{{ title }}</h2>
         <span v-if="username" :class="$style.owner">{{ username }}</span>
@@ -139,7 +139,7 @@ onUnmounted(() => { generation++ })
       </p>
       <div v-for="row in tracks" :key="row.itemId" :class="[$style.row, { [$style.current]: row.recording === currentRecordingId }]">
         <button type="button" :class="$style.track" :disabled="busy" @click="queue({source:'playlist',playlist_id:id},false,row.recording)">
-          <span :class="$style.icon"><AndroidMobileCover :id="row.recording" kind="recording" /></span><span :class="$style.text"><strong>{{ row.title }}</strong><span>{{ row.artist }}</span></span>
+          <span :class="$style.icon"><AndroidMobileCover :id="row.recording" :release-id="row.track.metadata?.release_id" kind="recording" /></span><span :class="$style.text"><strong>{{ row.title }}</strong><span>{{ row.artist }}</span></span>
         </button>
         <span v-if="formats.get(row.recording)" :class="$style.format">{{ formats.get(row.recording) }}</span>
         <Heart v-if="likedIds?.has(row.recording)" :class="$style.liked" :size="18" fill="currentColor" aria-hidden="true" />

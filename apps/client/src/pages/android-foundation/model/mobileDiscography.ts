@@ -10,9 +10,10 @@ export async function albumTracks(id: string, cursor: string | null, metadata: P
   let offset = 0
   for (;;) {
     const page = await androidBrowse.albumPage(provider, offset)
+    if (page.partial) throw new Error('Incomplete album page')
     for (const track of page.tracks) {
       rows.push({
-        id: track.id, providerId: track.id, title: track.title, duration_ms: track.duration_ms,
+        id: track.id, providerId: track.id, albumProviderId: provider, title: track.title, duration_ms: track.duration_ms, position: rows.length + 1,
         artists: [track.artist, ...(track.contributors ?? [])],
         metadata: { release_id: id, album_title: track.album?.title },
       })
@@ -32,8 +33,11 @@ export async function resolveTrack(row: AndroidTrack) {
 
 export async function queueAlbum(id: string, rows: AndroidTrack[]) {
   if (rows.length > 1000) throw new Error('Release exceeds playback queue limit')
-  const recordingIds: string[] = []
-  for (const row of rows) recordingIds.push((await resolveTrack(row)).id)
+  const provider = rows[0]?.albumProviderId
+  if (!provider || rows.some(row => row.albumProviderId !== provider)) throw new Error('Missing album identity')
+  const tracks = await androidBrowse.importAlbumRecordings(provider)
+  if (tracks.length !== rows.length) throw new Error('Album changed while open')
+  const recordingIds = tracks.map(track => track.id)
   return { source: 'release' as const, release_id: id, recording_ids: recordingIds }
 }
 

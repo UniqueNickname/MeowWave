@@ -3,14 +3,20 @@ import { Disc3, Heart, ListMusic, Music2, UserRound } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useAndroidArtwork } from '../model/useAndroidArtwork'
 
-const props = defineProps<{ kind: 'artist' | 'release' | 'recording' | 'playlist' | 'liked', id?: string, recordingId?: string, artwork?: string | null }>()
+const props = defineProps<{ kind: 'artist' | 'release' | 'recording' | 'playlist' | 'liked', id?: string, recordingId?: string, releaseId?: string, artwork?: string | null }>()
 const cache = useAndroidArtwork()
 const element = ref<HTMLElement>()
 const visible = ref(false)
 const failed = ref(false)
 let observer: IntersectionObserver | undefined
-const requestKind = computed(() => props.kind === 'playlist' ? 'recording' : props.kind === 'liked' ? 'recording' : props.kind)
-const requestId = computed(() => props.kind === 'playlist' ? props.recordingId : props.id)
+const recordingKey = computed(() => `recording:${props.kind === 'playlist' ? props.recordingId : props.id}`)
+const fallback = computed(() => props.releaseId && (props.kind === 'recording' || props.kind === 'playlist')
+  && ((!props.id && !props.recordingId) || cache?.cache.get(recordingKey.value) === null))
+const requestKind = computed(() => {
+  if (fallback.value) return 'release'
+  return props.kind === 'playlist' || props.kind === 'liked' ? 'recording' : props.kind
+})
+const requestId = computed(() => fallback.value ? props.releaseId : props.kind === 'playlist' ? props.recordingId : props.id)
 const url = computed(() => props.artwork || (requestId.value ? cache?.cache.get(`${requestKind.value}:${requestId.value}`) : null))
 const icon = computed(() => ({ artist: UserRound, release: Disc3, recording: Music2, playlist: ListMusic, liked: Heart })[props.kind])
 function load() {

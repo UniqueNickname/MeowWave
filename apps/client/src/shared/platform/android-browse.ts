@@ -23,6 +23,7 @@ export interface AndroidTrack {
   duration_ms?: number
   disc?: number
   position?: number
+  albumProviderId?: string
   providerId?: string
   metadata?: { release_id?: string, album_title?: string }
 }
@@ -40,7 +41,7 @@ export interface AndroidBrowsePage<T> {
 
 type Read =
   | { action: 'search', query: string, cursor: string | null, limit: number }
-  | { action: 'artist' | 'release' | 'discography' | 'import_album' | 'import_track', id: string }
+  | { action: 'artist' | 'release' | 'discography' | 'import_album' | 'import_track' | 'import_album_recordings', id: string }
   | { action: 'album_page', id: string, offset: number }
   | { action: 'artist_releases' | 'artist_tracks' | 'release_tracks', id: string, cursor: string | null, limit: number }
   | { action: 'artwork', kind: 'artist' | 'release' | 'recording', id: string, local_only: boolean }
@@ -55,6 +56,7 @@ export const androidBrowse = {
   discography: (id: string) => read<DiscoveryResult>({ action: 'discography', id }),
   importAlbum: (id: string) => read<AndroidRelease>({ action: 'import_album', id }),
   albumPage: (id: string, offset: number) => read<DiscoveryResult>({ action: 'album_page', id, offset }),
+  importAlbumRecordings: (id: string) => read<AndroidTrack[]>({ action: 'import_album_recordings', id }),
   importTrack: (id: string) => read<AndroidTrack>({ action: 'import_track', id }),
   artistReleases: (id: string, cursor: string | null = null) => read<AndroidBrowsePage<AndroidRelease>>({ action: 'artist_releases', id, cursor, limit: 30 }),
   artistTracks: (id: string, cursor: string | null = null) => read<AndroidBrowsePage<AndroidTrack>>({ action: 'artist_tracks', id, cursor, limit: 30 }),

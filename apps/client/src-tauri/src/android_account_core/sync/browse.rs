@@ -41,6 +41,9 @@ pub(crate) enum Browse {
         id: String,
         offset: u32,
     },
+    ImportAlbumRecordings {
+        id: String,
+    },
     ImportTrack {
         id: String,
     },
@@ -91,7 +94,10 @@ impl Browse {
                 }
                 Self::validate_page(cursor, *limit)
             }
-            Self::ImportAlbum { id } | Self::AlbumPage { id, .. } | Self::ImportTrack { id } => {
+            Self::ImportAlbumRecordings { id }
+            | Self::ImportAlbum { id }
+            | Self::AlbumPage { id, .. }
+            | Self::ImportTrack { id } => {
                 if id.is_empty()
                     || id.len() > 512
                     || !id
@@ -163,6 +169,9 @@ impl Browse {
                 Some(format!("v1/catalog/discovery/recordings/{id}/import"))
             }
             Self::Discography { id } => Some(format!("v1/catalog/discovery?scope=artist&id={id}")),
+            Self::ImportAlbumRecordings { id } => Some(format!(
+                "v1/catalog/discovery/albums/{id}/import-recordings"
+            )),
             Self::ImportAlbum { id } => Some(format!("v1/catalog/discovery/albums/{id}/import")),
             Self::Artist { id } => Some(format!("v1/catalog/artists/{id}")),
             Self::ArtistReleases { id, cursor, limit } => page(
@@ -219,6 +228,26 @@ impl<I: SyncIo> AccountCore<'_, I> {
         if s.user.status != "active" {
             return Err(AccountError("AUTH_FORBIDDEN"));
         }
+        if let Browse::ImportAlbumRecordings { id } = &browse {
+            let tracks: Vec<Value> = self.fetch(&mut file, &path, "POST", None, None)?;
+            if tracks.is_empty() || tracks.len() > 1000 {
+                return Err(AccountError::UNEXPECTED);
+            }
+            let mut items = Vec::with_capacity(tracks.len());
+            for track in &tracks {
+                let recording = track["id"].as_str().ok_or(AccountError::UNEXPECTED)?;
+                Uuid::parse_str(recording).map_err(|_| AccountError::UNEXPECTED)?;
+                items.push(json!({"recording_id":recording,"recording":track}));
+            }
+            // One snapshot per album. Individual inserts evict the beginning of long queues.
+            self.local::<Value>(
+                "personal_cache_write",
+                json!({
+                    "key":format!("discovery/album/{id}"),"value":{"items":items}
+                }),
+            )?;
+            return Ok(Value::Array(tracks));
+        }
         if matches!(browse, Browse::ImportTrack { .. }) {
             let track: Value = self.fetch(&mut file, &path, "POST", None, None)?;
             let id = track["id"].as_str().ok_or(AccountError::UNEXPECTED)?;
@@ -272,6 +301,17 @@ mod tests {
             page.path().unwrap(),
             "v1/catalog/discovery?scope=release&id=12&offset=30"
         );
+        let batch = Browse::ImportAlbumRecordings { id: "123".into() };
+        batch.validate().unwrap();
+        assert_eq!(
+            batch.path().unwrap(),
+            "v1/catalog/discovery/albums/123/import-recordings"
+        );
+        assert!(Browse::ImportAlbumRecordings {
+            id: "../recordings".into()
+        }
+        .validate()
+        .is_err());
         let album = Browse::ImportAlbum {
             id: "ne-a-42".into(),
         };

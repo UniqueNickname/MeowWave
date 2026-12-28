@@ -1,3 +1,4 @@
+mod album_recordings;
 mod artist_deduplication;
 mod artist_release_visibility;
 pub(super) mod discovery;
@@ -341,6 +342,10 @@ pub(super) fn recording_routes() -> axum::Router<Arc<Catalog>> {
             axum::routing::get(search),
         )
         .route("/v1/catalog/discovery", axum::routing::get(discover))
+        .route(
+            "/v1/catalog/discovery/albums/{provider_id}/import-recordings",
+            axum::routing::post(album_recordings::import),
+        )
         .route(
             "/v1/me/artist-discographies/{id}/release-visibility",
             axum::routing::get(artist_release_visibility::read),

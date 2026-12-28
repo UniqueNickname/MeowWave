@@ -2,7 +2,7 @@
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { AndroidArtist, AndroidDownloadControl, AndroidDownloadRow, AndroidPlaybackSource, AndroidRelease, AndroidTrack, DiscoveryResult } from '../../../shared/platform'
 import type { AlbumCard } from '../model/mobileDiscography'
-import { Check, Download, Filter, Play, Plus, Radio, Search, Shuffle } from '@lucide/vue'
+import { Check, Download, Filter, Heart, Play, Plus, Radio, Search, Shuffle } from '@lucide/vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { androidAccount, androidBrowse } from '../../../shared/platform'
@@ -70,19 +70,34 @@ const visibleAlbums = computed(() => albumRows.value.filter(row => {
   return match && (filter.value === 'all' || (filter.value === 'guests' ? !primary : filter.value === 'albums' ? primary && row.type === 'album' : primary && ['single','ep'].includes(row.type.toLocaleLowerCase())))
 }))
 let tracksLoaded = false
+let prepared: { rows: AndroidTrack[], source: Awaited<ReturnType<typeof queueAlbum>> } | undefined
+
+async function currentAlbum() {
+  const rows = trackRows.value
+  if (!rows[0]?.providerId) return undefined
+  if (prepared?.rows !== rows) prepared = { rows, source: await queueAlbum(props.id,rows) }
+  return prepared.source
+}
+
 async function playAlbum(shuffle = false, row?: AndroidTrack) {
-  if (preparing.value) return
+  if (preparing.value || props.busy) return
   preparing.value = true
   openFailed.value = false
   try {
-    if (row?.providerId) {
-      const track = await resolveTrack(row)
-      await props.queue({ source: 'single', recording_id: track.id })
-      return
-    }
-    const remote = trackRows.value[0]?.providerId
-    const target = remote ? await queueAlbum(props.id,trackRows.value) : source.value
-    await props.queue(target,shuffle,row?.id)
+    const album = await currentAlbum()
+    const start = album && row ? album.recording_ids[trackRows.value.indexOf(row)] : row?.id
+    await props.queue(album ?? source.value,shuffle,start)
+  } catch { openFailed.value = true }
+  finally { preparing.value = false }
+}
+
+async function downloadAlbum() {
+  if (preparing.value || props.busy || trackBusy.value || trackError.value) return
+  preparing.value = true
+  openFailed.value = false
+  try {
+    const ids = (await currentAlbum())?.recording_ids
+    await props.download({ action: 'enqueue_release', release_id: props.id, recording_ids: ids, allow_metered: false })
   } catch { openFailed.value = true }
   finally { preparing.value = false }
 }
@@ -165,9 +180,9 @@ onMounted(() => {
           <Check v-if="personal" :size="18" /><Plus v-else :size="18" />{{ t(personal ? 'androidMobile.unfollow' : 'androidMobile.follow') }}
         </UiButton>
         <UiIconButton v-else :label="t(personal ? 'androidMobile.removeAlbum' : 'androidMobile.saveAlbum')" :pressed="personal" :disabled="personalBusy || !collectionId" @click="toggle">
-          <Check v-if="personal" /><Plus v-else />
+          <Heart :fill="personal ? 'currentColor' : 'none'" />
         </UiIconButton>
-        <UiIconButton v-if="kind === 'release' && !trackRows[0]?.providerId" :label="t('androidMobile.downloadAlbum')" :disabled="busy || !title" @click="download({action:'enqueue_release',release_id:id,allow_metered:false})">
+        <UiIconButton v-if="kind === 'release'" :label="t('androidMobile.downloadAlbum')" :disabled="busy || preparing || !title || trackBusy || trackError || !trackRows.length" @click="downloadAlbum">
           <Download />
         </UiIconButton>
       </div>
@@ -252,7 +267,7 @@ onMounted(() => {
         <p v-else-if="!trackRows.length">
           {{ t('androidMobile.noTracks') }}
         </p>
-        <AndroidMobileTracks :rows="trackRows" :busy="busy || preparing" :current-recording-id="currentRecordingId" :download-rows="downloadRows" :liked-ids="likedIds" @play="row => playAlbum(false,row)" @actions="actions" />
+        <AndroidMobileTracks :rows="trackRows" :release-id="kind === 'release' ? id : undefined" :busy="busy || preparing" :current-recording-id="currentRecordingId" :download-rows="downloadRows" :liked-ids="likedIds" @play="row => playAlbum(false,row)" @actions="actions" />
         <div v-if="trackNext !== null" ref="trackSentinel" :class="$style.sentinel" aria-hidden="true" />
       </template>
     </div>

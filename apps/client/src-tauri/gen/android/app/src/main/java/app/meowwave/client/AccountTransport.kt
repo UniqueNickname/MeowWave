@@ -36,11 +36,15 @@ internal object AccountTransport {
             // manager. A redirect cannot forward a password or bearer token.
             connection.instanceFollowRedirects = false
             connection.useCaches = false
+            val artwork = CatalogArtworkTransport.accepts(method,uri)
             connection.connectTimeout = 5000
             // A cold artist page can spend ten seconds verifying provider links alone.
-            connection.readTimeout = if (uri.path.endsWith("/v1/catalog/discovery")) 60000 else 10000
+            connection.readTimeout = when {
+                uri.path.endsWith("/v1/catalog/discovery") || uri.path.endsWith("/import-recordings") -> 60000
+                artwork -> 30000
+                else -> 10000
+            }
             connection.requestMethod = method
-            val artwork=CatalogArtworkTransport.accepts(method,uri)
             connection.setRequestProperty("Accept", if(artwork) "image/jpeg, image/png, image/webp" else "application/json")
             args.getString("bearer", null)?.let {
                 require(it.matches(Regex("[A-Za-z0-9_-]{43}")))
@@ -66,6 +70,10 @@ internal object AccountTransport {
             }
             val status = connection.responseCode
             if (status in 300..399) return failure("UNEXPECTED_RESPONSE")
+            if (artwork && status == 204) return JSObject().apply {
+                put("status", status)
+                put("body", """{"artwork":null}""")
+            }
             val input = if (status >= 400) connection.errorStream else connection.inputStream
             val body = input?.use {
                 if(artwork && status in 200..299) CatalogArtworkTransport.decode(it,connection.contentType ?: "")

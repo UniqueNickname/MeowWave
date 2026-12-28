@@ -46,7 +46,8 @@ internal object DownloadStore {
 
     private fun canonical(db: SQLiteDatabase, requested: String): String? {
         val track = ProjectionReader.recording(db, canonicalUuid(requested))
-        return if (track.isNull("recording")) null else canonicalUuid(track.getString("canonical_id"))
+        if (!track.isNull("recording")) return canonicalUuid(track.getString("canonical_id"))
+        return PersonalCache.recording(db, requested)?.let { canonicalUuid(it.getString("id")) }
     }
 
     fun loadRow(db: SQLiteDatabase, id: String): JSONObject? =
@@ -205,7 +206,7 @@ internal object DownloadStore {
     }
 
     private fun releaseId(db:SQLiteDatabase,id:String):String? {
-        val track=ProjectionReader.recording(db,id).optJSONObject("recording")
+        val track=ProjectionReader.recording(db,id).optJSONObject("recording") ?: PersonalCache.recording(db,id)
         return track?.optJSONObject("metadata")?.optString("release_id")?.let{runCatching{canonicalUuid(it)}.getOrNull()}
     }
 
@@ -215,7 +216,8 @@ internal object DownloadStore {
         db.rawQuery("SELECT * FROM android_downloads WHERE state<>'removed' ORDER BY updated DESC, recording_id LIMIT ? OFFSET ?",arrayOf(limit.toString(),offset.toString())).use { c ->
             while(c.moveToNext()) {
                 val row=rowJson(c)
-                val track=ProjectionReader.recording(db,row.getString("recording_id")).optJSONObject("recording")
+                val recordingId = row.getString("recording_id")
+                val track = ProjectionReader.recording(db,recordingId).optJSONObject("recording") ?: PersonalCache.recording(db,recordingId)
                 row.put("title",track?.optString("title") ?: "")
                 val artists=track?.optJSONArray("artists") ?: JSONArray()
                 row.put("cover",releaseId(db,row.getString("recording_id"))?.let(files.artwork::dataUrl)?:JSONObject.NULL)
@@ -255,7 +257,13 @@ internal object DownloadStore {
                 for(id in ids) enqueue(db,id,true,command.optBoolean("allow_metered"),false,settings.getLong("generation"))
             }
             "enqueue_release" -> {
-                val ids=activeCanonical(db,ProjectionBrowse.releaseTrackIds(db,canonicalUuid(command.getString("release_id"))))
+                val release = canonicalUuid(command.getString("release_id"))
+                val ids = if (command.has("recording_ids")) {
+                    val tracks = command.getJSONArray("recording_ids")
+                    require(tracks.length() in 1..1000)
+                    (0 until tracks.length()).map { requireNotNull(canonical(db, tracks.getString(it))) }.toSet()
+                } else activeCanonical(db,ProjectionBrowse.releaseTrackIds(db,release))
+                require(ids.isNotEmpty())
                 for(id in ids) enqueue(db,id,true,command.optBoolean("allow_metered"),false,settings.getLong("generation"))
             }
             "configure_sources" -> DownloadSources.configure(db,command)

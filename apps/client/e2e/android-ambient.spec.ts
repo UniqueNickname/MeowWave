@@ -11,6 +11,14 @@ for (const fixture of [{ width: 390, height: 844, locale: 'ru', library: 'Мед
       localStorage.setItem('meowwave.locale', locale)
       Reflect.set(window, 'isTauri', true)
       Reflect.set(window, 'ambientQueueCalls', [])
+      const cover = document.createElement('canvas')
+      cover.width = cover.height = 32
+      const brush = cover.getContext('2d')!
+      brush.fillStyle = '#cc628c'
+      brush.fillRect(0,0,32,32)
+      brush.fillStyle = '#f9d590'
+      brush.fillRect(6,6,20,20)
+      artwork.release ??= cover.toDataURL('image/jpeg')
       const entry = { id: 'entry', recording_id: 'track', title: 'Go-Getters', artist: 'Mori Calliope', duration_ms: 196000 }
       const state = { loaded: true, queue_id: 'q', revision: 1, sequence: 1, size: 0, current: null as typeof entry | null, position_ms: 0, duration_ms: 0, playing: false, play_when_ready: false, buffering: false, shuffle: false, repeat: 0, error: null, items: [] as typeof entry[], next_offset: null }
       const playlist = { id: 'playlist', title: 'Anime On Replay', revision: 1, item_count: 76, cover_recording_id: 'playlist-cover' }
@@ -56,7 +64,14 @@ for (const fixture of [{ width: 390, height: 844, locale: 'ru', library: 'Мед
             if (query.action === 'search') return { items: [{kind:'artist',artist},{kind:'release',release},{kind:'recording',recording:track}], has_more:false, next_cursor:null }
             if (query.action === 'artist') return artist
             if (query.action === 'release') return locale === 'ru' ? { ...release, discovery_id: '12' } : release
-            if (query.action === 'album_page' && query.id === '12') return { tracks: [{ id:'42', title:track.title, artist, duration_ms:track.duration_ms }], next_offset:null }
+            if (query.action === 'album_page' && query.id === '12') return {
+              tracks: Array.from({ length: 15 }, (_,i) => ({ id:String(42+i), title:i ? `Song ${i}` : track.title, artist, duration_ms:track.duration_ms })), next_offset:null,
+            }
+            if (query.action === 'import_album_recordings' && query.id === '12') {
+              if (Reflect.get(window, 'importedAlbum')) throw new Error('Second album import')
+              Reflect.set(window,'importedAlbum',true)
+              return Array.from({ length: 15 }, (_,i) => ({ ...track, id:i ? `track-${i}` : track.id }))
+            }
             if (query.action === 'import_track' && query.id === '42') return track
             if (query.action === 'release_tracks' && locale === 'ru') return { items: [], has_more:false, next_cursor:null }
             if (query.action === 'discography') {
@@ -89,6 +104,7 @@ for (const fixture of [{ width: 390, height: 844, locale: 'ru', library: 'Мед
           }
           if (name === 'android_sync_recording') return { requested_id: 'track', canonical_id: 'track', recording: { id: 'track', title: entry.title, artists: [{ name: entry.artist }] } }
           if (name === 'android_sync_like_state') return { active: true, version: 1, pending: false, conflict: false }
+          if (name === 'android_download_control' && (args.command as {action:string}).action === 'enqueue_release') Reflect.set(window, 'ambientAlbumDownload', args.command)
           if (name === 'android_download_control') return { items: [], settings: { auto_liked: false, wifi_only: true, auto_cleanup: true, quota_bytes: 5368709120 }, ready_count: 0, saved_bytes: 0, total: 0, next_offset: null }
           if (name === 'android_playback_queue') {
             Reflect.get(window, 'ambientQueueCalls').push(args)
@@ -112,6 +128,7 @@ for (const fixture of [{ width: 390, height: 844, locale: 'ru', library: 'Мед
     await expect(page.getByText('Go-Getters', { exact: true })).toBeVisible()
     await expect.poll(() => page.evaluate(() => Reflect.get(window, 'androidPlaylistPages').offsets)).toEqual([0, 20])
     await expect(page.getByText('Synthetic playlist 20', { exact: true })).toHaveCount(1)
+    await expect(page.getByText('Synthetic playlist 2', { exact:true }).locator('xpath=ancestor::button').locator('img')).toBeVisible()
     await expect(page.getByText('Synthetic playlist 21', { exact: true })).toHaveCount(0)
     await page.evaluate(() => { Reflect.get(window, 'androidPlaylistPages').allowedOffset = Infinity })
     await expect(page.getByText('Synthetic playlist 76', { exact: true })).toHaveCount(1)
@@ -141,23 +158,34 @@ for (const fixture of [{ width: 390, height: 844, locale: 'ru', library: 'Мед
     await page.screenshot({ animations: 'disabled', path: info.outputPath('mobile-artist.png') })
     await page.getByRole('button', { name: fixture.locale === 'ru' ? /Remote album/ : /PHANTOMIME/ }).click()
     await expect(page.getByText('Go-Getters', { exact: true }).first()).toBeVisible()
+    const button = page.getByRole('button', { name: fixture.locale === 'ru' ? 'Скачать альбом' : 'Download album', exact:true })
+    await expect(button).toBeEnabled()
+    await expect(page.getByRole('button', {name:fixture.locale==='ru'?'Убрать альбом из медиатеки':'Remove album from library',exact:true}).locator('svg[fill="currentColor"]')).toBeVisible()
+    await expect(page.locator('article button img').first()).toBeVisible()
     await page.screenshot({ animations: 'disabled', path: info.outputPath('mobile-album.png') })
-    await page.getByRole('button', { name: fixture.play, exact: true }).click()
-    await page.getByRole('button', { name: fixture.locale === 'ru' ? 'Ещё действия' : 'More actions', exact: true }).click()
+    await button.click()
+    await expect.poll(() => page.evaluate(() => Reflect.get(window,'ambientAlbumDownload'))).toEqual({
+      action:'enqueue_release', release_id:'release', allow_metered:false,
+      ...(fixture.locale === 'ru' ? {recording_ids: Array.from({ length:15 }, (_,i) => i ? `track-${i}` : 'track')} : {}),
+    })
+    if (fixture.locale === 'ru') await page.getByRole('button', { name: /^Song 11/ }).click()
+    else await page.getByRole('button', { name: fixture.play, exact: true }).click()
+    const trackMenu = page.getByRole('article').filter({ hasText: 'Go-Getters' }).getByRole('button', { name: fixture.locale === 'ru' ? 'Ещё действия' : 'More actions', exact: true })
+    await trackMenu.click()
     await expect(page.getByRole('dialog')).toBeVisible()
     await page.screenshot({ animations: 'disabled', path: info.outputPath('mobile-track-sheet.png') })
     await page.getByRole('button', { name: fixture.locale === 'ru' ? 'Играть следующим' : 'Play next', exact: true }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
-    await page.getByRole('button', { name: fixture.locale === 'ru' ? 'Ещё действия' : 'More actions', exact: true }).click()
+    await trackMenu.click()
     await page.getByRole('button', { name: fixture.locale === 'ru' ? 'Добавить в очередь' : 'Add to queue', exact: true }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
-    await page.getByRole('button', { name: fixture.locale === 'ru' ? 'Ещё действия' : 'More actions', exact: true }).click()
+    await trackMenu.click()
     await page.getByRole('button', { name: fixture.locale === 'ru' ? 'Слушать трек' : 'Play track', exact: true }).click()
     expect(await page.evaluate(() => Reflect.get(window, 'ambientQueueCalls'))).toEqual([
       { source: { source: 'playlist', playlist_id: 'playlist' }, shuffle: false, startRecordingId: null },
       { source: fixture.locale === 'ru'
-        ? { source: 'release', release_id: 'release', recording_ids: ['track'] }
-        : { source: 'release', release_id: 'release' }, shuffle: false, startRecordingId: null },
+        ? { source: 'release', release_id: 'release', recording_ids: Array.from({ length:15 }, (_,i) => i ? `track-${i}` : 'track') }
+        : { source: 'release', release_id: 'release' }, shuffle: false, startRecordingId: fixture.locale === 'ru' ? 'track-11' : null },
       { source: { source: 'single', recording_id: 'track' }, shuffle: false, startRecordingId: null },
     ])
     const commands = await page.evaluate(() => Reflect.get(window, 'ambientCommands') as Array<{name:string,args:unknown}>)
