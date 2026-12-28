@@ -1,4 +1,5 @@
 import java.util.Properties
+import java.util.Base64
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -24,6 +25,7 @@ android {
         applicationId = "app.meowwave.client"
         minSdk = 29
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "LAN_CERTIFICATE", "\"\"")
         targetSdk = 36
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
@@ -40,6 +42,11 @@ android {
             sourceSets.getByName("debug") {
                 manifest.srcFile(overlay.resolve("AndroidManifest.xml"))
                 res.setSrcDirs(listOf(overlay.resolve("res")))
+            }
+            val certificate = overlay.resolve("res/raw/m51_lan.crt")
+            if (certificate.isFile) {
+                val encoded = Base64.getEncoder().encodeToString(certificate.readBytes())
+                buildTypes.getByName("debug").buildConfigField("String", "LAN_CERTIFICATE", "\"$encoded\"")
             }
         }
     buildTypes {
