@@ -55,7 +55,8 @@ fn api_error(code: u16) -> AudioError {
     match code {
         401 | 403 => AudioError::CrawloraAuthFailed,
         402 | 429 => AudioError::CrawloraRateLimited,
-        400 | 404 => AudioError::ExternalSourceMissing,
+        400 => AudioError::VkLinkRejected,
+        404 => AudioError::VkTrackMissing,
         _ => AudioError::CrawloraUnavailable,
     }
 }
@@ -78,14 +79,15 @@ fn candidates(id: &str, body: &[u8]) -> Result<Vec<(&'static str, Url)>, AudioEr
     let mut exact = tracks
         .into_iter()
         .filter(|track| (track.owner_id, track.id) == identity);
-    let track = exact.next().ok_or(AudioError::ExternalSourceMissing)?;
-    if exact.next().is_some()
-        || !matches!(
-            track.content_restricted,
-            serde_json::Value::Null | serde_json::Value::Bool(false)
-        )
-    {
-        return Err(AudioError::ExternalSourceMissing);
+    let track = exact.next().ok_or(AudioError::VkTrackMissing)?;
+    if exact.next().is_some() {
+        return Err(AudioError::CrawloraUnavailable);
+    }
+    if !matches!(
+        track.content_restricted,
+        serde_json::Value::Null | serde_json::Value::Bool(false)
+    ) {
+        return Err(AudioError::VkTrackRestricted);
     }
     let mut urls = Vec::new();
     for (kind, extension) in [("flac", "flac"), ("aac", "m4a"), ("mp3", "mp3")] {
@@ -378,7 +380,7 @@ mod tests {
         );
         assert_eq!(
             candidates("-124_456_ab0123456789cd3456", response),
-            Err(AudioError::ExternalSourceMissing)
+            Err(AudioError::VkTrackMissing)
         );
         assert_eq!(
             urls.iter().map(|(format, _)| *format).collect::<Vec<_>>(),
@@ -387,13 +389,21 @@ mod tests {
         assert_eq!(urls[0].1.as_str(), "https://ok1.vkuser.net/?sig=flac");
         assert_eq!(
             candidates("123_456", response),
-            Err(AudioError::ExternalSourceMissing)
+            Err(AudioError::VkTrackMissing)
         );
-        assert!(candidates(
-            "-123_456",
-            br#"{"code":200,"data":[{"owner_id":-123,"id":456,"content_restricted":true}]}"#,
-        )
-        .is_err());
+        assert_eq!(
+            candidates(
+                "-123_456",
+                br#"{"code":200,"data":[{"owner_id":-123,"id":456,"content_restricted":true}]}"#,
+            ),
+            Err(AudioError::VkTrackRestricted)
+        );
+        assert_eq!(
+            candidates("-123_456", br#"{"code":200,"data":[]}"#),
+            Err(AudioError::VkTrackMissing)
+        );
+        assert_eq!(api_error(400), AudioError::VkLinkRejected);
+        assert_eq!(api_error(404), AudioError::VkTrackMissing);
     }
 
     #[test]
