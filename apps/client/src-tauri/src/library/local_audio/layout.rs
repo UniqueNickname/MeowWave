@@ -2,7 +2,7 @@
 use std::{
     fs,
     io::Write,
-    os::windows::fs::MetadataExt,
+    os::windows::{ffi::OsStrExt, fs::MetadataExt},
     path::{Path, PathBuf},
 };
 
@@ -19,6 +19,7 @@ const ERROR: AudioError = AudioError::AudioLinkStorageUnavailable;
 const POLICY: LayoutPolicy = LayoutPolicy::Client;
 
 pub(super) fn relative_path(
+    directory: &Path,
     metadata: &Metadata,
     title: &str,
     extension: &str,
@@ -26,15 +27,25 @@ pub(super) fn relative_path(
 ) -> String {
     let year = metadata.year.map(|year| format!("{year:04}"));
     let collision = collision.map(|id| id.to_string());
-    Placement {
+    let placement = Placement {
         policy: POLICY,
         artist: &metadata.artist,
         album: &metadata.album,
         year: year.as_deref(),
         disc: metadata.disc,
         track: metadata.track,
+    };
+    // WinRT and the final no-clobber rename need a path shorter than MAX_PATH,
+    // including the profile root, track number, collision UUID and extension.
+    let mut stem = POLICY.component(title, "Untitled");
+    let prefix = directory.as_os_str().encode_wide().count() + 1;
+    loop {
+        let path = placement.track_path(&stem, "Untitled", extension, collision.as_deref());
+        if prefix + path.encode_utf16().count() < 260 || stem.chars().count() <= 1 {
+            return path;
+        }
+        stem.pop();
     }
-    .track_path(title, "Untitled", extension, collision.as_deref())
 }
 
 pub(super) fn resolve(
@@ -136,7 +147,7 @@ mod tests {
             track: Some(1),
             ..Metadata::default()
         };
-        let relative = relative_path(&metadata, "うろん", "m4a", None);
+        let relative = relative_path(Path::new(r"C:\music"), &metadata, "うろん", "m4a", None);
         assert_eq!(relative, "AHUB/2025 - うろん/1-01 - うろん.m4a");
         let directory = tempfile::tempdir().unwrap();
         let path = resolve(directory.path(), &relative, "m4a").unwrap();
@@ -148,8 +159,39 @@ mod tests {
                 .join("2025 - うろん")
                 .join("1-01 - うろん.m4a")
         );
-        let collision = relative_path(&metadata, "うろん", "m4a", Some(Uuid::new_v4()));
+        let collision = relative_path(
+            Path::new(r"C:\music"),
+            &metadata,
+            "うろん",
+            "m4a",
+            Some(Uuid::new_v4()),
+        );
         assert_ne!(relative, collision);
+    }
+
+    #[test]
+    fn long_profile_and_album_preserve_track_number_extension_and_collision_id() {
+        let root = PathBuf::from("a".repeat(109));
+        let metadata = Metadata {
+            artist: "Artist name".into(),
+            album: "b".repeat(64),
+            track: Some(11),
+            ..Metadata::default()
+        };
+        let id = Uuid::new_v4();
+        for collision in [None, Some(id)] {
+            let path = relative_path(&root, &metadata, &"🎵".repeat(40), "flac", collision);
+            assert!(path.contains("/1-11 - "));
+            assert_eq!(path.contains(&id.to_string()), collision.is_some());
+            assert!(
+                resolve(&root, &path, "flac")
+                    .unwrap()
+                    .as_os_str()
+                    .encode_wide()
+                    .count()
+                    < 260
+            );
+        }
     }
 
     #[test]

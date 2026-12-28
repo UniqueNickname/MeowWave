@@ -34,6 +34,7 @@ pub(crate) struct DownloadService {
     active: Mutex<Option<Arc<Job>>>,
     maintenance: tokio::sync::Mutex<()>,
     cancel_generation: AtomicU64,
+    recovery_retry: Mutex<std::collections::HashMap<std::path::PathBuf, std::time::Instant>>,
 }
 
 struct Job {

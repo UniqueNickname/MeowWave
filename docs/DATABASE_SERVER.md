@@ -17,6 +17,7 @@
 | artists | id U PK, name S, sort_key S, country S?, created_at T | Индекс sort_key; имя не уникально. |
 | recordings | id U PK, work_id U?→works, title S, sort_key S, duration_ms I?, version_kind S, explicit I?, added_at T, revision I, merged_to U?→recordings | Положительная известная длительность, индекс (added_at,id); объединённый ID сохранён как redirect. |
 | recording_credits | recording_id U→recordings, position I, artist_id U→artists, role S | PK(recording_id,position); обратный индекс artist_id, порядок ролей. |
+| artist_discography_snapshots | artist_id, context, payload, observed_at, refresh_at | Для миниатюры используется точный ID альбома из payload при совпадении актуального контекста. Байты изображений не сохраняются. |
 | release_groups | id U PK, title S, type S, first_date S?, date_precision S | enum single/ep/album/other; индекс first_date,type. |
 | releases | id U PK, group_id U→release_groups, title S, release_date S?, date_precision S, territory S?, cover_ref S?, revision I | Индекс (group_id,release_date); обложка разрешённая. |
 | release_tracks | release_id U→releases, disc I, position I, recording_id U→recordings | PK(release_id,disc,position); позиции ≥1. |

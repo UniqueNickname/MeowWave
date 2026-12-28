@@ -20,7 +20,12 @@ impl DownloadService {
         let stages = tauri::async_runtime::spawn_blocking(move || recovery::list(&scan_scope))
             .await
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        let now = std::time::Instant::now();
+        lock(&self.recovery_retry)?.retain(|_, deadline| *deadline > now);
         for stage in stages {
+            if lock(&self.recovery_retry)?.contains_key(&stage.directory) {
+                continue;
+            }
             let requested = stage.receipt.requested;
             let recording = stage.receipt.recording;
             let (automatic, budget) = {
@@ -146,8 +151,13 @@ impl DownloadService {
             job.finish(&result);
             if matches!(result, Ok(()) | Err(AudioError::DownloadCanceled)) {
                 stage.discard();
+                return Ok(true);
             }
-            return result.map(|()| true);
+            // Keep verified bytes for retry without starving unrelated imports and downloads.
+            lock(&self.recovery_retry)?.insert(
+                stage.directory,
+                std::time::Instant::now() + Duration::from_secs(300),
+            );
         }
         Ok(false)
     }
@@ -246,6 +256,19 @@ mod tests {
             let _ = stage.keep();
         }
         let service = DownloadService::default();
+        let root = LocalAudioProfile::open(&auth, None)
+            .await
+            .unwrap()
+            .managed_directory()
+            .unwrap();
+        std::fs::create_dir_all(&root).unwrap();
+        let obstruction = root.join("Unknown artist");
+        std::fs::write(&obstruction, b"not a directory").unwrap();
+        assert!(!service.recover_interrupted(&auth).await.unwrap());
+        std::fs::remove_file(obstruction).unwrap();
+        assert!(!service.recover_interrupted(&auth).await.unwrap());
+        assert_eq!(recovery::list(&scope).len(), 1);
+        lock(&service.recovery_retry).unwrap().clear();
         assert!(service.recover_interrupted(&auth).await.unwrap());
         assert!(!service.recover_interrupted(&auth).await.unwrap());
         let mut profile = LocalAudioProfile::open(&auth, None).await.unwrap();

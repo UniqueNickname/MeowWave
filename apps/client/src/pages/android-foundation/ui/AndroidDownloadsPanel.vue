@@ -16,7 +16,6 @@ const props = defineProps<{
   error: string
   busy: boolean
   moreBusy: boolean
-  readyOnly?: boolean
   command: (action: AndroidDownloadControl) => Promise<void>
   more: () => Promise<void>
   refresh: () => Promise<void>
@@ -28,7 +27,6 @@ const tabs: Tab[] = ['audio', 'lyrics', 'embeddings', 'artwork']
 const selected = ref<Tab>('audio')
 const mediaWork = ref<InstanceType<typeof AndroidMediaWorkPanel>>()
 const tablist = ref<HTMLElement>()
-watch(() => props.readyOnly, () => { selected.value = 'audio' })
 function changeTab(event: KeyboardEvent) {
   const offset = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
   if (!offset && event.key !== 'Home' && event.key !== 'End') return
@@ -39,7 +37,7 @@ function changeTab(event: KeyboardEvent) {
   tablist.value?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[index]?.focus()
 }
 async function refresh() {
-  if (selected.value === 'audio' || props.readyOnly) await props.refresh()
+  if (selected.value === 'audio') await props.refresh()
   else await mediaWork.value?.refresh()
 }
 defineExpose({ refresh })
@@ -47,7 +45,7 @@ const metered = ref(false)
 const playError = ref('')
 const deleteId = ref<string>()
 const queueing = ref(false)
-const rows = computed(() => props.readyOnly ? props.snapshot?.items.filter(row => row.state === 'ready') ?? [] : props.snapshot?.items ?? [])
+const rows = computed(() => props.snapshot?.items ?? [])
 const sentinel = ref<HTMLElement>()
 let observer: IntersectionObserver | undefined
 const number = computed(() => new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }))
@@ -76,7 +74,7 @@ async function play(shuffle: boolean) {
 
 <template>
   <section :class="$style.panel" :aria-busy="selected === 'audio' && busy">
-    <div v-if="!readyOnly" ref="tablist" :class="$style.tabs" role="tablist" :aria-label="t('androidDownloads.title')" @keydown="changeTab">
+    <div ref="tablist" :class="$style.tabs" role="tablist" :aria-label="t('androidDownloads.title')" @keydown="changeTab">
       <button
         v-for="tab in tabs" :id="`android-download-tab-${tab}`" :key="tab" type="button" role="tab"
         :aria-selected="selected === tab" :aria-controls="selected === tab ? 'android-download-tab-panel' : undefined"
@@ -85,13 +83,13 @@ async function play(shuffle: boolean) {
         {{ t(tab === 'lyrics' ? 'androidDownloads.workLyricsTab' : `downloadsTab_${tab}`) }}
       </button>
     </div>
-    <div v-if="selected === 'audio' || readyOnly" id="android-download-tab-panel" :class="$style.content" :role="readyOnly ? undefined : 'tabpanel'" :aria-labelledby="readyOnly ? undefined : 'android-download-tab-audio'">
+    <div v-if="selected === 'audio'" id="android-download-tab-panel" :class="$style.content" role="tabpanel" aria-labelledby="android-download-tab-audio">
       <div v-if="snapshot" :class="$style.summary">
         <span>{{ t('androidDownloads.saved') }}</span>
         <strong>{{ t('androidDownloads.summary', { count: number.format(snapshot.ready_count), size: size(snapshot.saved_bytes) }) }}</strong>
         <progress :value="snapshot.saved_bytes" :max="snapshot.settings.quota_bytes" :aria-label="t('androidDownloads.quota')" />
         <div :class="$style['summary-meta']">
-          <span v-if="!readyOnly">{{ t('androidPlayer.queueCount', { count: number.format(snapshot.pending_count ?? Math.max(0, snapshot.total - snapshot.ready_count)) }) }}</span>
+          <span>{{ t('androidPlayer.queueCount', { count: number.format(snapshot.pending_count ?? Math.max(0, snapshot.total - snapshot.ready_count)) }) }}</span>
           <span>{{ size(snapshot.saved_bytes) }} / {{ size(snapshot.settings.quota_bytes) }}</span>
         </div>
       </div>
@@ -106,10 +104,10 @@ async function play(shuffle: boolean) {
           <Shuffle :size="16" />{{ t('androidPlayer.shuffleAll') }}
         </UiButton>
       </div>
-      <UiButton v-if="!readyOnly && canCancelAll" id="android-cancel-all-downloads" variant="ghost" :disabled="busy || moreBusy" @click="command({ action: 'cancel_all' })">
+      <UiButton v-if="canCancelAll" id="android-cancel-all-downloads" variant="ghost" :disabled="busy || moreBusy" @click="command({ action: 'cancel_all' })">
         <X :size="19" aria-hidden="true" />{{ t('downloadsCancelAll') }}
       </UiButton>
-      <AndroidDownloadSettings v-if="!readyOnly" :snapshot="snapshot" :error="error" :busy="busy" :command="command">
+      <AndroidDownloadSettings :snapshot="snapshot" :error="error" :busy="busy" :command="command">
         <label :class="$style.setting">
           <span>{{ t('androidDownloads.meteredRetry') }}</span>
           <input v-model="metered" type="checkbox">
@@ -119,7 +117,7 @@ async function play(shuffle: boolean) {
         {{ t('androidDownloads.empty') }}
       </p>
       <h2 v-if="rows.length" :class="$style['queue-heading']">
-        {{ t(readyOnly ? 'androidMobile.saved' : 'downloadsQueue') }}
+        {{ t('downloadsQueue') }}
       </h2>
       <article v-for="row in rows" :key="row.recording_id" :class="$style.row">
         <div :class="$style.info">

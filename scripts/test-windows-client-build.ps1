@@ -16,6 +16,10 @@ try {
 >>"%MW_BUILD_TRACE%" echo npm^|%CD%^|%*
 if /i "%~4"=="android" if defined MEOWWAVE_ANDROID_DEBUG_OVERLAY >>"%MW_BUILD_TRACE%" echo tls^|%MEOWWAVE_ANDROID_DEBUG_OVERLAY%
 if /i "%~1"=="ci" if "%MW_BUILD_FAIL%"=="ci" exit /b 31
+if /i "%~4"=="build" if "%MW_BUILD_FAIL%"=="parallel" (
+    call ..\..\meowwave.cmd build-apk
+    if not errorlevel 1 exit /b 41
+)
 if /i "%~1"=="run" if "%MW_BUILD_FAIL%"=="build" exit /b 37
 exit /b 0
 '@ | Set-Content -Encoding ascii "$fixture\npm.cmd"
@@ -46,9 +50,18 @@ exit /b 0
         }
     }
 
-    $ci = "npm|$client|ci"
+    $ci = "npm|$client|ci --include=dev"
+    # Both targets must reject a competing build before npm ci touches node_modules.
+    $held = [IO.File]::Open("$client\.meowwave-build.tmp", 'OpenOrCreate', 'ReadWrite', 'None')
+    try {
+        Assert-Dispatch @('build-exe') @() 1
+        Assert-Dispatch @('build-apk') @() 1
+    }
+    finally { $held.Dispose() }
     $metadata = "cargo|$client|metadata --locked --format-version 1 --manifest-path src-tauri/Cargo.toml"
     Assert-Dispatch @('build-exe') @($ci, "npm|$client|run tauri -- build --no-bundle -- --locked")
+    # Re-enter the actual launcher while the EXE's mocked Tauri build is running.
+    Assert-Dispatch @('build-exe') @($ci, "npm|$client|run tauri -- build --no-bundle -- --locked") 0 'parallel'
     Assert-Dispatch @('build-apk') @($ci, $metadata, "npm|$client|run tauri -- android build --ci --debug --apk --target aarch64 --split-per-abi")
     Assert-Dispatch @('build-apk', 'release') @($ci, $metadata, "npm|$client|run tauri -- android build --ci --apk --target aarch64 --split-per-abi")
     Assert-Dispatch @('build-apk', 'invalid') @() 1

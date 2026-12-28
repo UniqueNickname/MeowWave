@@ -161,6 +161,11 @@ internal class AccountProjection(private val context: Context) {
     fun run(args: JSObject): JSObject {
         val directory = profile(args.getString("server"), args.getString("account"))
         val action = args.getString("action")
+        if (action == "remember_artwork") {
+            val owner=PlaybackProfile(args.getString("server"),args.getString("account"))
+            OfflineArtwork(context,owner).remember(args.getString("id"),args.getString("artwork"))
+            return JSObject()
+        }
         if (action == "purge") {
             check(!directory.exists() || directory.deleteRecursively())
             return JSObject()
@@ -212,7 +217,10 @@ internal class AccountProjection(private val context: Context) {
                             val profile=PlaybackProfile(args.getString("server"),args.getString("account"))
                             val id=canonicalUuid(query.getString("id"))
                             val release=ProjectionBrowse.coverRelease(db,query.getString("kind"),id)
-                            val image=release?.let { OfflineArtwork(context,profile).dataUrl(it) }
+                            val cache=OfflineArtwork(context,profile)
+                            val image=cache.dataUrl(release ?: id) ?: if(query.getString("kind")=="recording") {
+                                cache.embedded(id,release)
+                            } else null
                             JSObject().apply{put("artwork",image ?: JSONObject.NULL)}
                         } else ProjectionBrowse.run(db,query)
                     }

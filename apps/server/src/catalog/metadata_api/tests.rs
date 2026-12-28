@@ -52,6 +52,15 @@ async fn authenticated_catalog_reads_do_not_consume_import_quota() {
 
     let calls = Arc::new(AtomicUsize::new(0));
     let source = Router::new()
+        .route("/album/789", get(|| async {
+            Json(json!({"id":789,"title":"Long album","artist":{"id":1,"name":"Artist"}}))
+        }))
+        .route("/album/789/tracks", get(|| async {
+            let tracks: Vec<_> = (1..=15).map(|id| json!({
+                "id":id,"title":format!("Song {id}"),"duration":180,"artist":{"id":1,"name":"Artist"}
+            })).collect();
+            Json(json!({"data":tracks}))
+        }))
         .route("/album/123", get(|| async {
             Json(json!({"id":123,"title":"Album","artist":{"id":1,"name":"Artist"}}))
         }))
@@ -86,13 +95,33 @@ async fn authenticated_catalog_reads_do_not_consume_import_quota() {
         artwork: None,
     });
     let peer = "127.0.0.1:1234".parse().unwrap();
-    for _ in 0..10 {
+    let album_api = recording_routes().with_state(catalog.clone());
+    let request = || {
+        Request::post("/v1/catalog/discovery/albums/789/import-recordings")
+            .extension(ConnectInfo(peer))
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .body(Body::empty())
+            .unwrap()
+    };
+    let response = album_api.clone().oneshot(request()).await.unwrap();
+    let status = response.status();
+    let body = to_bytes(response.into_body(), 128 * 1024).await.unwrap();
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    let rows: Vec<Value> = serde_json::from_slice(&body).unwrap();
+    assert_eq!(rows.len(), 15);
+    assert_eq!(rows[0]["title"], "Song 1");
+    assert_eq!(rows[14]["title"], "Song 15");
+    for _ in 0..9 {
         charge_import(&catalog, peer, &headers).await.unwrap();
     }
     assert!(matches!(
         charge_import(&catalog, peer, &headers).await,
         Err(AuthFailure::RateLimited(_))
     ));
+    assert_eq!(
+        album_api.oneshot(request()).await.unwrap().status(),
+        StatusCode::TOO_MANY_REQUESTS
+    );
     let api = Router::new()
         .route("/discovery", get(discover))
         .with_state(catalog);

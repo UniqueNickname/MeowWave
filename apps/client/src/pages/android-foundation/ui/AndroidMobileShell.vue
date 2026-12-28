@@ -40,12 +40,12 @@ interface Route { tab: Tab, page: Page, id?: string, title?: string, seedKind?: 
 const route = ref<Route>({ tab: 'home', page: 'home' })
 const content = ref<HTMLElement>()
 const selectedTrack = ref<AndroidTrack>()
-provideAndroidArtwork()
 const player = useAndroidPlayback()
 const downloadPanel = ref<InstanceType<typeof AndroidDownloadsPanel>>()
 const downloads = useAndroidDownloads()
 const { snapshot, busy, error, control, queue } = player
 const { snapshot: files, error: downloadError, busy: downloadBusy, moreBusy, command, more } = downloads
+provideAndroidArtwork(() => files.value?.items)
 const background=ref('')
 const displayedBackground=ref('')
 const wallpaper=useAndroidCustomBackground(props.profileIdentity ?? 'default')
@@ -167,8 +167,8 @@ onUnmounted(() => { window.removeEventListener('popstate', pop); readyBackground
         <AndroidPlayerPanel source="catalog" :recordings="recordings" :likes="likes" :downloads="files" :download="command" :download-busy="downloadBusy" :player-ready="!!snapshot?.loaded && !busy" :queue="queue" @actions="row => selectedTrack = row" />
       </AndroidMobileSearch>
       <AndroidCatalogCollection v-else-if="(route.page === 'artist' || route.page === 'release') && route.id" :id="route.id" :key="route.page + route.id" :kind="route.page" :current-recording-id="snapshot?.current?.recording_id" :download-rows="files?.items" :busy="busy || downloadBusy" :queue="queue" :download="command" @artist="(id,name) => go('artist',route.tab,id,name)" @release="(id,title) => go('release',route.tab,id,title)" @actions="row => selectedTrack = row" @radio="artistRadio" />
-      <AndroidPlaylistPage v-else-if="route.page === 'playlist' && route.id" :id="route.id" :key="route.id" :username="username" :current-recording-id="snapshot?.current?.recording_id" :download-rows="files?.items" :queue="queue" :download="command" :busy="busy || downloadBusy" @deleted="back" @actions="row => selectedTrack = row" @cover="id=>playlistBackground = id && route.id ? {playlist:route.id,recording:id} : undefined" />
-      <AndroidDownloadsPanel v-else-if="route.page === 'downloads' || route.page === 'saved'" ref="downloadPanel" :snapshot="files" :ready-only="route.page === 'saved'" :error="downloadError" :busy="downloadBusy" :more-busy="moreBusy" :command="command" :more="more" :refresh="downloads.refresh" :queue="queue" />
+      <AndroidPlaylistPage v-else-if="route.page === 'saved' || (route.page === 'playlist' && route.id)" :id="route.id ?? ''" :key="route.id ?? route.page" :saved="route.page === 'saved' ? files : undefined" :saved-mode="route.page === 'saved'" :more="more" :more-busy="moreBusy" :download-error="downloadError" :username="username" :current-recording-id="snapshot?.current?.recording_id" :download-rows="files?.items" :queue="queue" :download="command" :busy="busy || downloadBusy" @deleted="back" @actions="row => selectedTrack = row" @cover="id=>playlistBackground = id && route.id ? {playlist:route.id,recording:id} : undefined" />
+      <AndroidDownloadsPanel v-else-if="route.page === 'downloads'" ref="downloadPanel" :snapshot="files" :error="downloadError" :busy="downloadBusy" :more-busy="moreBusy" :command="command" :more="more" :refresh="downloads.refresh" :queue="queue" />
       <AndroidSettingsIndex v-else-if="route.page === 'settings'" :username="username" @account="go('accountSettings')" @general="go('generalSettings')" @sources="go('audioSources')" @history="go('history')" @statistics="go('statistics')" />
       <AndroidAudioSources v-else-if="route.page === 'audioSources'" :snapshot="files" :busy="downloadBusy" :error="downloadError" :offline="offline" :command="command" />
       <AndroidGeneralSettings v-else-if="route.page === 'generalSettings'" v-model:play="playBackground" v-model:page="pageBackground" :custom-image="customImage" :non-default="nonDefaultBackground" :busy="wallpaperBusy" :error="wallpaperError" @upload="wallpaper.upload" @reset="resetBackground">
