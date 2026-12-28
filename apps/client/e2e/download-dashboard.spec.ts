@@ -35,6 +35,7 @@ test('desktop download tabs show real queue rows and independent summaries side 
         if (command === 'download_queue') return canceled ? [] : [
           { recording_id: 'incoming', operation_id: 'download-1', title: 'Incoming track', artist: 'Fixture artist', phase: 'downloading', source_key: 'storage', duration_ms: 180000 },
           { recording_id: 'waiting', operation_id: 'download-2', title: 'Waiting track', artist: 'Fixture artist', phase: 'queued', source_key: 'storage', duration_ms: 120000 },
+          { recording_id: 'paused', operation_id: 'storage:paused', title: 'Paused track', artist: 'Fixture artist', phase: 'retry', source_key: 'storage', error: 'DOWNLOAD_OWNER_CANCELED' },
         ]
         if (command === 'download_status') return canceled ? null : { recording_id: 'incoming', phase: 'downloading', bytes: 1048576, error: null }
         if (command === 'ambient_background_queue') return { server: { total: 4, active: 1, ready: 1, items: ['processing', 'queued', 'ready', 'waiting_original'].map((phase, i) => ({ phase, source_digest: String(i + 1).repeat(64), requested_at: 1700000000000 })) }, local_total: 0, local_items: [] }
@@ -68,6 +69,12 @@ test('desktop download tabs show real queue rows and independent summaries side 
   await expect.poll(() => library.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
   await expectViewportShell(page)
   await page.locator('#open-downloads').click()
+  const link = page.getByRole('button', { name: 'Указать источник аудио', exact: true })
+  await link.focus()
+  await link.press('Enter')
+  await expect(page.locator('#manual-youtube-url')).toBeVisible()
+  await page.getByRole('dialog').getByRole('button', { name: 'Отмена', exact: true }).click()
+  await expect(page.locator('#manual-youtube-url')).toBeHidden()
   for (const [tab, row, summary] of [
     ['audio', 'Incoming track', 'На этом устройстве'],
     ['artwork', '11111111…11111111', 'Хранилище'],

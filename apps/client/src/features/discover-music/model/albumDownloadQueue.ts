@@ -310,7 +310,7 @@ export function provideAlbumDownloadQueue(
   }
 
   function canRetryYoutube(row: QueuedDownload) {
-    if (row.phase !== 'retry' || (!row.source_key?.startsWith('local-file') && !isDownloadSourceError(row.error))) return false
+    if (row.phase !== 'retry' || (!row.source_key?.startsWith('local-file') && !row.error)) return false
     const job = matchingJob(row)
     return job ? job.phase === 'retry' || (Boolean(row.source_key?.startsWith('local-file')) && job.phase === 'syncing') : Boolean(row.recording_id)
   }

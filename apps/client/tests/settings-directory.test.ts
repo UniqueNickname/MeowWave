@@ -99,6 +99,10 @@ describe('settings directory', () => {
     const button = Array.from(mount.querySelectorAll('button')).find(item => item.textContent?.trim() === 'Remove from queue')!
     button.click()
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('storage_admin_cancel_job', { jobId: 'job' }))
+    const active = Array.from(mount.querySelectorAll('button')).find(item => item.textContent?.trim() === 'Active and failed')!
+    await vi.waitFor(() => expect(mount.textContent).toContain('Cancelled'))
+    expect(mount.textContent).toContain('Moonlit Signal')
+    active.click()
     await vi.waitFor(() => expect(mount.textContent).not.toContain('Moonlit Signal'))
     expect(invoke).not.toHaveBeenCalledWith('storage_admin_delete_object', expect.anything())
   })
