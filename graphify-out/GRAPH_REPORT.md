@@ -1,7 +1,7 @@
 # Graph Report - MeowWave  (2026-12-28)
 
 ## Corpus Check
-- 2813 files · ~4,444,266 words
+- 2813 files · ~4,444,391 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 60 file(s) not represented in the graph (top: .scss 21, (none) 17, .xml 9)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `8a4aa023`
+- Built from commit: `65363775`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -998,10 +998,10 @@
   docs/AUDIO_ENGINE.md → apps/client/src-tauri/gen/android/app/src/main/java/app/meowwave/client/PlaybackService.kt
 - `Регрессия страницы загрузок` --references--> `inventory()`  [INFERRED]
   docs/TESTING.md → .agents/skills/archify/bin/investigation/inventory.mjs
-- `API MeowWave` --references--> `Source`  [INFERRED]
-  docs/API.md → apps/client/src/features/discover-music/model/musicSearchTrace.ts
-- `API MeowWave` --references--> `Release`  [INFERRED]
-  docs/API.md → apps/client/src/features/discover-music/ui/ArtistDiscography.vue
+- `Музыкальные источники MeowWave` --references--> `LyricsProvider`  [INFERRED]
+  docs/MUSIC_PROVIDERS.md → apps/client/src/features/lyrics/model/types.ts
+- `Матрица требований MeowWave` --references--> `LyricsProvider`  [INFERRED]
+  docs/TRACEABILITY.md → apps/client/src/features/lyrics/model/types.ts
 
 ## Import Cycles
 - 1-file cycle: `apps/client/src-tauri/src/auth.rs -> apps/client/src-tauri/src/auth.rs`
@@ -1011,19 +1011,19 @@
 - 1-file cycle: `apps/client/src-tauri/src/downloads/local_file.rs -> apps/client/src-tauri/src/downloads/local_file.rs`
 - 1-file cycle: `apps/server/src/recommendations/collections/acoustic/presentation.rs -> apps/server/src/recommendations/collections/acoustic/presentation.rs`
 - 1-file cycle: `apps/server/src/recommendations/config.rs -> apps/server/src/recommendations/config.rs`
-- 2-file cycle: `apps/client/src-tauri/src/android_account_core.rs -> apps/client/src-tauri/src/android_account_core/models.rs -> apps/client/src-tauri/src/android_account_core.rs`
-- 2-file cycle: `apps/client/src-tauri/src/android_account_core/sync.rs -> apps/client/src-tauri/src/android_account_core/sync/mutations.rs -> apps/client/src-tauri/src/android_account_core/sync.rs`
-- 2-file cycle: `apps/client/src-tauri/src/android_account_core/sync.rs -> apps/client/src-tauri/src/android_account_core/sync/reads.rs -> apps/client/src-tauri/src/android_account_core/sync.rs`
-- 2-file cycle: `apps/client/src-tauri/src/android_account_core/sync.rs -> apps/client/src-tauri/src/android_account_core/sync/outbox.rs -> apps/client/src-tauri/src/android_account_core/sync.rs`
+- 2-file cycle: `apps/client/src-tauri/src/audio.rs -> apps/client/src-tauri/src/audio/windows.rs -> apps/client/src-tauri/src/audio.rs`
+- 2-file cycle: `apps/client/src-tauri/src/auth.rs -> apps/client/src-tauri/src/auth/api.rs -> apps/client/src-tauri/src/auth.rs`
+- 2-file cycle: `apps/server/src/metadata/deezer.rs -> apps/server/src/metadata/deezer/track_radio.rs -> apps/server/src/metadata/deezer.rs`
+- 2-file cycle: `apps/server/src/metadata/deezer.rs -> apps/server/src/metadata/deezer/alias_evidence.rs -> apps/server/src/metadata/deezer.rs`
+- 2-file cycle: `apps/server/src/metadata/deezer.rs -> apps/server/src/metadata/deezer/radio.rs -> apps/server/src/metadata/deezer.rs`
 - 2-file cycle: `apps/server/src/auth/login.rs -> apps/server/src/auth/pairing.rs -> apps/server/src/auth/login.rs`
 - 2-file cycle: `apps/server/src/auth/login.rs -> apps/server/src/auth/login/failure.rs -> apps/server/src/auth/login.rs`
 - 2-file cycle: `apps/server/src/auth/login.rs -> apps/server/src/auth/password.rs -> apps/server/src/auth/login.rs`
 - 2-file cycle: `apps/server/src/auth/login.rs -> apps/server/src/auth/server_info.rs -> apps/server/src/auth/login.rs`
 - 2-file cycle: `apps/server/src/auth/login.rs -> apps/server/src/auth/session.rs -> apps/server/src/auth/login.rs`
 - 2-file cycle: `apps/server/src/auth/login.rs -> apps/server/src/auth/username.rs -> apps/server/src/auth/login.rs`
-- 2-file cycle: `apps/server/src/catalog.rs -> apps/server/src/catalog/search.rs -> apps/server/src/catalog.rs`
-- 2-file cycle: `apps/server/src/catalog.rs -> apps/server/src/catalog/recommendation_views.rs -> apps/server/src/catalog.rs`
-- 2-file cycle: `apps/server/src/metadata/deezer.rs -> apps/server/src/metadata/deezer/track_radio.rs -> apps/server/src/metadata/deezer.rs`
+- 2-file cycle: `apps/server/src/auth.rs -> apps/server/src/auth/login.rs -> apps/server/src/auth.rs`
+- 2-file cycle: `apps/server/src/auth.rs -> apps/server/src/auth/session.rs -> apps/server/src/auth.rs`
 
 ## Communities (1043 total, 331 thin omitted)
 
@@ -3876,7 +3876,7 @@ Cohesion: 0.24
 Nodes (10): _advanceBy(), _appendCharToCurrentCharacterToken(), _consumeSequenceIfMatch(), _createCharacterToken(), _createCommentToken(), _createStartTagToken(), _emitCurrentCharacterToken(), getCurrentLocation() (+2 more)
 
 ## Knowledge Gaps
-- **1605 isolated node(s):** `Read`, `Enqueue`, `EnqueuePlaylist`, `EnqueueRelease`, `Cancel` (+1600 more)
+- **1605 isolated node(s):** `Track`, `Artists`, `Releases`, `Tracks`, `AuthRequired` (+1600 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 10505 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **331 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
@@ -3884,15 +3884,15 @@ Nodes (10): _advanceBy(), _appendCharToCurrentCharacterToken(), _consumeSequence
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `"node_modules/typescript/lib/typescript.js"()` connect `"node_modules/typescript/lib/typescript.js"` to `some`, `isBinaryExpression`, `startsWith`, `addRange`, `getFlowTypeOfReference`, `visitNodes2`, `toPath`, `transformNodes`, `createResolver`, `visitNodes2`, `nodeIsSynthesized`, `Token`, `createNodeConverters`, `trace`, `createDynamicPriorityPollingWatchFile`, `visitEachChild`, `isClassLike`, `withJSDoc`, `createProgram`, `displayPart`, `createWriter`, `createBinder`, `createCallBinding`, `transformGenerators`, `isString`, `formatControlFlowGraph`, `createSyntacticTypeNodeBuilder`, `getDirectoryPath`, `createTextWriter`, `formatSpanWorker`, `setTextRange`, `createTypeChecker`, `finishNode`, `setTextRangePosEnd`, `transformES2018`, `getBuildInfo2`, `getSymbolWalker`, `createDeprecation`, `fileExtensionIs`, `find`, `update`, `parseJsonText2`, `createWatchProgram`, `isKeyword`, `parseJSDocCommentWorker`, `getObjectFlags`, `createLanguageService`, `getUpToDateStatusWorker`, `createResolutionCache`, `transformESNext`, `setCustomPollingValues`, `getFormattingScanner`, `transformES2017`, `createBaseNodeFactory`, `visitNode`, `createWatchFactoryHostUsingWatchEvents`, `state`, `createMissingNode`, `createModuleSpecifierCache`, `isIdentifier`, `parseAssignmentExpressionOrHigher`, `createScanner`, `createCompilerDiagnostic`, `hasSyntacticModifier`, `getNodeSystem`, `createNodeArray`, `chainBundle`, `pipelineEmitWithHintWorker`, `getEmitFlags`, `transformNodes`, `overlay.js`, `typescript.cjs`, `createParenthesizerRules`, `transformJsx`, `createNodeFactory`, `createEmitHelperFactory`, `computeEnumMemberValue`, `createBaseDeclaration`, `getCommentRange`, `transformECMAScriptModule`, `createIdentifier`, `inferTypeFromReferences`?**
-  _High betweenness centrality (0.389) - this node is a cross-community bridge._
+  _High betweenness centrality (0.409) - this node is a cross-community bridge._
 - **Are the 131 inferred relationships involving `"node_modules/typescript/lib/typescript.js"()` (e.g. with `forEachChildInBlock()` and `forEachChildInCallOrConstructSignature()`) actually correct?**
   _`"node_modules/typescript/lib/typescript.js"()` has 131 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `Read`, `Enqueue`, `EnqueuePlaylist` to the rest of the system?**
+- **What connects `Track`, `Artists`, `Releases` to the rest of the system?**
   _1605 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `user_id` be split into smaller, more focused modules?**
   _Cohesion score 0.07111611048618922 - nodes in this community are weakly interconnected._
 - **Why does `invalidate()` connect `getDirectoryPath` to `platform/index.ts`?**
-  _High betweenness centrality (0.141) - this node is a cross-community bridge._
+  _High betweenness centrality (0.138) - this node is a cross-community bridge._
 - **Are the 124 inferred relationships involving `createTypeChecker()` (e.g. with `canHaveConstantValue()` and `checkAndReportErrorForInvalidInitializer()`) actually correct?**
   _`createTypeChecker()` has 124 INFERRED edges - model-reasoned connections that need verification._
 - **Should `"node_modules/typescript/lib/typescript.js"` be split into smaller, more focused modules?**

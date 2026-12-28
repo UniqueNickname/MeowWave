@@ -8304,9 +8304,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1798395893.8888392,
-    "seen": 1798397112.9098701,
-    "ast_hash": "cb5479fc3bdd533db11f15e69dcd3bae",
+    "mtime": 1798437742.5301912,
+    "seen": 1798437838.2212572,
+    "ast_hash": "ddce816dc8f7fbde120955ae596e565a",
     "semantic_hash": ""
   },
   "apps/client/README.md": {
@@ -16992,9 +16992,9 @@
     "semantic_hash": ""
   },
   "scripts/test-windows-client-build.ps1": {
-    "mtime": 1798375541.5785916,
-    "seen": 1798376522.3406556,
-    "ast_hash": "974d07f448e1f07a5955f546819c7443",
+    "mtime": 1798437741.4308493,
+    "seen": 1798437838.2062378,
+    "ast_hash": "40076ce0c99c11687ba6a0c136f59301",
     "semantic_hash": ""
   },
   "apps/client/e2e/fullscreen-player-navigation.spec.ts": {
