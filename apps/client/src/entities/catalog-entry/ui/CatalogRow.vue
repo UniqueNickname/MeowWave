@@ -8,7 +8,7 @@ import { useI18n } from 'vue-i18n'
 import { artworkChoiceRevision, readArtworkOverride } from '../../../shared/platform'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
-import { UiDisclosure, UiTrackRow } from '../../../shared/ui'
+import { UiTrackRow } from '../../../shared/ui'
 import { artistDestination } from '../model/destinations'
 import { useTrackMetadata, useTrackMetadataStore } from '../model/metadataStore'
 import { queueRowArtwork, rowArtworkCache, useRowVisibility } from '../model/rowArtwork'
@@ -104,11 +104,6 @@ const versions: Record<string, keyof Messages> = {
   remix: 'catalogVersionRemix',
   acoustic: 'catalogVersionAcoustic',
 }
-const reportState = {
-  available: 'deviceFileAvailable',
-  missing: 'deviceFileMissing',
-  removed: 'deviceFileRemoved',
-} as const
 
 const albumDestination = computed<CatalogDestination | DiscoveryDestination | undefined>(() => {
   const metadata = recording.value?.metadata
@@ -119,12 +114,6 @@ const albumDestination = computed<CatalogDestination | DiscoveryDestination | un
 })
 const addedDate = computed(() => typeof props.addedAt === 'number' && Number.isFinite(props.addedAt)
   ? new Date(props.addedAt).toLocaleDateString(locale.value, { dateStyle: 'medium' }) : undefined)
-
-function reportDate(value: string) {
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? t('deviceReportTimeUnknown')
-    : date.toLocaleString(locale.value, { dateStyle: 'medium', timeStyle: 'short' })
-}
 
 function duration(milliseconds: number) {
   const seconds = Math.floor(milliseconds / 1000)
@@ -152,19 +141,6 @@ function duration(milliseconds: number) {
     </template>
     <template #subtitle>
       <CatalogTrackArtists :recording="recording" :navigable="navigable" :fallback="download?.artist" @open="$emit('openArtist', $event)" />
-    </template>
-    <template v-if="entry.device_reports?.length" #details>
-      <UiDisclosure :label="t('deviceFileReports')" :class="$style.reports" compact>
-        <dl>
-          <div v-for="report in entry.device_reports" :key="report.device_id">
-            <dt>{{ report.device_id }}</dt>
-            <dd>
-              <span>{{ t(reportState[report.state]) }}</span>
-              <time :datetime="report.updated_at">{{ reportDate(report.updated_at) }}</time>
-            </dd>
-          </div>
-        </dl>
-      </UiDisclosure>
     </template>
     <template v-if="$slots.actions" #actions>
       <slot name="actions" />
@@ -267,26 +243,5 @@ function duration(milliseconds: number) {
 
 .duration {
   @include type.text-tabular;
-}
-
-.reports {
-  @include type.text-style(secondary);
-
-  margin-block-start: var(--space-xs);
-  color: var(--color-text-secondary);
-}
-
-
-.reports dl {
-  display: grid;
-  gap: var(--space-xs);
-  margin-block: var(--space-xs) 0;
-}
-
-.reports dd {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-xs) var(--space-sm);
-  margin: 0;
 }
 </style>
