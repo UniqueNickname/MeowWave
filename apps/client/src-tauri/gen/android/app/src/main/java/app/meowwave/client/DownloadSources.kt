@@ -77,6 +77,12 @@ internal object DownloadSources {
             .put("diagnostics",if(receipt.isNull("diagnostics"))JSONObject.NULL else JSONObject(receipt.getString("diagnostics")))
             .put("updated_at",maxOf(receipt.getLong("updated"),row.getLong("updated")))
     }
+    fun invalidMedia(db:SQLiteDatabase,attempt:String):Boolean {
+        val row=receipt(db,attempt) ?: return false
+        if(row.isNull("diagnostics"))return false
+        return JSONObject(row.getString("diagnostics")).optJSONObject("status")
+            ?.optJSONObject("job")?.optString("error_code")=="INVALID_MEDIA"
+    }
     fun retry(db:SQLiteDatabase,attempt:String) {
         db.delete("download_source_requests","attempt=?",arrayOf(attempt))
     }

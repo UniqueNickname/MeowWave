@@ -135,8 +135,8 @@ internal class DownloadWorker(context: Context, params: WorkerParameters): Worke
         val reply=request("storage_grant",JSONObject().put("recording_id",job.getString("recording_id")))
         return reply.optJSONObject("value")?.let(StorageAudioGrant::parse)
     }
-    private fun acquireIfMissing(job:JSONObject) {
-        val operation=job.optString("acquisition_operation").takeIf{it.isNotBlank()&&it!="null"}?:return
+    private fun acquireIfMissing(job:JSONObject):StorageAudioGrant? {
+        val operation=job.optString("acquisition_operation").takeIf{it.isNotBlank()&&it!="null"}?:return null
         if(!job.optBoolean("acquisition_accepted")){
             val body=JSONObject().put("recording_id",job.getString("recording_id")).put("attempt",job.getString("attempt"))
                 .put("metered",network.isActiveNetworkMetered)
@@ -148,15 +148,18 @@ internal class DownloadWorker(context: Context, params: WorkerParameters): Worke
             if(response!=null){
                 work(command("acquisition_status",job).put("diagnostics",response))
                 if(response.optJSONObject("job")?.optString("status") in setOf("failed","cancelled")){
+                    // A provider can fail while another device publishes a verified copy.
+                    grant(job)?.let { return it }
                     work(command("failed",job).put("code","STORAGE_ACQUISITION_FAILED").put("retryable",false))
                     throw PlaybackFailure("DOWNLOAD_STALE")
                 }
             }
         }
+        return null
     }
     private fun copy(job:JSONObject,deadline:Long){
         if(network.isActiveNetworkMetered && !job.getBoolean("metered_ok"))throw PlaybackFailure("DOWNLOAD_WAITING_WIFI")
-        var ticket=grant(job) ?: run { acquireIfMissing(job);work(command("waiting",job));return }
+        var ticket=grant(job) ?: acquireIfMissing(job) ?: run { work(command("waiting",job));return }
         val result=work(command("prepare",job).put("digest",ticket.asset.digest)
             .put("size",ticket.asset.size).put("mime",ticket.asset.mime).put("duration",ticket.duration?:JSONObject.NULL))
         if(result.optBoolean("done"))return

@@ -168,6 +168,7 @@ impl SyncIo for StoreTest {
                     json!({"value":self.personal_cache.borrow().get(args["key"].as_str().unwrap()).cloned()}),
                 )
             }
+            "remember_artwork" => return Ok(json!({})),
             "browse" => return Ok(json!({"items":[],"next_cursor":null})),
             "catalog_page" => return Ok(json!({"items":[],"next_key":null})),
             "collection_page" | "playlist_list" | "conflicts" => {

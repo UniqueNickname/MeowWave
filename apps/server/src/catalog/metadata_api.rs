@@ -343,6 +343,10 @@ pub(super) fn recording_routes() -> axum::Router<Arc<Catalog>> {
         )
         .route("/v1/catalog/discovery", axum::routing::get(discover))
         .route(
+            "/v1/catalog/artists/{artist_id}/albums/{provider_id}/artwork",
+            axum::routing::get(super::artwork::album_card),
+        )
+        .route(
             "/v1/catalog/discovery/albums/{provider_id}/import-recordings",
             axum::routing::post(album_recordings::import),
         )

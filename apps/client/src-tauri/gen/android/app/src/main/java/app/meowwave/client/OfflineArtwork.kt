@@ -3,6 +3,7 @@ package app.meowwave.client
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
 import android.util.AtomicFile
 import android.util.Base64
 import java.io.ByteArrayOutputStream
@@ -11,12 +12,16 @@ import java.security.MessageDigest
 
 /** Verify the Storage object before decoding a bounded private thumbnail.
  * The original background upscale pipeline is never invoked on Android. */
-internal class OfflineArtwork(context:Context,private val profile:PlaybackProfile){
+internal class OfflineArtwork(private val context:Context,private val profile:PlaybackProfile){
     private val dir=File(File(File(File(context.noBackupFilesDir,"profiles"),canonicalUuid(profile.server)),canonicalUuid(profile.account)),"artwork-thumbs")
     private fun file(release:String)=File(dir,canonicalUuid(release)+".jpg")
     fun has(release:String)=file(release).let{it.isFile && it.length() in 1..MAX_THUMB.toLong()}
+    private fun catalogFile(id:String)=File(dir,"catalog-"+canonicalUuid(id)+".jpg")
     fun dataUrl(release:String):String?=try{
-        if(!has(release))null else "data:image/jpeg;base64,"+Base64.encodeToString(file(release).inputStream().use{readBounded(it,MAX_THUMB)},Base64.NO_WRAP)
+        val src=if(has(release))file(release) else catalogFile(release).takeIf {
+            it.isFile && System.currentTimeMillis()-it.lastModified() in 0..3600000L
+        }
+        src?.let{"data:image/jpeg;base64,"+Base64.encodeToString(it.inputStream().use{input->readBounded(input,MAX_THUMB)},Base64.NO_WRAP)}
     }catch(_:Exception){null}
 
     fun cache(release:String,grant:StorageAudioGrant,keepGoing:()->Boolean){
@@ -33,6 +38,29 @@ internal class OfflineArtwork(context:Context,private val profile:PlaybackProfil
         }
         val digest=MessageDigest.getInstance("SHA-256").digest(data).joinToString(""){ "%02x".format(it.toInt() and 0xff) }
         if(digest!=grant.asset.digest)throw PlaybackFailure("STORAGE_AUDIO_INVALID")
+        save(release, data)
+    }
+
+    fun embedded(recording:String, release:String?):String? = runCatching {
+        val key=release ?: recording
+        val audio=VerifiedLocalAudio(context).find(PlaybackAddress(profile,recording,recording)) ?: return null
+        val reader=MediaMetadataRetriever()
+        val data=try {
+            reader.setDataSource(audio.file.absolutePath)
+            reader.embeddedPicture
+        } finally { reader.release() }
+        if(data==null || data.size !in 1..8*1024*1024)return null
+        save(key,data)
+        dataUrl(key)
+    }.getOrNull()
+
+    fun remember(id:String,image:String){
+        val prefix="data:image/jpeg;base64,"
+        require(image.startsWith(prefix) && image.length<360000)
+        save(id,Base64.decode(image.substring(prefix.length),Base64.NO_WRAP),true)
+    }
+
+    private fun save(release:String, data:ByteArray, temporary:Boolean=false){
         val opts=BitmapFactory.Options().apply{inJustDecodeBounds=true}
         BitmapFactory.decodeByteArray(data,0,data.size,opts)
         require(opts.outWidth in 1..4096 && opts.outHeight in 1..4096)
@@ -54,7 +82,7 @@ internal class OfflineArtwork(context:Context,private val profile:PlaybackProfil
                 if(old.delete())used-=length
             }
             if(used+thumb.size>96L*1024*1024)return@whileOwned
-            val atomic=AtomicFile(file(release))
+            val atomic=AtomicFile(if(temporary)catalogFile(release) else file(release))
             val output=atomic.startWrite()
             try{output.write(thumb);atomic.finishWrite(output)}
             catch(error:Exception){atomic.failWrite(output);throw error}

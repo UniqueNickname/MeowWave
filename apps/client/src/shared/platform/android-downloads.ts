@@ -38,6 +38,7 @@ export interface AndroidUpgrade {
 
 export interface AndroidDownloadRow {
   recording_id: string
+  release_id?: string | null
   title: string
   artist: string
   state: 'queued' | 'downloading' | 'waiting_storage' | 'waiting_wifi' | 'retry' | 'ready' | 'failed' | 'canceled' | 'paused' | 'removing' | 'removing_auto'

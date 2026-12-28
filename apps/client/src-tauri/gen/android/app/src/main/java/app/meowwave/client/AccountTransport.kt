@@ -69,6 +69,7 @@ internal object AccountTransport {
                 }
             }
             val status = connection.responseCode
+            if (artwork && BuildConfig.DEBUG) android.util.Log.d("MeowWaveArtwork","Catalog HTTP $status")
             if (status in 300..399) return failure("UNEXPECTED_RESPONSE")
             if (artwork && status == 204) return JSObject().apply {
                 put("status", status)

@@ -172,6 +172,12 @@ internal object DownloadStore {
                     continue
                 }
             }
+            // A failed provider job may predate a later upload. Recheck the read ticket
+            // on a subsequent worker run, keeping the accepted operation (no new POST).
+            if (state=="failed" && row.optString("error")=="STORAGE_ACQUISITION_FAILED" &&
+                row.getLong("not_before")<=time && DownloadSources.invalidMedia(db,row.getString("attempt"))) {
+                db.execSQL("UPDATE android_downloads SET state='waiting_storage',error=NULL WHERE recording_id=?",arrayOf(id))
+            }
             if (state=="ready") {
                 if (!files.hasReady(id,row)) {
                     DownloadUpgrades.cancel(db,id)
@@ -180,7 +186,7 @@ internal object DownloadStore {
                     continue
                 }
                 report(db,device,id,"available")
-                val release=releaseId(db,id)
+                val release=ProjectionBrowse.recordingReleaseId(db,id)
                 if(release!=null && !files.artwork.has(release))db.execSQL("INSERT OR IGNORE INTO download_artwork(release_id) VALUES(?)",arrayOf<Any?>(release))
                 if (!settings.getBoolean("auto_cleanup") || safe==null || canonical(db,id)==null || canonical(db,id) in safe || DownloadUpgrades.active(db,id) || !continuous) {
                     db.execSQL("UPDATE android_downloads SET unprotected_since=NULL WHERE recording_id=?",arrayOf<Any?>(id))
@@ -205,11 +211,6 @@ internal object DownloadStore {
         files.cleanParts(rows.mapNotNull { if(it.getString("state") in setOf("canceled","paused","ready","removed"))null else it.getString("attempt") }.toSet()+DownloadUpgrades.attempts(db))
     }
 
-    private fun releaseId(db:SQLiteDatabase,id:String):String? {
-        val track=ProjectionReader.recording(db,id).optJSONObject("recording") ?: PersonalCache.recording(db,id)
-        return track?.optJSONObject("metadata")?.optString("release_id")?.let{runCatching{canonicalUuid(it)}.getOrNull()}
-    }
-
     private fun snapshot(db: SQLiteDatabase,files:DownloadFiles,offset: Int=0,limit:Int=30): JSObject {
         require(offset in 0..25000 && limit in 1..100)
         val items=JSONArray()
@@ -220,7 +221,9 @@ internal object DownloadStore {
                 val track = ProjectionReader.recording(db,recordingId).optJSONObject("recording") ?: PersonalCache.recording(db,recordingId)
                 row.put("title",track?.optString("title") ?: "")
                 val artists=track?.optJSONArray("artists") ?: JSONArray()
-                row.put("cover",releaseId(db,row.getString("recording_id"))?.let(files.artwork::dataUrl)?:JSONObject.NULL)
+                val release = ProjectionBrowse.recordingReleaseId(db, recordingId)
+                row.put("release_id", release ?: JSONObject.NULL)
+                row.put("cover", files.artwork.dataUrl(release ?: recordingId) ?: JSONObject.NULL)
                 row.put("upgrade",DownloadUpgrades.snapshot(db,row.getString("recording_id"))?:JSONObject.NULL)
                 row.put("artist",(0 until artists.length()).joinToString(", ") { artists.getJSONObject(it).optString("name") })
                 // Do not expose digest/paths/attempt ids to the WebView.
@@ -373,7 +376,9 @@ internal object DownloadStore {
                 check(files.hasReady(id,row))
                 db.execSQL("UPDATE android_downloads SET state='ready',error=NULL,not_before=0,updated=?,unprotected_since=NULL WHERE recording_id=?",arrayOf<Any?>(now(),id))
                 report(db,device,id,"available")
-                releaseId(db,id)?.let{if(!files.artwork.has(it))db.execSQL("INSERT OR IGNORE INTO download_artwork(release_id) VALUES(?)",arrayOf<Any?>(it))}
+                val release=ProjectionBrowse.recordingReleaseId(db,id)
+                if(!files.artwork.has(release ?: id))files.artwork.embedded(id,release)
+                release?.let{if(!files.artwork.has(it))db.execSQL("INSERT OR IGNORE INTO download_artwork(release_id) VALUES(?)",arrayOf<Any?>(it))}
             }
             "reset" -> db.execSQL("UPDATE android_downloads SET bytes=0 WHERE recording_id=?",arrayOf<Any?>(id))
             "waiting_wifi" -> db.execSQL("UPDATE android_downloads SET state='waiting_wifi',not_before=0,error=NULL WHERE recording_id=?",arrayOf<Any?>(id))

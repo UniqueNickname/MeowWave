@@ -216,6 +216,38 @@ pub(super) async fn get_artwork(
     serve_artwork(&catalog, &headers, release, &account).await
 }
 
+pub(super) async fn album_card(
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    State(catalog): State<Arc<Catalog>>,
+    headers: HeaderMap,
+    path: Result<Path<(Uuid, String)>, PathRejection>,
+) -> Result<Response, AuthFailure> {
+    use meowwave_native_music::{
+        bandcamp_artwork, discovery_id::Entity, khinsider, monochrome_artwork, netease_artwork,
+    };
+    let Path((artist, album)) = path.map_err(|_| AuthFailure::Validation)?;
+    if !Entity::Album.valid(&album) {
+        return Err(AuthFailure::Validation);
+    }
+    let account = authorize(&catalog, peer, &headers).await?;
+    let raw =
+        super::metadata_api::discovery::artist_page_cache::album_cover(&catalog, artist, &album)
+            .await
+            .map_err(|_| AuthFailure::Unavailable)?;
+    let url = raw.as_deref().and_then(|raw| {
+        discovery::trusted_cover_url(raw)
+            .or_else(|| netease_artwork::cover_url(raw))
+            .or_else(|| bandcamp_artwork::cover_url(raw))
+            .or_else(|| monochrome_artwork::cover_url(raw))
+            .or_else(|| reqwest::Url::parse(raw).ok().filter(khinsider::artwork_url))
+    });
+    let Some(url) = url else {
+        return Ok(response(None, &headers));
+    };
+    let image = discovery::fetch_bound_cover(&catalog, url, &account).await?;
+    Ok(response(image, &headers))
+}
+
 pub(super) async fn linked_target(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     State(catalog): State<Arc<Catalog>>,

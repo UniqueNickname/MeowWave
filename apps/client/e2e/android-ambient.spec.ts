@@ -60,6 +60,13 @@ for (const fixture of [{ width: 390, height: 844, locale: 'ru', library: 'Мед
           }
           if (name === 'android_browse') {
             const query = args.browse as { action: string, id?: string }
+            // The download snapshot can acquire a thumbnail after a previous miss.
+            if (query.action === 'album_artwork' && query.id === '12') {
+              if (Reflect.get(window, 'artworkThrottled')) return { artwork: artwork.release }
+              Reflect.set(window, 'artworkThrottled', true)
+              return { artwork: null, retry_after: 1 }
+            }
+            if (query.action === 'artwork' && locale === 'ru' && query.id === 'release') return { artwork: null }
             if (query.action === 'artwork') return { artwork: artwork[query.id === 'playlist-cover' ? 'playlist' : query.id ?? ''] ?? null }
             if (query.action === 'search') return { items: [{kind:'artist',artist},{kind:'release',release},{kind:'recording',recording:track}], has_more:false, next_cursor:null }
             if (query.action === 'artist') return artist
@@ -105,7 +112,16 @@ for (const fixture of [{ width: 390, height: 844, locale: 'ru', library: 'Мед
           if (name === 'android_sync_recording') return { requested_id: 'track', canonical_id: 'track', recording: { id: 'track', title: entry.title, artists: [{ name: entry.artist }] } }
           if (name === 'android_sync_like_state') return { active: true, version: 1, pending: false, conflict: false }
           if (name === 'android_download_control' && (args.command as {action:string}).action === 'enqueue_release') Reflect.set(window, 'ambientAlbumDownload', args.command)
-          if (name === 'android_download_control') return { items: [], settings: { auto_liked: false, wifi_only: true, auto_cleanup: true, quota_bytes: 5368709120 }, ready_count: 0, saved_bytes: 0, total: 0, next_offset: null }
+          if (name === 'android_download_control') {
+            const saved = locale === 'ru' ? [{
+              recording_id: 'fixture-2', release_id: 'other', title: 'Cached', artist: artist.name,
+              state: 'ready', size: 12, bytes: 12, mime: 'audio/flac', cover: artwork.release, error: null,
+            }] : []
+            if (Reflect.get(window,'ambientAlbumDownload') && locale === 'ru') {
+              saved.push({ ...saved[0]!, recording_id: track.id, release_id: release.id })
+            }
+            return { items: saved, settings: { auto_liked: false, wifi_only: true, auto_cleanup: true, quota_bytes: 5368709120 }, ready_count: saved.length, saved_bytes: saved.length * 12, total: saved.length, next_offset: null }
+          }
           if (name === 'android_playback_queue') {
             Reflect.get(window, 'ambientQueueCalls').push(args)
             Object.assign(state, { size: 76, current: entry, duration_ms: 196000, position_ms: 42100, playing: true, play_when_ready: true, items: [entry] })
@@ -152,7 +168,10 @@ for (const fixture of [{ width: 390, height: 844, locale: 'ru', library: 'Мед
     await expect(page.getByRole('heading', { name: 'Mori Calliope', exact: true }).last()).toBeVisible()
     await expect(page.getByText('PHANTOMIME', { exact: true })).toHaveCount(1)
     await expect(page.getByText('PHANTOMIME', { exact: true })).toBeVisible()
-    if (fixture.locale === 'ru') await expect(page.getByText('Remote album')).toBeVisible()
+    if (fixture.locale === 'ru') {
+      await expect(page.getByText('Remote album')).toBeVisible()
+      await expect(page.getByRole('button',{name:/Remote album/}).locator('img')).toBeVisible()
+    }
     else await expect(page.getByText('Remote album')).toHaveCount(0)
     if (artwork.artist) await expect(page.locator('section img').first()).toBeVisible()
     await page.screenshot({ animations: 'disabled', path: info.outputPath('mobile-artist.png') })
@@ -161,13 +180,20 @@ for (const fixture of [{ width: 390, height: 844, locale: 'ru', library: 'Мед
     const button = page.getByRole('button', { name: fixture.locale === 'ru' ? 'Скачать альбом' : 'Download album', exact:true })
     await expect(button).toBeEnabled()
     await expect(page.getByRole('button', {name:fixture.locale==='ru'?'Убрать альбом из медиатеки':'Remove album from library',exact:true}).locator('svg[fill="currentColor"]')).toBeVisible()
-    await expect(page.locator('article button img').first()).toBeVisible()
-    await page.screenshot({ animations: 'disabled', path: info.outputPath('mobile-album.png') })
+    if (fixture.locale === 'ru') {
+      await expect(page.locator('section h2').filter({ hasText: 'PHANTOMIME' })).toBeVisible()
+      await expect(page.locator('article button img')).toHaveCount(0)
+    }
     await button.click()
     await expect.poll(() => page.evaluate(() => Reflect.get(window,'ambientAlbumDownload'))).toEqual({
       action:'enqueue_release', release_id:'release', allow_metered:false,
       ...(fixture.locale === 'ru' ? {recording_ids: Array.from({ length:15 }, (_,i) => i ? `track-${i}` : 'track')} : {}),
     })
+    const albumHeader = page.locator('section > div').filter({ has: page.getByRole('heading', { name: 'PHANTOMIME', exact:true }) })
+    await expect(albumHeader.locator(':scope > div:first-child img')).toBeVisible()
+    await expect(page.locator('article button img').first()).toBeVisible()
+    await expect(page.locator('article button img')).toHaveCount(fixture.locale === 'ru' ? 15 : 1)
+    await page.screenshot({ animations: 'disabled', path: info.outputPath('mobile-album.png') })
     if (fixture.locale === 'ru') await page.getByRole('button', { name: /^Song 11/ }).click()
     else await page.getByRole('button', { name: fixture.play, exact: true }).click()
     const trackMenu = page.getByRole('article').filter({ hasText: 'Go-Getters' }).getByRole('button', { name: fixture.locale === 'ru' ? 'Ещё действия' : 'More actions', exact: true })
@@ -217,6 +243,15 @@ for (const fixture of [{ width: 390, height: 844, locale: 'ru', library: 'Мед
     await page.evaluate(()=>{Reflect.set(window,'ambientBackground',{artwork:'data:image/jpeg;base64,invalid'})})
     // Open a page with its own artwork source, exercising the read-only request.
     await page.getByRole('button',{name:fixture.library,exact:true}).click()
+    if (fixture.locale === 'ru') {
+      await page.getByRole('button',{name:/Скачанные треки/}).click()
+      await expect(page.getByRole('heading',{name:'Скачанные треки',level:2})).toBeVisible()
+      await expect(page.getByRole('button',{name:/Cached/}).first()).toBeVisible()
+      await expect(page.getByText('FLAC',{exact:true}).first()).toBeVisible()
+      await expect(page.getByText(/Проверить качество|GiB/)).toHaveCount(0)
+      await page.screenshot({ animations:'disabled',path:info.outputPath('mobile-saved.png') })
+      await page.getByRole('button',{name:fixture.back,exact:true}).click()
+    }
     await page.getByRole('button',{name:/Anime On Replay/}).click()
     await expect.poll(async()=>await backgroundImage.getAttribute('src')).not.toMatch(/^data:image\//)
     await page.evaluate(()=>{

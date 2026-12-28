@@ -3,27 +3,38 @@ import { Disc3, Heart, ListMusic, Music2, UserRound } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useAndroidArtwork } from '../model/useAndroidArtwork'
 
-const props = defineProps<{ kind: 'artist' | 'release' | 'recording' | 'playlist' | 'liked', id?: string, recordingId?: string, releaseId?: string, artwork?: string | null }>()
+const props = defineProps<{ kind: 'artist' | 'release' | 'recording' | 'playlist' | 'liked', id?: string, recordingId?: string, releaseId?: string, providerId?: string, artistId?: string, artwork?: string | null }>()
 const cache = useAndroidArtwork()
 const element = ref<HTMLElement>()
 const visible = ref(false)
 const failed = ref(false)
 let observer: IntersectionObserver | undefined
 const recordingKey = computed(() => `recording:${props.kind === 'playlist' ? props.recordingId : props.id}`)
-const fallback = computed(() => props.releaseId && (props.kind === 'recording' || props.kind === 'playlist')
-  && ((!props.id && !props.recordingId) || cache?.cache.get(recordingKey.value) === null))
+const useRelease = computed(() => props.releaseId && (props.kind === 'recording' || props.kind === 'playlist')
+  && cache?.cache.get(`release:${props.releaseId}`) !== null)
 const requestKind = computed(() => {
-  if (fallback.value) return 'release'
+  if (props.kind === 'release' && props.providerId && props.artistId && !props.id) return 'album'
+  if (useRelease.value) return 'release'
   return props.kind === 'playlist' || props.kind === 'liked' ? 'recording' : props.kind
 })
-const requestId = computed(() => fallback.value ? props.releaseId : props.kind === 'playlist' ? props.recordingId : props.id)
-const url = computed(() => props.artwork || (requestId.value ? cache?.cache.get(`${requestKind.value}:${requestId.value}`) : null))
+const requestId = computed(() => requestKind.value === 'album' ? props.providerId : useRelease.value ? props.releaseId : props.kind === 'playlist' ? props.recordingId : props.id)
+const localCover = computed(() => {
+  if (props.artwork) return props.artwork
+  const images = cache?.downloaded.value
+  if (props.kind === 'release') return images?.get(`release:${props.id}`)
+  if (props.kind === 'recording' || props.kind === 'playlist') {
+    return images?.get(recordingKey.value) ?? images?.get(`release:${props.releaseId}`)
+  }
+  return null
+})
+const url = computed(() => localCover.value || (requestId.value ? cache?.cache.get(`${requestKind.value}:${requestId.value}`) : null))
 const icon = computed(() => ({ artist: UserRound, release: Disc3, recording: Music2, playlist: ListMusic, liked: Heart })[props.kind])
-function load() {
-  if (visible.value && !props.artwork && requestId.value && props.kind !== 'liked') cache?.request(requestKind.value, requestId.value)
-}
-watch([requestKind, requestId, visible, () => props.artwork], load)
-watch(url, () => { failed.value = false; if (visible.value) load() })
+watch([requestKind, requestId, visible, localCover, url], (_, __, cleanup) => {
+  failed.value = false
+  if (visible.value && !localCover.value && requestId.value && props.kind !== 'liked' && cache) {
+    cleanup(cache.request(requestKind.value, requestId.value, props.artistId))
+  }
+})
 onMounted(() => {
   observer = new IntersectionObserver(records => { visible.value = records.some(row => row.isIntersecting) }, { rootMargin: '100px' })
   if (element.value) observer.observe(element.value)

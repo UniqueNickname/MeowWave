@@ -11,7 +11,9 @@ import java.io.InputStream
  * user-supplied URLs. Decode before exposing a bounded raster to the WebView. */
 internal object CatalogArtworkTransport {
     private val path = Regex("/v1/catalog/(artists|releases|recordings)/[0-9a-fA-F-]{36}/artwork")
-    fun accepts(method: String, uri: java.net.URI) = method == "GET" && path.matches(uri.path) && uri.query == null
+    private val album = Regex("/v1/catalog/artists/[0-9a-fA-F-]{36}/albums/[a-zA-Z0-9_-]{1,512}/artwork")
+    fun accepts(method: String, uri: java.net.URI) = method == "GET" && uri.query == null &&
+        (path.matches(uri.path) || album.matches(uri.path))
     fun decode(input: InputStream, mime: String): String {
         require(mime.substringBefore(';').trim().lowercase() in setOf("image/jpeg","image/png","image/webp"))
         val data = readBounded(input, 2 * 1024 * 1024)

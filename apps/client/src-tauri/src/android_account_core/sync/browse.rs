@@ -65,6 +65,10 @@ pub(crate) enum Browse {
         cursor: Option<String>,
         limit: u16,
     },
+    AlbumArtwork {
+        artist_id: Uuid,
+        id: String,
+    },
     Artwork {
         kind: ArtworkKind,
         id: Uuid,
@@ -94,7 +98,9 @@ impl Browse {
                 }
                 Self::validate_page(cursor, *limit)
             }
-            Self::ImportAlbumRecordings { id }
+            Self::AlbumArtwork { artist_id, .. } if artist_id.is_nil() => Err(invalid),
+            Self::AlbumArtwork { id, .. }
+            | Self::ImportAlbumRecordings { id }
             | Self::ImportAlbum { id }
             | Self::AlbumPage { id, .. }
             | Self::ImportTrack { id } => {
@@ -188,6 +194,9 @@ impl Browse {
                 *limit,
                 None,
             ),
+            Self::AlbumArtwork { artist_id, id } => Some(format!(
+                "v1/catalog/artists/{artist_id}/albums/{id}/artwork"
+            )),
             Self::Artwork {
                 kind,
                 id,
@@ -214,10 +223,11 @@ impl<I: SyncIo> AccountCore<'_, I> {
         let args =
             json!({"browse":serde_json::to_value(&browse).map_err(|_| AccountError::UNEXPECTED)?});
         // A verified, previously downloaded thumbnail wins over a network read.
-        if matches!(browse, Browse::Artwork { .. }) {
-            let local: Value = self.local("browse", args.clone())?;
-            if !local["artwork"].is_null() {
-                return Ok(local);
+        if let Browse::Artwork { local_only, .. } = browse {
+            match self.local::<Value>("browse", args.clone()) {
+                Ok(local) if local_only || local["artwork"].is_string() => return Ok(local),
+                Ok(_) | Err(AccountError("SYNC_STORAGE_UNAVAILABLE")) if !local_only => {}
+                result => return result,
             }
         }
         let Some(path) = browse.path() else {
@@ -227,6 +237,20 @@ impl<I: SyncIo> AccountCore<'_, I> {
         let s = file.session.as_ref().ok_or(AccountError::SIGNED_OUT)?;
         if s.user.status != "active" {
             return Err(AccountError("AUTH_FORBIDDEN"));
+        }
+        if let Browse::AlbumArtwork { id, .. } = &browse {
+            if id.bytes().all(|b| b.is_ascii_digit()) {
+                let target = format!("v1/catalog/artwork-target/release/{id}");
+                let linked = self.fetch::<Value>(&mut file, &target, "GET", None, None)?;
+                if let Some(uuid) = linked["id"].as_str() {
+                    return self.browse(Browse::Artwork {
+                        kind: ArtworkKind::Release,
+                        id: Uuid::parse_str(uuid).map_err(|_| AccountError::UNEXPECTED)?,
+                        local_only: false,
+                    });
+                }
+            }
+            return self.fetch(&mut file, &path, "GET", None, None);
         }
         if let Browse::ImportAlbumRecordings { id } = &browse {
             let tracks: Vec<Value> = self.fetch(&mut file, &path, "POST", None, None)?;
@@ -267,7 +291,16 @@ impl<I: SyncIo> AccountCore<'_, I> {
             return self.fetch(&mut file, &path, "GET", None, None);
         }
         match self.fetch::<Value>(&mut file, &path, "GET", None, None) {
-            Ok(value) => Ok(value),
+            Ok(value) => {
+                if let Browse::Artwork { id, .. } = browse {
+                    if let Some(image) = value["artwork"].as_str() {
+                        // Cache failure must not discard a valid authenticated response.
+                        let _ = self
+                            .local::<Value>("remember_artwork", json!({"id":id,"artwork":image}));
+                    }
+                }
+                Ok(value)
+            }
             Err(error) if !browse.has_remote_cursor() && error.permits_offline() => {
                 self.local("browse", args)
             }

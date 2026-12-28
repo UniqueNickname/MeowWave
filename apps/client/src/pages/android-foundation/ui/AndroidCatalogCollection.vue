@@ -244,7 +244,7 @@ onMounted(() => {
         <div :class="$style.grid">
           <article v-for="row in visibleAlbums" :key="row.id" :class="$style['release-card']">
             <button type="button" :class="$style.card" :disabled="opening" @click="selectAlbum(row)">
-              <AndroidMobileCover :id="row.releaseId" kind="release" />
+              <AndroidMobileCover :id="row.releaseId" :artist-id="id" :provider-id="row.providerId" kind="release" />
               <strong>{{ row.title }}</strong>
               <span>{{ [row.release_date?.slice(0,4), t(`albumEditor.${['album','single','ep','compilation'].includes(row.type.toLocaleLowerCase()) ? row.type.toLocaleLowerCase() : 'other'}`)].filter(Boolean).join(' · ') }}</span>
             </button>

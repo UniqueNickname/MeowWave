@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { AndroidDownloadControl, AndroidDownloadRow, AndroidPlaybackSource, AndroidTrack } from '../../../shared/platform'
+import type { AndroidDownloadControl, AndroidDownloadRow, AndroidDownloadSnapshot, AndroidPlaybackSource, AndroidTrack } from '../../../shared/platform'
 import { Download, Ellipsis, Heart, Pencil, Play, Shuffle, Trash2 } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -10,11 +10,18 @@ import { UiButton, UiField, UiIconButton, UiModal } from '../../../shared/ui'
 import { readyTrackFormats } from '../model/androidTrackPresentation'
 import AndroidMobileActionSheet from './AndroidMobileActionSheet.vue'
 import AndroidMobileCover from './AndroidMobileCover.vue'
-const props = defineProps<{ id: string, busy: boolean, username?: string, currentRecordingId?: string, downloadRows?: AndroidDownloadRow[], likedIds?: ReadonlySet<string>, queue: (source: AndroidPlaybackSource, shuffle?: boolean, start?: string) => Promise<void>, download: (command: AndroidDownloadControl) => Promise<void> }>()
+const props = defineProps<{ id: string, savedMode?: boolean, saved?: AndroidDownloadSnapshot, more?: () => Promise<void>, moreBusy?: boolean, downloadError?: string, busy: boolean, username?: string, currentRecordingId?: string, downloadRows?: AndroidDownloadRow[], likedIds?: ReadonlySet<string>, queue: (source: AndroidPlaybackSource, shuffle?: boolean, start?: string) => Promise<void>, download: (command: AndroidDownloadControl) => Promise<void> }>()
 const emit = defineEmits<{ deleted: [], cover: [id?:string], actions: [track: AndroidTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 interface Track { itemId: string, recording: string, title: string, artist: string, track: AndroidTrack }
-const tracks = ref<Track[]>([])
+const entries = ref<Track[]>([])
+const tracks = computed<Track[]>(() => props.savedMode
+  ? (props.saved?.items ?? []).filter(row => row.state === 'ready').map(row => ({
+      itemId: row.recording_id, recording: row.recording_id, title: row.title, artist: row.artist,
+      track: { id: row.recording_id, title: row.title, artists: [], metadata: { release_id: row.release_id ?? undefined } },
+    }))
+  : entries.value)
+const source = computed<AndroidPlaybackSource>(() => props.savedMode ? { source: 'downloaded' } : { source: 'playlist', playlist_id: props.id })
 const title = ref('')
 const count = ref(0)
 const coverRecording = ref<string>()
@@ -57,7 +64,7 @@ async function load(reset = false) {
       if (known.has(row.itemId)) throw new Error('Repeated playlist position')
       known.add(row.itemId)
     }
-    tracks.value = [...(reset ? [] : tracks.value), ...rows]
+    entries.value = [...(reset ? [] : tracks.value), ...rows]
     revision = page.playlist.revision
     title.value = String(page.playlist.title ?? '')
     coverRecording.value = typeof page.playlist.cover_recording_id === 'string' ? page.playlist.cover_recording_id : tracks.value[0]?.recording
@@ -91,7 +98,14 @@ async function erase() {
     emit('deleted')
   } catch { failed.value = true }
 }
-onMounted(() => { void load(true) })
+onMounted(() => { if (!props.savedMode) void load(true) })
+watch([() => props.saved, () => props.moreBusy, () => props.busy], () => {
+  if (!props.savedMode) return
+  title.value = t('androidMobile.saved')
+  count.value = props.saved?.ready_count ?? 0
+  coverRecording.value = tracks.value[0]?.recording
+  if (!tracks.value.length && props.saved?.next_offset != null && !props.moreBusy && !props.busy && !props.downloadError) void props.more?.()
+}, { immediate: true })
 watch([next, loading, failed, editing, deleting], (_, __, onCleanup) => {
   if (next.value === null || loading.value || failed.value || editing.value || deleting.value) return
   const timer = setTimeout(() => { void load() }, 0)
@@ -110,16 +124,16 @@ onUnmounted(() => { generation++ })
         <span>{{ t('androidPersonal.trackCount',{count}) }}</span>
       </div>
       <div :class="$style.actions">
-        <UiButton variant="primary" :aria-label="t('androidPlayer.playAll')" :disabled="busy || !count" @click="queue({source:'playlist',playlist_id:id})">
+        <UiButton variant="primary" :aria-label="t('androidPlayer.playAll')" :disabled="busy || !count" @click="queue(source)">
           <Play :size="18" />{{ t('androidPlayer.play') }}
         </UiButton>
-        <UiIconButton :label="t('androidPlayer.shuffleAll')" :disabled="busy || !count" @click="queue({source:'playlist',playlist_id:id},true)">
+        <UiIconButton :label="t('androidPlayer.shuffleAll')" :disabled="busy || !count" @click="queue(source,true)">
           <Shuffle />
         </UiIconButton>
-        <UiIconButton :label="t('androidMobile.moreActions')" @click="menu = true">
+        <UiIconButton v-if="!savedMode" :label="t('androidMobile.moreActions')" @click="menu = true">
           <Ellipsis />
         </UiIconButton>
-        <UiIconButton :label="t('androidMobile.downloadPlaylist')" :disabled="busy || !count" @click="download({action:'enqueue_playlist',playlist_id:id,allow_metered:false})">
+        <UiIconButton v-if="!savedMode" :label="t('androidMobile.downloadPlaylist')" :disabled="busy || !count" @click="download({action:'enqueue_playlist',playlist_id:id,allow_metered:false})">
           <Download />
         </UiIconButton>
       </div>
@@ -134,19 +148,25 @@ onUnmounted(() => { generation++ })
       <p v-else-if="loading && !tracks.length" role="status">
         {{ t('androidMobile.loading') }}
       </p>
+      <p v-else-if="savedMode && !tracks.length && (!saved || saved.next_offset != null)" role="status">
+        {{ t(downloadError || 'androidMobile.loading') }}
+      </p>
       <p v-else-if="!tracks.length">
         {{ t('androidMobile.noTracks') }}
       </p>
       <div v-for="row in tracks" :key="row.itemId" :class="[$style.row, { [$style.current]: row.recording === currentRecordingId }]">
-        <button type="button" :class="$style.track" :disabled="busy" @click="queue({source:'playlist',playlist_id:id},false,row.recording)">
+        <button type="button" :class="$style.track" :disabled="busy" @click="queue(source,false,row.recording)">
           <span :class="$style.icon"><AndroidMobileCover :id="row.recording" :release-id="row.track.metadata?.release_id" kind="recording" /></span><span :class="$style.text"><strong>{{ row.title }}</strong><span>{{ row.artist }}</span></span>
         </button>
         <span v-if="formats.get(row.recording)" :class="$style.format">{{ formats.get(row.recording) }}</span>
         <Heart v-if="likedIds?.has(row.recording)" :class="$style.liked" :size="18" fill="currentColor" aria-hidden="true" />
-        <UiIconButton :label="t('androidMobile.moreActions')" @click="selected = row">
+        <UiIconButton :label="t('androidMobile.moreActions')" @click="savedMode ? emit('actions', row.track) : selected = row">
           <Ellipsis :size="20" />
         </UiIconButton>
       </div>
+      <UiButton v-if="savedMode && saved?.next_offset != null" :disabled="moreBusy || busy" @click="more?.()">
+        {{ t(downloadError ? 'authRetry' : 'androidMobile.more') }}
+      </UiButton>
       <p v-if="loading && tracks.length" role="status">
         {{ t('androidMobile.loading') }}
       </p>
