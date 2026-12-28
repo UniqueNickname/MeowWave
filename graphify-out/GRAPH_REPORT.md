@@ -1,13 +1,13 @@
 # Graph Report - MeowWave  (2026-12-28)
 
 ## Corpus Check
-- 2816 files · ~4,448,706 words
+- 2816 files · ~4,448,257 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 60 file(s) not represented in the graph (top: .scss 21, (none) 17, .xml 9)
+- Unclassified: 61 file(s) not represented in the graph (top: .scss 21, (none) 17, .xml 9)
 
 ## Summary
-- 45661 nodes · 146884 edges · 1049 communities (706 shown, 343 thin omitted)
-- Extraction: 92% EXTRACTED · 8% INFERRED · 0% AMBIGUOUS · INFERRED: 11426 edges (avg confidence: 0.82)
+- 45656 nodes · 146877 edges · 1080 communities (742 shown, 338 thin omitted)
+- Extraction: 92% EXTRACTED · 8% INFERRED · 0% AMBIGUOUS · INFERRED: 11425 edges (avg confidence: 0.82)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
@@ -19,14 +19,14 @@
 - user_id
 - Java source analysis
 - "node_modules/typescript/lib/typescript.js"
-- getSymbolOfDeclaration
-- isIdentifier
+- handleDirectImports
+- isBinaryExpression
 - contains
 - pipeline.rs
 - music.rs
-- find
+- isIdentifier
 - deps.cjs
-- Catalog
+- storage_coordination/background_artwork.rs
 - library/recommendations.rs
 - ImportConfirmation.vue
 - visitNodes2
@@ -37,20 +37,20 @@
 - src/imports.rs
 - collection.rs
 - toPath
-- error2
+- getSymbolOfNameOrPropertyAccessExpression
 - platform/index.ts
 - visitNodes2
-- seal
+- AuthFailure
 - playback-queue/index.ts
 - Token
 - library/catalog.rs
-- createCompletionEntry
+- isVariableDeclaration
 - recordings
-- profile_path
-- getTypeOfSymbol
+- AuthError
+- AndroidMobileShell.vue
 - catalog_embeddings.rs
 - json
-- getUnionType
+- decisions.rs
 - visitEachChild
 - metadata/khinsider.rs
 - header
@@ -59,9 +59,9 @@
 - createProgram
 - getSymbolDisplayPartsDocumentationAndSymbolKindWorker
 - recommendation_admin.rs
-- dataflow-compiler.mjs
+- ordered-lanes.mjs
 - RecommendationCollectionPage.vue
-- length
+- isArray
 - serialize
 - open_database
 - DiscoveryResults.vue
@@ -70,11 +70,11 @@
 - Pt
 - jobs
 - transformGenerators
-- now_ms
+- catalog.ts
 - AccountCore
-- geometry.mjs
+- asArray
 - rectsOverlap
-- getNodeLinks
+- createDiagnosticForNodeInSourceFile
 - workflow-compiler.mjs
 - os
 - catalog_releases.rs
@@ -83,16 +83,16 @@
 - playback_bridge.rs
 - admin_accounts.rs
 - .agents/skills/docs-governance/scripts/audit-docs.py
-- finishNode
-- isClassLike
-- some
+- compileClass
+- tryGetModuleNameFromExportsOrImports
+- startsWith
 - setTextRange
-- listening_recent.rs
-- getNodePos
+- restore_apply.rs
+- relocation.rs
 - architecture-compiler.mjs
 - android_account_core/sync.rs
-- open_database
-- attach.mjs
+- ts/index.mjs
+- catalog/storage.rs
 - createTypeChecker
 - Security Checklist
 - analysis.mjs
@@ -100,48 +100,48 @@
 - track_radio.rs
 - ProjectionBrowse
 - StorageState
-- isTupleType
+- createWatchProgram
 - AiAdminSettings.vue
 - tauri.conf.json
 - embedding_analysis.rs
 - lrc/tests.rs
 - explainer/prepare.mjs
 - call_key
-- ambient_background.rs
+- duration.rs
 - three.min.js
 - At
 - DownloadFiles
-- MusicError
+- src/monochrome.rs
 - visitEachChild
-- Credentials
-- arrayFrom
-- Failure
-- parseOptional
+- fileIncludeReasonToRelatedInformation
+- getBuildInfo2
+- Pool
+- storage_coordination/queue.rs
 - Security Checklist
 - playback.rs
 - source_settings/windows.rs
 - ai.rs
-- checkExpression
+- CatalogAlbumEditor.vue
 - discover.rs
 - bin/check.mjs
-- lyrics_storage.rs
+- getCompletionData
 - check-render-output.mjs
 - Test-Driven Development Workflow
 - metadata/deezer.rs
-- shared/svg-bake.mjs
+- pr/story-svg.mjs
 - Test-Driven Development Workflow
 - Архитектурные проверки и регрессии
-- update
+- createNodeFactory
 - manual/diagnostics.rs
-- WorkspaceHeading.vue
+- CatalogArtworkEditor.vue
 - ref_node_path
-- ProfileScope
+- fail
 - api-client/package.json
 - yandex_import.rs
-- parsePrimaryExpression
+- inject.mjs
 - .claude/skills/docs-governance/scripts/audit-docs.py
 - CatalogResults.vue
-- catalog/storage.rs
+- core/index.mjs
 - admin_catalog_mutations.rs
 - Ls
 - auth/login.rs
@@ -152,34 +152,34 @@
 - createLanguageService
 - Personal
 - atomic-output.mjs
-- release_decisions.rs
-- skipTrivia
-- AuthFailure
+- artist_identity_groups.rs
+- spanInNode
+- search_key
 - smoke-external-worker.py
 - createWatchProgram
 - users
 - MusicError
 - DownloadNativeTest
 - src/metadata.rs
-- core/index.mjs
+- createResolutionCache
 - source_hints.rs
 - android_playback.rs
 - devices
-- hitmos.rs
+- instant
 - Coding Standards & Best Practices
-- compileLifecycle
+- reference-repair.mjs
 - Общее хранилище MeowWave (ADR-23/24)
 - ArtistDiscography.vue
 - artist_page_cache.rs
 - RecommendationManualJobs.vue
 - Lt
-- PairDeviceDialog.vue
+- AccountPage.vue
 - SourceId
 - createErdLayout
-- ts/index.mjs
+- getFormattingScanner
 - story/story-svg.mjs
 - sync/tests.rs
-- src/local_audio_scan.rs
+- finalize.mjs
 - files.rs
 - Coding Standards & Best Practices
 - canonicalUuid
@@ -191,41 +191,41 @@
 - API Design Patterns
 - ts/index.mjs
 - Jt
-- fail
+- transformES2017
 - API Design Patterns
 - visitNode
 - AndroidAccountPlugin.kt
-- parsers.ts
-- artist_identity_groups.rs
+- YandexImportPanel.vue
+- AutoDownloadSettings.vue
 - tokenizer.ts
-- deserialize
-- AndroidAccountSettings.vue
+- arc
+- bodies.mjs
 - generated-validators.mjs
 - audio/windows.rs
 - FakeIo
-- start
+- state
 - Parser
 - TRACEABILITY.md
-- library/playlists.rs
+- storage/src/lyrics.rs
 - admin_ai_settings.rs
-- inject.mjs
+- src/netease.rs
 - meowwave-native-music
-- src/search_trace.rs
-- transformES2017
+- sources/audio.rs
+- SourceSettingsPage.vue
 - src/restore.rs
 - catalog/artist_evidence.rs
 - claim
 - source_resolution/plan.rs
 - parser.ts
 - html-parser.mjs
-- Claimed
+- scheduler/queue.rs
 - 0044_storage_protection.sql
-- bodies.mjs
+- now_ms
 - _addSyntaxError
 - ytdlp.rs
 - graphify-refresh-main.yml
 - ref_node_url
-- collectExternalModuleInfo
+- createErdRouting
 - local_audio_scan/diagnostics.rs
 - service.rs
 - metadata/netease.rs
@@ -247,25 +247,25 @@
 - usePlaybackSequence
 - calendar.rs
 - Entity
-- library/storage_fallback.rs
+- serialize
 - facts.ts
 - update-contract.mjs
 - Намерение скачивания личного плейлиста
 - src/sync.rs
 - ServerConfig
-- getSymbolOfNameOrPropertyAccessExpression
+- getPerProjectReferences
 - BuildTask.kt
-- CatalogArtistLinks.vue
+- pull-request-impact.mjs
 - createScanner
 - WorkspacePage.vue
-- contains
+- createCompilerDiagnostic
 - createTokenParser
-- StorageRangeFixture.kt
-- profile_scope
-- monochrome_artwork.rs
+- NetworkSource
+- AuthError
+- native-music/src/lib.rs
 - UiSelect.vue
 - charts.mjs
-- reader.js
+- charCodeUnchecked
 - EEIX5ZYH.js
 - UiDropdownMenu.vue
 - provider_registry.rs
@@ -278,13 +278,13 @@
 - i
 - MainActivity.kt
 - Machine Learning Engineering Workflow
-- backfill.rs
+- lyrics/cache.rs
 - ExternalSearchPanel.vue
-- AuthError
-- deezer/mapping.rs
-- catalog/search.rs
+- desktop_proof.rs
+- _emitChars
+- seal
 - @playwright/test
-- bindWorker
+- createBinder
 - Machine Learning Engineering Workflow
 - recording_evidence.rs
 - java/imports.mjs
@@ -293,22 +293,22 @@
 - Domain Context and Decision Handoff
 - _callState
 - getNodeSystem
-- automatic-placement.mjs
+- createBinder
 - Domain Context and Decision Handoff
-- storage_coordination/statistics.rs
+- release_cards/localized.rs
 - 42UTT654.js
-- picker.rs
+- delayedBindJSDocTypedefTag
 - Музыкальные метаданные MeowWave
 - ParseNodeType
-- server/src/lib.rs
-- createNodeArray
+- formatSpanWorker
+- propagateChildFlags
 - yt
 - steps
-- compilerOptions
+- storage_audio_sync.rs
 - E2E Testing Patterns
-- bind
+- metadata/aliases.rs
 - architecture-delta.mjs
-- chainBundle
+- delivery.rs
 - ai_page.rs
 - Обложки и миниатюры (ADR-23/25)
 - lrclib.rs
@@ -317,33 +317,33 @@
 - Analysis
 - me_collections.rs
 - ManualYoutubeDownloadDialog.vue
-- scheduler/mod.rs
+- constructor
 - tn
-- createLiteralLikeNode
-- analyzeFile
-- IZOKQ2GT.js
-- isInJSFile
-- change-question.mjs
+- worker/sources.rs
+- ProviderId
+- Storage
+- AndroidAudioSources.vue
+- schemas/semantics.mjs
 - getEmitFlags
 - release_cover.rs
 - extract.go
-- parseJsxElementOrSelfClosingElementOrFragment
+- report.rs
 - sn
 - compileClass
 - jobs
-- pipeline/relevance.rs
+- route-quality.mjs
 - E2E Testing Patterns
 - "node_modules/@xmldom/xmldom/lib/dom.js"
 - ws
 - AccountError
 - Ne
-- setupFollowUps
+- reader.js
 - tests/imports.rs
 - Te
 - evaluate/index.mjs
 - analysis/runtime.rs
 - paired_node
-- isParenthesizedExpression
+- createRuntimeTypeSerializer
 - validate111
 - native-motion.js
 - overlay.js
@@ -359,7 +359,7 @@
 - Documentation Governance Router
 - Test Collaboration Governance
 - typescript.cjs
-- writeTrailingSemicolon
+- discoverTypings
 - process.rs
 - OperatorType
 - page_replay.rs
@@ -372,17 +372,17 @@
 - login/pairing.rs
 - Verification Loop Skill
 - TypeHint
-- worker/media.rs
-- DiscoveryQuery
+- dependencies.rs
+- .receive_download
 - nl
 - Documentation Lookup (Context7)
-- createRouter
+- geometry.mjs
 - Verification Loop Skill
 - Музыкальные источники MeowWave
 - Производительность рекомендаций
 - Change Impact Analysis
 - extract.py
-- java/projects.mjs
+- Failure
 - Module Governance
 - Module Regression Ledger
 - Product Capability
@@ -390,7 +390,7 @@
 - scripts
 - saved_albums
 - Unified Memory
-- collection_reads.rs
+- esc
 - transformJsx
 - Change Impact Analysis
 - resolveSourceCalls
@@ -399,22 +399,22 @@
 - pipelineEmitWithHintWorker
 - Module Regression Ledger
 - Product Capability
-- transformNodes
+- provenance.rs
 - Unified Memory
-- logs.rs
+- worker/artwork.rs
 - TESTS.md — Test Assets and Required Test Points
 - fallback_roundtrip
 - KeywordType
-- checks.yml
-- release_recording_pairs.rs
+- getTextOfNode2
+- Catalog
 - current_slots
 - android_account_core/models.rs
 - tests/invites.rs
 - TESTS.md — Test Assets and Required Test Points
-- LibraryCollection
-- run
+- UPTXNAXN.js
+- android_account_core.rs
 - admin_backups.rs
-- android_downloads.rs
+- DownloadControl
 - Внешний поиск Windows
 - file
 - createEmitHelperFactory
@@ -454,7 +454,7 @@
 - MeowWave
 - interface
 - compareArchitecture
-- drift.js
+- ref_node_child_process
 - transformESNext
 - interface
 - src/preferences.rs
@@ -463,7 +463,7 @@
 - analyzeTokenTypes
 - ml
 - DownloadWork
-- parseFunctionExpression
+- visitNode3
 - artist-cover-color.test.ts
 - REGRESSION.md — Module Regression Ledger
 - 0001_accounts.sql
@@ -471,76 +471,76 @@
 - REGRESSION.md — Module Regression Ledger
 - "node_modules/ajv/dist/compile/validate/index.js"
 - client/package.json
-- transformECMAScriptModule
+- IZOKQ2GT.js
 - assertSafeDirectory
-- createPrinter
+- writeCommentRange
 - createSyntacticTypeNodeBuilder
 - YAYTP6L5.js
-- getSynthesizedDeepClone
+- transformCallbackArgument
 - .attrs
 - external.mjs
 - import-cycle.mjs
 - .work
-- bc
-- kl
+- ge
+- en
 - re
 - createIdentifier
 - flattenDestructuringBinding
 - install-termux.sh
-- worker/artwork.rs
+- change-question.mjs
 - visual-check-run.mjs
 - extendRange
-- parseJsonText2
-- module.mjs
-- LayoutPolicy
+- createEmitBinaryExpression
+- Runtime
+- src/layout.rs
 - service/tests.rs
-- emitSignatureAndBody
-- listening.rs
+- stats.rs
+- ContextKind
 - inferTypeFromReferences
 - writeLine
 - admin_jobs.rs
 - DiscoveryAlbum
-- createBinder
+- bind
 - authoring-contract.md
 - checkForUpdate
 - StorageAudioTransport.kt
 - outbox
 - addAntecedent
 - C
-- lyrics/cache.rs
+- analyzeFile
 - android-smoke-test.sh
 - EJ5KOXYD.js
-- concentration.mjs
-- src/lyrics/upload.rs
-- username_change.rs
+- createSourceMapGenerator
+- TrackDownloadButton.vue
+- embedding_setup.rs
 - excalidrawScene
-- rh
-- album_admin.rs
+- recommendation_settings/model.rs
+- java/projects.mjs
 - createWatchFactoryHostUsingWatchEvents
 - validate164
 - page
 - ambient-background.spec.ts
-- catalog.ts
+- showFinding
 - lyrics/provider.rs
 - HttpReply
 - SourceBindings.java
 - lifecycle.rs
 - createSourceMapGenerator
 - resolveSourceCalls
-- metadata_cache.rs
+- isLineBreak
 - xc
 - nodeIsSynthesized
-- AnalysisError
+- isIgnorableParen
 - openai.rs
 - validate28
 - rust/src/main.rs
 - tokenMatcher
-- layoutBoard
+- getEncodedSyntacticClassifications
 - .open
 - catalog_external_ids
 - createDynamicPriorityPollingWatchFile
-- with
-- internal-leak.mjs
+- checks.yml
+- collection_reads.rs
 - 0073_recommendation_tags.sql
 - validateArchitectureDeltaHtml
 - story.js
@@ -550,12 +550,12 @@
 - Lc
 - update-notice.mjs
 - createWriter
-- recording_admin.rs
+- listening/projection.rs
 - yc
 - "node_modules/@xmldom/xmldom/lib/sax.js"
-- listening_events
+- listening/daily.rs
 - Code Analysis Quick Start
-- createNodeFactory
+- createCallBinding
 - newState
 - augmentTokenTypes
 - code-analysis/README.md
@@ -563,11 +563,11 @@
 - formatControlFlowGraph
 - validatePortablePath
 - update
-- batch
+- asEmbeddedStatement
 - "node_modules/fast-uri/lib/utils.js"
 - 0033_admin_backups.sql
 - getDirectoryPath
-- inspectNativePrimaryLabels
+- updateConstructorTypeNode1
 - Request
 - lookAheadSequenceFromAlternatives
 - "node_modules/ajv/dist/core.js"
@@ -577,14 +577,14 @@
 - fe
 - "node_modules/fast-uri/index.js"
 - playback_attempts
-- containsNarrowableReference
+- createExportDeclaration
 - models.mjs
-- evidence.rs
+- external/tests.rs
 - 0135_artist_identity_groups.sql
 - "node_modules/ajv/dist/compile/util.js"
-- check-file-length.py
+- run
 - Authoring defaults
-- managed_audio
+- cached_entities
 - Browse
 - ActiveAccount
 - ErrorExpressionCategory
@@ -592,9 +592,9 @@
 - "node_modules/ajv-formats/dist/formats.js"
 - build-arm64.sh
 - Authoring contract
-- write
+- fail
 - Server
-- dynamicRef
+- browser-check.mjs
 - 0085_background_artwork_queue_metadata.sql
 - "node_modules/ajv/dist/vocabularies/code.js"
 - UI_GUIDELINES.md
@@ -602,21 +602,21 @@
 - recording_sources
 - constructor
 - External diagnostics (C7)
-- serialize
+- transformECMAScriptModule
 - "node_modules/ajv/dist/compile/validate/keyword.js"
 - getSymbolWalker
 - UKSIWDDN.js
 - metadata_enrichment
 - Локальный деплой Server и Storage на Android ARM64
-- lyrics/timing.rs
+- stage-rows.mjs
 - stateNumericHex
-- copy_report_enabled
+- ai/tests.rs
 - compilerOptions
 - "node_modules/ajv/dist/compile/validate/dataType.js"
-- Phase
+- listening_recent.rs
 - archify/package.json
 - scenarios.mjs
-- scheduler/backup.rs
+- library/local_audio_scan.rs
 - localize.ts
 - "node_modules/ajv/dist/compile/codegen/code.js"
 - "node_modules/ajv/dist/compile/codegen/index.js"
@@ -638,7 +638,7 @@
 - "node_modules/@xmldom/xmldom/lib/dom-parser.js"
 - MeowWave Mobile
 - Mode placement
-- 0104_local_catalog_identity.sql
+- storage_coordination/inventory.rs
 - performLookahead
 - Workflow Renderer
 - Локальное хранение и очистка MeowWave
@@ -651,7 +651,7 @@
 - readReviewMarkup
 - Repository-backed authoring
 - Viewer Runtime reference
-- 0166_storage_online_cache.sql
+- concentration.mjs
 - Kotlin source analysis
 - Rust call evidence against pinned rust-analyzer tests
 - Lifecycle Renderer
@@ -662,7 +662,7 @@
 - Python source analyzer
 - getMapping
 - 0068_remove_hitmoz.sql
-- BootstrapError
+- rules
 - prepare
 - PR review authoring
 - Sequence Renderer
@@ -670,7 +670,7 @@
 - Class and Interface Renderer
 - _peekToken
 - 真实 TypeScript 项目验收：ts-pattern
-- Write
+- url_safe_no_pad
 - "node_modules/@xmldom/xmldom/lib/errors.js"
 - "node_modules/@xmldom/xmldom/lib/grammar.js"
 - createBaseNodeFactory
@@ -678,7 +678,7 @@
 - Аудиодвижок MeowWave
 - Data Flow Renderer
 - Матрица требований MeowWave
-- commands.rs
+- boundaryDiagram
 - Hierarchy and Tree Renderer
 - verification.js
 - buildAmbiguityError
@@ -687,9 +687,9 @@
 - "node_modules/ajv/dist/compile/validate/subschema.js"
 - "node_modules/ajv/dist/vocabularies/validation/required.js"
 - "node_modules/ajv/dist/vocabularies/validation/uniqueItems.js"
-- .recording
+- getLineStartPositionForPosition
 - catalog_external_ids
-- scheduler/radio.rs
+- Claimed
 - story-audio.js
 - TypeScript / VS Code 对照台账
 - Мобильный интерфейс MeowWave — Ambient Glass
@@ -703,7 +703,7 @@
 - createModuleSpecifierCache
 - META-00 — аудит каталога, загрузок и совместимости
 - delivery-update-child.mjs
-- server
+- createRecoveryBoundary
 - DATABASE_CLIENT.md
 - playback/tests.rs
 - has
@@ -715,15 +715,15 @@
 - "node_modules/ajv/dist/vocabularies/validation/enum.js"
 - _traverse
 - toFastProperties
-- emitJSDocComment
+- createPrinter
 - useAndroidCustomBackground.ts
 - createBindBinaryExpressionFlow
 - MeowWave Server
 - artist_groups/tests.rs
-- monochrome_auth.rs
-- lyrics/library.rs
+- ambient_background.rs
+- username_change.rs
 - Подключение Android по QR (новое устройство)
-- createCallBinding
+- createLiteralLikeNode
 - artwork_cache
 - План реализации каталога, обложек и общего Storage
 - sync/rows.rs
@@ -923,10 +923,10 @@
 - prepare-termux.sh
 - playback_journal
 - setup-wsl.sh
-- _parseExpression
+- getReferencedFiles
 - Архитектурные решения MeowWave
 - createBaseDeclaration
-- cache/managed.rs
+- target.rs
 - 0074_verified_discovery_recording_pairs.sql
 - 0059_hitmos_sources.sql
 - Синхронизация MeowWave
@@ -939,7 +939,7 @@
 - 0029_external_playlist_intents.sql
 - 0060_local_file_queue.sql
 - 0072_storage_audio_sync.sql
-- populateSymbols
+- album_admin.rs
 - Статистика прослушиваний MeowWave
 - Радиостанции MeowWave
 - 0140_artist_discography_snapshots.sql
@@ -961,22 +961,52 @@
 - 0156_server_identity.sql
 - 0159_storage_playback_priority.sql
 - План реализации MeowWave
-- test-graphify-refresh.sh
-- verified_catalog_sources
-- audio_assets
-- on
-- netease_artwork.rs
-- ai-file-import.spec.ts
-- profile-directory-settings.spec.ts
+- decide
+- function.mjs
+- createCheckBinaryExpression
+- compilerOptions
+- Kind
+- with
+- internal-leak.mjs
+- ai_admin.rs
 - getCurrentLocation
-- audit_log
-- bandcamp_artwork.rs
-- android-prepare-release-upgrade.sh script
+- recording_admin.rs
+- projection_keys/release_projection.rs
+- listening_events
 - Archify JSON IR Schemas
-- history_tests.rs
+- scheduler/aggregate.rs
+- tests/radio.rs
+- listening.rs
+- import_choice.rs
+- performance.rs
+- isNarrowableReference
+- handleDtsMayChangeOfReferencingExportOfAffectedFile
+- Edit
 - Execution Waterfall Renderer
+- pipelineEmit
 - artwork_upload_cycle
+- 0104_local_catalog_identity.sql
 - Аудит готовности рекомендаций (20)
+- 0166_storage_online_cache.sql
+- calendars.rs
+- server
+- _parseExpression
+- parseComparator
+- parenthesizeExpressionForNoAsi
+- planUnderpasses
+- test-graphify-refresh.sh
+- mergeLexicalEnvironment
+- verified_catalog_sources
+- Origin
+- audio_assets
+- tests/staging.rs
+- on
+- captureReading
+- createQueue
+- device-pairing.spec.ts
+- RowFlag
+- audit_log
+- android-prepare-release-upgrade.sh script
 
 ## God Nodes (most connected - your core abstractions)
 1. `"node_modules/typescript/lib/typescript.js"()` - 5009 edges
@@ -987,7 +1017,7 @@
 6. `AuthError` - 442 edges
 7. `isIdentifier()` - 388 edges
 8. `createPrinter()` - 372 edges
-9. `AudioError` - 357 edges
+9. `AudioError` - 354 edges
 10. `some()` - 288 edges
 
 ## Surprising Connections (you probably didn't know these)
@@ -995,12 +1025,12 @@
   docs/TESTING.md → .agents/skills/archify/bin/investigation/inventory.mjs
 - `Android: один нативный владелец (ANDROID-03)` --references--> `PlaybackService`  [INFERRED]
   docs/AUDIO_ENGINE.md → apps/client/src-tauri/gen/android/app/src/main/java/app/meowwave/client/PlaybackService.kt
+- `Граница платформенного адаптера` --references--> `PlatformAdapter`  [INFERRED]
+  docs/SHARED_CLIENT.md → apps/client/src/shared/platform/runtime.ts
 - `Граница контроллера и нативного движка` --references--> `PlaybackTransport`  [INFERRED]
   docs/AUDIO_ENGINE.md → apps/client/src/shared/platform/services.ts
 - `Ambient Glass — новые макеты загрузок и настроек` --references--> `zip()`  [INFERRED]
   docs/UI_DESKTOP.md → .agents/skills/archify/story/story-pptx.mjs
-- `Мобильный интерфейс MeowWave — Ambient Glass` --references--> `zip()`  [INFERRED]
-  docs/UI_MOBILE.md → .agents/skills/archify/story/story-pptx.mjs
 
 ## Import Cycles
 - 1-file cycle: `apps/client/src-tauri/src/downloads/local_file.rs -> apps/client/src-tauri/src/downloads/local_file.rs`
@@ -1024,11 +1054,11 @@
 - 2-file cycle: `apps/server/src/database.rs -> apps/server/src/lib.rs -> apps/server/src/database.rs`
 - 2-file cycle: `apps/client/src-tauri/src/audio.rs -> apps/client/src-tauri/src/audio/windows.rs -> apps/client/src-tauri/src/audio.rs`
 
-## Communities (1049 total, 343 thin omitted)
+## Communities (1080 total, 338 thin omitted)
 
 ### Community 0 - "user_id"
-Cohesion: 0.06
-Nodes (97): android_personal_radio_is_fixed_and_cached_reads_do_not_contact_server(), catalog_candidates_do_not_require_downloads(), restart_restore_preserves_a_fixed_station_and_its_saved_playlist(), acoustic_copy_survives_series_retirement(), collection_list_uses_latest_but_preserves_original_direct_snapshot(), collections_are_published_once_and_paginated(), confirmed_year_only_releases_join_decade_but_not_weekly_releases(), daily_mix_and_weekly_snapshots_ignore_catalog_and_config_changes() (+89 more)
+Cohesion: 0.05
+Nodes (102): android_personal_radio_is_fixed_and_cached_reads_do_not_contact_server(), change_password(), PasswordChange, catalog_candidates_do_not_require_downloads(), playlist_order(), post(), restart_restore_preserves_a_fixed_station_and_its_saved_playlist(), sync_epoch() (+94 more)
 
 ### Community 1 - "Java source analysis"
 Cohesion: 0.29
@@ -1036,199 +1066,199 @@ Nodes (7): Complexity, Dependencies, Java source analysis, Method invocation sou
 
 ### Community 2 - ""node_modules/typescript/lib/typescript.js""
 Cohesion: 0.00
-Nodes (934): kind(), "node_modules/typescript/lib/typescript.js"(), accessKind(), accessPrivateIdentifier(), addCodeAction(), addDefiniteAssignmentAssertion(), addInitializer(), addInternalEmitFlags() (+926 more)
+Nodes (2114): indent(), "node_modules/typescript/lib/typescript.js"(), addClassStaticThisReferences(), addCodeAction(), addCommonjsExport(), addConstructorReferences(), addDeclaration(), addDefiniteAssignmentAssertion() (+2106 more)
 
-### Community 3 - "getSymbolOfDeclaration"
+### Community 3 - "handleDirectImports"
+Cohesion: 0.19
+Nodes (22): createImportTracker(), forEachImport(), forEachPossibleImportOrExportStatement(), getContainingModuleSymbol(), getDirectImportsMap(), getImportersForExport(), addIndirectUser(), getDirectImports() (+14 more)
+
+### Community 4 - "isBinaryExpression"
 Cohesion: 0.02
-Nodes (199): assignBindingElementTypes(), canHaveConstantValue(), checkAndReportErrorForResolvingImportAliasToTypeOnlySymbol(), checkExternalModuleExports(), checkJSDocLinkLikeTag(), combineValueAndTypeSymbols(), createLiteralConstValue(), getSymbolChain() (+191 more)
-
-### Community 4 - "isIdentifier"
-Cohesion: 0.01
-Nodes (633): addChildrenRecursively(), addConvertToAsyncFunctionDiagnostics(), addDeclaration(), addExportsInOldFile(), addExportToChanges(), addLeafNode(), addMissingNewOperator(), addNodeWithRecursiveChild() (+625 more)
+Nodes (261): addChildrenRecursively(), addLeafNode(), addNodeWithRecursiveChild(), addNodeWithRecursiveInitializer(), addTrackedEs5Class(), areSameModule(), chainStartsWith(), cleanText() (+253 more)
 
 ### Community 5 - "contains"
 Cohesion: 0.03
-Nodes (206): reference(), addEvolvingArrayElementType(), areTypesComparable(), checkArrayLiteralAssignment(), checkArrayLiteralDestructuringElementAssignment(), isGlobalNaN(), checkDestructuringAssignment(), checkIdentifier() (+198 more)
+Nodes (197): reference(), accessKind(), appendIfUnique(), checkCircularity(), bindVariableDeclarationOrBindingElement(), addEvolvingArrayElementType(), addNamedUnions(), addTypesToUnion() (+189 more)
 
 ### Community 6 - "pipeline.rs"
 Cohesion: 0.01
-Nodes (269): AudioFeatures, MIN_COSINE, MIN_TRACKS, a_label_needs_two_thirds_of_all_tracks_and_independent_artists(), Evidence, Mix, strong_support(), refresh() (+261 more)
+Nodes (208): Bucket, Limiter, Limiter<K>, LoginAttempts, MAX_BUCKETS, AudioFeatures, MIN_COSINE, MIN_TRACKS (+200 more)
 
 ### Community 7 - "music.rs"
 Cohesion: 0.05
-Nodes (35): check_admission(), check_music_source(), an_empty_response_expires_before_a_successful_search(), AUDIO_LIMIT, AUDIO_TTL, Cache, Cache<K, V>, DiscoveryCache (+27 more)
+Nodes (36): check_admission(), check_music_source(), an_empty_response_expires_before_a_successful_search(), AUDIO_LIMIT, AUDIO_TTL, Cache, Cache<K, V>, DiscoveryCache (+28 more)
 
-### Community 8 - "find"
+### Community 8 - "isIdentifier"
 Cohesion: 0.01
-Nodes (520): addImplementationReferences(), addIfImplementation(), addMissingMemberInJs(), visitNode3(), addObjectLiteralProperties(), addSyntheticLeadingComment(), addUndefinedToOptionalProperty(), areSameModule() (+512 more)
+Nodes (869): addConvertToAsyncFunctionDiagnostics(), addNewNodeForMemberSymbol(), createDeclarationName(), createModifiers(), createName(), shouldAddOverrideKeyword(), addRelatedInfo(), addSyntheticLeadingComment() (+861 more)
 
 ### Community 9 - "deps.cjs"
 Cohesion: 0.00
 Nodes (18): attemptInRepetitionRecovery(), baseClone(), baseFlatten(), cc(), createDFACache(), getKeyForAutomaticLookahead(), getSkipValidations(), initATNSimulator() (+10 more)
 
-### Community 10 - "Catalog"
-Cohesion: 0.02
-Nodes (119): remember(), album_card(), artist_artwork(), public(), ArtworkService, authorize(), artist(), fetch() (+111 more)
+### Community 10 - "storage_coordination/background_artwork.rs"
+Cohesion: 0.08
+Nodes (35): check_target(), Choice, BandcampArtist, CaaEdition, CaaGroup, DeezerArtist, DeezerEdition, MonochromeArtist (+27 more)
 
 ### Community 11 - "library/recommendations.rs"
-Cohesion: 0.05
-Nodes (42): Action, ArtistFeedback, Collections, Feedback, ImportDiscoveryArtist, Items, ListeningCollections, Next (+34 more)
+Cohesion: 0.04
+Nodes (46): MIGRATION_GATE, migrations_current(), open_current(), profile_key(), Action, ArtistFeedback, Collections, Feedback (+38 more)
 
 ### Community 12 - "ImportConfirmation.vue"
-Cohesion: 0.02
-Nodes (226): yandexItems(), ImportMetadataSource, queryImportMetadata(), readImportMetadataConfig(), cancelYandexLogin(), confirmImport(), connectYandex(), disconnectYandex() (+218 more)
+Cohesion: 0.03
+Nodes (162): importMetadataPlan(), ImportMetadataSource, queryImportMetadata(), readImportMetadataConfig(), confirmImport(), ImportConfirmation, ImportConfirmResult, ImportItemInput (+154 more)
 
 ### Community 13 - "visitNodes2"
 Cohesion: 0.06
-Nodes (101): childIsDecorated(), classHasDeclaredOrExplicitlyAssignedName(), classHasExplicitlyAssignedName(), createAccessorPropertyBackingField(), findSuperStatementIndexPath(), getSourceMapRange(), isAmbientPropertyDeclaration(), isAnonymousFunctionDefinition() (+93 more)
+Nodes (108): createAccessorPropertyBackingField(), rewriteModuleSpecifier2(), findSuperStatementIndexPath(), findSuperStatementIndexPathWorker(), getSourceMapRange(), isInitializedProperty(), isNamedEvaluation(), isStaticModifier() (+100 more)
 
 ### Community 14 - ".run"
-Cohesion: 0.12
-Nodes (4): AccountProjection, ProjectionOutbox, ProjectionPlaylist, Local
+Cohesion: 0.10
+Nodes (5): AccountProjection, PersonalCache, ProjectionOutbox, ProjectionPlaylist, Local
 
 ### Community 15 - "ui/index.ts"
 Cohesion: 0.01
-Nodes (528): updateLibrary, open, { t }, { t }, busy, choosing, modal, playlist (+520 more)
+Nodes (495): invoke(), useAlbumDownloadQueue(), label, props, { t }, busy, choosing, modal (+487 more)
 
 ### Community 16 - "now_ms"
 Cohesion: 0.01
-Nodes (200): AccountStatus, Active, Blocked, AccountUpdate, DeviceRow, list_devices(), revoke_device(), hash_password() (+192 more)
+Nodes (188): AccountStatus, Active, Blocked, AccountUpdate, DeviceRow, list_devices(), revoke_device(), hash_password() (+180 more)
 
 ### Community 17 - "profile.rs"
-Cohesion: 0.04
-Nodes (37): Background, auth_outcome(), battery_saver(), coalesced_wake(), idle_period(), Local, log(), offer() (+29 more)
+Cohesion: 0.03
+Nodes (52): Background, auth_outcome(), battery_saver(), coalesced_wake(), idle_period(), Local, log(), offer() (+44 more)
 
 ### Community 18 - "src/imports.rs"
 Cohesion: 0.03
 Nodes (57): resolve_track(), confirm(), link(), publish(), ConfirmInput, ConfirmResult, Counts, hex_digest() (+49 more)
 
 ### Community 19 - "collection.rs"
-Cohesion: 0.04
-Nodes (65): iso_time(), apply(), Collection, Album, Artist, Collections, list(), list_albums() (+57 more)
+Cohesion: 0.05
+Nodes (49): iso_time(), apply(), Collection, Album, Artist, Collections, list(), list_albums() (+41 more)
 
 ### Community 20 - "toPath"
-Cohesion: 0.03
-Nodes (99): arrayIsEqualTo(), compareDataObjects(), compilerOptionValueToString(), toPathInBuildInfoDirectory(), createCacheWithRedirects(), getMapOfCacheRedirects(), getOrCreateMap(), getOrCreateMapOfCacheRedirects() (+91 more)
+Cohesion: 0.04
+Nodes (77): toPathInBuildInfoDirectory(), createCacheWithRedirects(), getMapOfCacheRedirects(), getOrCreateMap(), getOrCreateMapOfCacheRedirects(), getRedirectsCacheKey(), update(), createDocumentRegistry() (+69 more)
 
-### Community 21 - "error2"
-Cohesion: 0.02
-Nodes (387): addRelatedInfo(), canHaveIllegalModifiers(), canHaveIllegalTypeParameters(), classElementOrClassElementParameterIsDecorated(), clear(), containsGlobalScopeAugmentation(), containsParseError(), bindJSDocImports() (+379 more)
+### Community 21 - "getSymbolOfNameOrPropertyAccessExpression"
+Cohesion: 0.04
+Nodes (89): canHaveIllegalTypeParameters(), copyComments(), createNameResolver(), getIsDeferredContext(), isSelfReferenceLocation(), isTypeParameterSymbolDeclaredInContainer(), resolveNameHelper(), useOuterVariableScopeInParameter() (+81 more)
 
 ### Community 22 - "platform/index.ts"
 Cohesion: 0.01
-Nodes (419): timer(), conflicts, emit, failed, load(), props, resolve(), resolving (+411 more)
+Nodes (389): createContext(), resolve(), AccountSession, errors, useAccountSession(), connect(), loadProfile(), logout() (+381 more)
 
 ### Community 23 - "visitNodes2"
-Cohesion: 0.05
-Nodes (131): addRange(), classOrConstructorParameterIsDecorated(), insertStatementsAfterStandardPrologue(), isBindingName(), isJsxTagNameExpression(), isModifier(), isModifierLike(), isNamedExportBindings() (+123 more)
+Cohesion: 0.04
+Nodes (139): addRange(), addSyntheticTrailingComment(), visitNodesWithoutCopyingPositions(), getPreEmitDiagnostics(), getSyntheticTrailingComments(), insertStatementsAfterCustomPrologue(), insertStatementsAfterPrologue(), insertStatementsAfterStandardPrologue() (+131 more)
 
-### Community 24 - "seal"
-Cohesion: 0.03
-Nodes (67): collection_json(), CollectionRow, collections_attempt(), CollectionTrackRow, list_collection_items(), list_collections(), save_collection(), save_radio() (+59 more)
+### Community 24 - "AuthFailure"
+Cohesion: 0.02
+Nodes (178): AuthFailure, AccountBlocked, AccountDeleted, ArtistNotFound, BackupNotFound, BackupNotRestorable, Conflict, Credentials (+170 more)
 
 ### Community 25 - "playback-queue/index.ts"
-Cohesion: 0.01
-Nodes (276): trackAlbumDestination(), catalogPlaybackSelection(), createCredits(), known(), label(), load(), key, provideDiscoveryCredits() (+268 more)
+Cohesion: 0.02
+Nodes (184): createCredits(), known(), label(), load(), key, provideDiscoveryCredits(), useDiscoveryCredits(), useVisibleDiscoveryCredits() (+176 more)
 
 ### Community 26 - "Token"
-Cohesion: 0.05
-Nodes (125): canFollowContextualOfKeyword(), canFollowExportModifier(), canFollowGetOrSetKeyword(), canFollowModifier(), canFollowTypeArgumentsInExpression(), canParseSemicolon(), inYieldContext(), isAwaitExpression2() (+117 more)
+Cohesion: 0.02
+Nodes (491): fileName(), abortParsingListOrMoveToNextToken(), allowConditionalTypesAnd(), allowInAnd(), attachFileToDiagnostic(), attachFileToDiagnostics(), canFollowContextualOfKeyword(), canFollowExportModifier() (+483 more)
 
 ### Community 27 - "library/catalog.rs"
 Cohesion: 0.02
-Nodes (136): Artist, ArtistAdminRequest, Archive, ConfirmExactLink, Create, Duplicates, PreviewArchive, PreviewExactLink (+128 more)
+Nodes (113): Artist, ArtistAdminRequest, Archive, ConfirmExactLink, Create, Duplicates, PreviewArchive, PreviewExactLink (+105 more)
 
-### Community 28 - "createCompletionEntry"
+### Community 28 - "isVariableDeclaration"
 Cohesion: 0.02
-Nodes (157): addEs6Export(), canHaveDecorators(), canUsePropertyAccess(), charactersFuzzyMatchInString(), compareChildren(), compareCompletionEntries(), compareStringsCaseSensitiveUI(), compareTextSpans() (+149 more)
+Nodes (179): outputMethod(), addUndefinedToOptionalProperty(), annotate(), annotateJSDocParameters(), annotateJSDocThis(), annotateParameters(), annotateSetAccessor(), annotateThis() (+171 more)
 
 ### Community 29 - "recordings"
 Cohesion: 0.04
 Nodes (97): artists, artists_sort_idx, names, recording_credits, recording_credits_artist_idx, recordings, recordings_merge_idx, recordings_recent_idx (+89 more)
 
-### Community 30 - "profile_path"
-Cohesion: 0.02
-Nodes (122): DownloadObservation, DownloadPlacement, enqueue(), enqueue_report(), FileState, Available, Missing, Removed (+114 more)
+### Community 30 - "AuthError"
+Cohesion: 0.01
+Nodes (226): AuthError, AccountBlocked, AccountDeleted, ArtistNotFound, AuthAlreadyConnected, AuthForbidden, AuthInvalidCredentials, AuthReauthRequired (+218 more)
 
-### Community 31 - "getTypeOfSymbol"
-Cohesion: 0.02
-Nodes (279): createDeclarationName(), checkFixedAssignableTo(), rehydrateCachedInfo(), createSymbolTable(), addDeclarationToLateBoundSymbol(), addInheritedMembers(), addIntraExpressionInferenceSite(), addOptionality() (+271 more)
+### Community 31 - "AndroidMobileShell.vue"
+Cohesion: 0.01
+Nodes (319): timer(), androidCurrentLine(), androidLrc(), AndroidLrcLine, collectionContext(), personalOperationId(), personalTracks(), formats (+311 more)
 
 ### Community 32 - "catalog_embeddings.rs"
 Cohesion: 0.12
 Nodes (34): AURORA, author_id(), CANDIDATE_MODEL_ID, COMET, COMET_DUP, component(), contributor(), DISABLED_MODEL_ID (+26 more)
 
 ### Community 33 - "json"
-Cohesion: 0.06
-Nodes (88): auth_router(), change_password(), PasswordChange, DesiredState, ItemEdit, Insert, Move, Remove (+80 more)
+Cohesion: 0.07
+Nodes (80): auth_router(), event(), availability_reports_are_private_device_scoped_and_retry_safe(), availability_snapshot_recovers_each_device_and_resumes_ordered_pull(), denied_download_artwork_does_not_prevent_a_later_plain_availability_report(), download_observation_records_exact_source_without_authorizing_storage(), android_storage_is_read_only_without_population_or_upload_intents(), explicit_audio_and_device_opt_in_survive_replay_without_conflating_reasons() (+72 more)
 
-### Community 34 - "getUnionType"
-Cohesion: 0.02
-Nodes (268): arrayOf(), countWhere(), appendIndexInfo(), appendTypeMapping(), applyStringMapping(), applyTemplateStringMapping(), areTypeParametersIdentical(), checkCrossProductUnion() (+260 more)
+### Community 34 - "decisions.rs"
+Cohesion: 0.11
+Nodes (24): album_facts(), ALBUM_SYSTEM, artist_cohort(), ARTIST_SYSTEM, cohort_options(), cohort_options_exclude_namesakes_and_ineligible_profiles(), COHORT_SYSTEM, CohortDecision (+16 more)
 
 ### Community 35 - "visitEachChild"
-Cohesion: 0.05
-Nodes (138): addEmitFlags(), createAccessorPropertyGetRedirector(), createAccessorPropertySetRedirector(), createPrivateInstanceFieldInitializer(), createPrivateInstanceMethodInitializer(), createPrivateStaticFieldInitializer(), rewriteModuleSpecifier2(), expandPreOrPostfixIncrementOrDecrementExpression() (+130 more)
+Cohesion: 0.04
+Nodes (141): accessPrivateIdentifier(), addEmitFlags(), createAccessorPropertyGetRedirector(), createAccessorPropertySetRedirector(), createExternalHelpersImportDeclarationIfNeeded(), createPrivateInstanceFieldInitializer(), createPrivateInstanceMethodInitializer(), createPrivateStaticFieldInitializer() (+133 more)
 
 ### Community 36 - "metadata/khinsider.rs"
-Cohesion: 0.06
+Cohesion: 0.07
 Nodes (41): avoids_fabricated_artist_identity_and_respects_separate_artwork_policy(), failure(), Khinsider, PageFixture, project(), release(), track(), BrowserlessCatalog (+33 more)
 
 ### Community 37 - "header"
 Cohesion: 0.04
-Nodes (55): bootstrap_admin(), android_get_is_private_authenticated_bounded_and_read_only(), get(), NOW, phases(), projection_uses_owner_scope_real_status_and_current_generation(), recording(), seed() (+47 more)
+Nodes (49): bootstrap_admin(), android_get_is_private_authenticated_bounded_and_read_only(), get(), NOW, phases(), projection_uses_owner_scope_real_status_and_current_generation(), recording(), seed() (+41 more)
 
 ### Community 38 - "createRouter"
 Cohesion: 0.04
-Nodes (165): sideFor(), chevronArrowhead(), anchor(), automaticPortSpread(), chosenSide(), defaultFromSide(), defaultToSide(), joinRoutePoints() (+157 more)
+Nodes (167): chevronArrowhead(), collectLabelRouteClearance(), forwardCollinearAnalysisSegments(), joinRoutePoints(), labelPoint(), polylineBendContacts(), relationshipIdentity(), reversedEntryOverlaps() (+159 more)
 
 ### Community 39 - "DownloadsPanel.vue"
-Cohesion: 0.01
-Nodes (381): AccountSession, errors, useAccountSession(), connect(), loadProfile(), logout(), renameUsername(), showError() (+373 more)
+Cohesion: 0.02
+Nodes (120): albumQueueKey, CollectionRequest, failedDiscoverySources(), Job, jobId(), provideAlbumDownloadQueue(), cancelAll(), canChooseManualSource() (+112 more)
 
 ### Community 40 - "createProgram"
-Cohesion: 0.01
-Nodes (297): options(), bindSourceFile(), canHaveIllegalDecorators(), canWatchAffectedPackageJsonOrNodeModulesOfAtTypes(), canWatchAffectingLocation(), canWatchAtTypes(), canWatchDirectoryOrFile(), canWatchDirectoryOrFilePath() (+289 more)
+Cohesion: 0.03
+Nodes (166): options(), arrayIsEqualTo(), bindSourceFile(), compareDataObjects(), createCreateProgramOptions(), createDiagnosticForRange(), createGetSourceFile(), createModeAwareCache() (+158 more)
 
 ### Community 41 - "getSymbolDisplayPartsDocumentationAndSymbolKindWorker"
-Cohesion: 0.03
-Nodes (122): addConstructorReferences(), argumentStartsOnSameLineAsPreviousArgument(), climbPastPropertyAccess(), climbPastPropertyOrElementAccess(), convertEntryToCallSite(), createJSSignatureHelpItems(), createQueue(), dequeue() (+114 more)
+Cohesion: 0.05
+Nodes (84): buildLinkParts(), createSignatureHelpParameterForParameter(), createSignatureHelpParameterForTypeParameter(), getSymbolsInScope(), copyLocallyVisibleExportSymbols(), copySymbol(), copySymbols(), populateSymbols() (+76 more)
 
 ### Community 42 - "recommendation_admin.rs"
 Cohesion: 0.21
 Nodes (12): JobAction, Cancel, Enqueue, History, List, Retry, Tuning, LIMIT (+4 more)
 
-### Community 43 - "dataflow-compiler.mjs"
-Cohesion: 0.02
-Nodes (287): pinnedClassLabelsPreserved(), improveClassCorridors(), routeForPinnedLabel(), clearCrowdedTracks(), improve(), occupied(), orderedArrivals(), outerRuns() (+279 more)
+### Community 43 - "ordered-lanes.mjs"
+Cohesion: 0.18
+Nodes (22): compactRowTops(), crossedFan(), alignLanePorts(), assignRanks(), align(), compact(), centeredGrid(), centerThroughPorts() (+14 more)
 
 ### Community 44 - "RecommendationCollectionPage.vue"
 Cohesion: 0.01
-Nodes (259): load(), loadStations(), acousticPresentation(), Translate, validNames(), CollectionSnapshot, readCollectionSnapshot(), SnapshotKind (+251 more)
+Nodes (260): load(), ContextItem, acousticPresentation(), Translate, validNames(), CollectionSnapshot, readCollectionSnapshot(), SnapshotKind (+252 more)
 
-### Community 45 - "length"
+### Community 45 - "isArray"
 Cohesion: 0.03
-Nodes (186): assertDiagnosticLocation(), chainDiagnosticMessages(), createDiagnosticForNodeArray(), createDiagnosticForNodeArrayFromMessageChain(), createDiagnosticForNodeFromMessageChain(), createDiagnosticMessageChainFromDiagnostic(), createFileDiagnosticFromMessageChain(), allTypesAssignableToKind() (+178 more)
+Nodes (110): assign(), buildOverload(), clone(), cloneCompilerOptions(), combineProjectOutput(), compilerOptionValueToString(), convertCompileOnSaveOptionFromJson(), convertCompilerOptions() (+102 more)
 
 ### Community 46 - "serialize"
-Cohesion: 0.06
-Nodes (39): Check, native_path(), prepare(), process(), run(), storage_error(), Job, MAX_ROW_BYTES (+31 more)
+Cohesion: 0.04
+Nodes (40): process(), run(), AssetEvidence, assets(), digest_evidence_requires_size_and_returns_only_bounded_profile_metadata(), Job, MAX_ROW_BYTES, MAX_SPOOL_BYTES (+32 more)
 
 ### Community 47 - "open_database"
 Cohesion: 0.05
-Nodes (44): main(), fixed_radio_migration_preserves_legacy_station_stream_and_queue(), generation_migration_preserves_existing_runs_streams_and_receipts(), MIGRATIONS, open_database(), sqlite_options(), storage_priority_migration_maps_legacy_values_onto_the_unified_scale(), bandcamp_upgrade_keeps_sources_observations_and_samples_without_granting_downloads() (+36 more)
+Nodes (52): main(), fixed_radio_migration_preserves_legacy_station_stream_and_queue(), generation_migration_preserves_existing_runs_streams_and_receipts(), MIGRATIONS, open_database(), sqlite_options(), storage_priority_migration_maps_legacy_values_onto_the_unified_scale(), health_router() (+44 more)
 
 ### Community 48 - "DiscoveryResults.vue"
-Cohesion: 0.02
-Nodes (178): artistProvider(), artistSources(), discoveryArtistDestination(), discoveryDownloadState(), findDiscoveryDownload(), exactRecordingQuery(), explicitRecordingQuery(), identity() (+170 more)
+Cohesion: 0.01
+Nodes (228): catalogPlaybackSelection(), catalogPlaybackTracks(), downloadDiscoveryId(), downloadedAlbum(), trackMenuTarget(), artistProvider(), artistSources(), discoveryArtistDestination() (+220 more)
 
 ### Community 49 - "yandex/provider.rs"
 Cohesion: 0.06
 Nodes (59): crypt(), load(), MAX_TRACKS, Owner, api(), API, body(), Collection (+51 more)
 
 ### Community 50 - "vitest"
-Cohesion: 0.03
-Nodes (99): createAppI18n(), DiscoveryResult, DiscoveryTrack, DownloadStatus, QueuedDownload, createWindowChrome(), refresh(), run() (+91 more)
+Cohesion: 0.04
+Nodes (86): invoke(), createAppI18n(), DiscoveryResult, DiscoveryTrack, QueuedDownload, album, artist, catalog (+78 more)
 
 ### Community 51 - "Pt"
 Cohesion: 0.08
@@ -1239,44 +1269,44 @@ Cohesion: 0.08
 Nodes (25): runs-on, timeout-minutes, runs-on, timeout-minutes, runs-on, timeout-minutes, runs-on, timeout-minutes (+17 more)
 
 ### Community 53 - "transformGenerators"
-Cohesion: 0.06
-Nodes (132): getInitializedVariables(), getInstructionName(), isStatement(), transformGenerators(), appendLabel(), beginBlock(), beginCatchBlock(), beginExceptionBlock() (+124 more)
+Cohesion: 0.07
+Nodes (117): getInitializedVariables(), isBlockStatement(), isStatement(), transformGenerators(), appendLabel(), beginBlock(), beginCatchBlock(), beginExceptionBlock() (+109 more)
 
-### Community 54 - "now_ms"
-Cohesion: 0.03
-Nodes (94): admin_session(), check_plan(), commit(), Confirmation, confirmation(), counts(), load_plan(), Plan (+86 more)
+### Community 54 - "catalog.ts"
+Cohesion: 0.01
+Nodes (240): artistDestination(), trackAlbumDestination(), createStore(), flush(), refresh(), remember(), resolve(), key (+232 more)
 
 ### Community 55 - "AccountCore"
-Cohesion: 0.14
-Nodes (33): ACCOUNT_GATE, android_auth_cancel(), android_auth_change_password(), android_auth_change_server(), android_auth_claim(), android_auth_devices(), android_auth_login(), android_auth_logout() (+25 more)
+Cohesion: 0.13
+Nodes (38): ACCOUNT_GATE, android_auth_cancel(), android_auth_change_password(), android_auth_change_server(), android_auth_claim(), android_auth_devices(), android_auth_login(), android_auth_logout() (+30 more)
 
-### Community 56 - "geometry.mjs"
-Cohesion: 0.03
-Nodes (193): er(), componentDiagnosticBox(), createArchitectureValidator(), validateScene(), repairLimits, validateGridPlacement(), classRelationshipSceneFits(), detail() (+185 more)
+### Community 56 - "asArray"
+Cohesion: 0.04
+Nodes (184): er(), rectContains(), labelRepairDiagnostics(), componentDiagnosticBox(), createArchitectureValidator(), validateScene(), repairLimits, validateGridPlacement() (+176 more)
 
 ### Community 57 - "rectsOverlap"
-Cohesion: 0.03
-Nodes (265): components(), forRouting(), layout, rectContains(), compileArchitecture(), frameRepairSceneFits(), hasValidFixedLegendLayout(), labelRepairDiagnostics() (+257 more)
+Cohesion: 0.04
+Nodes (226): components(), slideTitleOffRoutes(), forRouting(), layout, frameRepairSceneFits(), refinePlacement(), tryHubTrunks(), verifyLabelAnchorRelease() (+218 more)
 
-### Community 58 - "getNodeLinks"
-Cohesion: 0.05
-Nodes (79): createEvaluator(), evaluate(), evaluateTemplateExpression(), calculateNodeCheckFlagWorker(), checkBlockScopeBindings(), checkChildIdentifiers(), checkChildSuperExpressions(), checkContainingBlockScopeBindingUses() (+71 more)
+### Community 58 - "createDiagnosticForNodeInSourceFile"
+Cohesion: 0.07
+Nodes (43): arrayToMap(), commandLineOptionsToMap(), convertCompilerOptionsFromJson(), convertCompilerOptionsFromJsonWorker(), convertConfigFileToObject(), convertOptionsFromJson(), convertToJson(), convertArrayLiteralExpressionToJson() (+35 more)
 
 ### Community 59 - "workflow-compiler.mjs"
 Cohesion: 0.02
-Nodes (224): clone(), diagnostic(), expandableViewBox(), legacyLayoutProbe(), legacyRequirementProbe(), migrateWorkflowDocument(), requiredViewBoxFrom(), result() (+216 more)
+Nodes (287): clone(), diagnostic(), expandableViewBox(), legacyLayoutProbe(), legacyRequirementProbe(), migrateWorkflowDocument(), requiredViewBoxFrom(), result() (+279 more)
 
 ### Community 60 - "os"
-Cohesion: 0.09
-Nodes (29): restore_fresh(), validate_snapshot(), allowed(), build(), fingerprint(), git(), snapshot(), atomic() (+21 more)
+Cohesion: 0.10
+Nodes (30): restore_fresh(), validate_snapshot(), allowed(), build(), fingerprint(), git(), snapshot(), atomic() (+22 more)
 
 ### Community 61 - "catalog_releases.rs"
 Cohesion: 0.16
 Nodes (20): ARTIST_A, ARTIST_B, archived_releases_disappear_from_artist_release_pages(), artist_and_release_details_follow_the_published_contract(), artist_releases_and_release_recordings_walk_keyset_pages(), cursors_never_cross_entities_or_users(), GROUP_ONE, ids() (+12 more)
 
 ### Community 62 - "DownloadWorkPanel.vue"
-Cohesion: 0.06
-Nodes (56): continueSearch(), LyricsBackfillPlan, NativeLyricsResponse, planLyricsBackfill(), readOfflineLyrics(), resolveLyrics(), ADR-0013, LyricsCachePolicy (+48 more)
+Cohesion: 0.03
+Nodes (99): continueSearch(), LyricsBackfillPlan, NativeLyricsResponse, planLyricsBackfill(), readOfflineLyrics(), resolveLyrics(), ADR-0013, LyricsCachePolicy (+91 more)
 
 ### Community 63 - "investigation-command.mjs"
 Cohesion: 0.03
@@ -1294,49 +1324,49 @@ Nodes (21): admin_creates_an_account_with_a_single_use_temporary_password(), adm
 Cohesion: 0.15
 Nodes (37): adr_identifier(), apply_custom_roles(), check_adr(), check_adr_lifecycle(), check_artifacts(), check_context(), check_derived_history_index(), check_log() (+29 more)
 
-### Community 67 - "finishNode"
-Cohesion: 0.07
-Nodes (116): allowInAnd(), finishNode(), getExpectedCommaDiagnostic(), getNodePos(), hasPrecedingJSDocComment(), inAwaitContext(), isInOrOfKeyword(), makeBinaryExpression() (+108 more)
+### Community 67 - "compileClass"
+Cohesion: 0.05
+Nodes (100): canSearchGrid(), inspectGridRoutes(), pathFor(), compileClass(), addRelationshipRepairs(), attributeText(), attributeTypeText(), automaticGridFits() (+92 more)
 
-### Community 68 - "isClassLike"
-Cohesion: 0.01
-Nodes (339): addClassStaticThisReferences(), addCommonjsExport(), addEnumMemberDeclaration(), addExport(), addExports(), addReference(), addToSeen(), canConvertImportDeclarationForSpecifier() (+331 more)
+### Community 68 - "tryGetModuleNameFromExportsOrImports"
+Cohesion: 0.05
+Nodes (76): combinePathsSafe(), computeModuleSpecifiers(), locationInfo(), countPathComponents(), createPackageJsonImportFilter(), allowsImportingAmbientModule(), allowsImportingSpecifier(), getNodeModuleRootSpecifier() (+68 more)
 
-### Community 69 - "some"
+### Community 69 - "startsWith"
 Cohesion: 0.03
-Nodes (156): concatenateDiagnosticMessageChains(), parenthesizeTypeArguments(), checkIndexConstraintForProperty(), checkPropertyAccessibility(), checkPropertyAccessibilityAtLocation(), checkTypeRelatedTo(), associateRelatedInfo(), captureErrorCalculationState() (+148 more)
+Nodes (129): addDependency(), allKeysStartWithDot(), changeAnyExtension(), changeExtension(), changeFullExtension(), compareModuleSpecifiers(), compareNodeCoreModuleSpecifiers(), comparePaths() (+121 more)
 
 ### Community 70 - "setTextRange"
 Cohesion: 0.03
-Nodes (195): addDefaultValueAssignmentForBindingPattern(), addDefaultValueAssignmentForInitializer(), addDefaultValueAssignmentIfNeeded(), addDefaultValueAssignmentsIfNeeded(), createExpressionForAccessorDeclaration(), createExpressionForJsxElement(), createExpressionForJsxFragment(), createExpressionForMethodDeclaration() (+187 more)
+Nodes (236): addDefaultValueAssignmentForBindingPattern(), addDefaultValueAssignmentForInitializer(), addDefaultValueAssignmentIfNeeded(), addDefaultValueAssignmentsIfNeeded(), addEmitHelpers(), createExpressionForAccessorDeclaration(), createExpressionForMethodDeclaration(), createExpressionForObjectLiteralElementLike() (+228 more)
 
-### Community 71 - "listening_recent.rs"
-Cohesion: 0.31
-Nodes (9): artist_and_liked_contexts_are_ranked_without_attributing_plain_tracks(), collection_views_use_qualified_owned_playback_and_rank_by_frequency(), login(), PASSWORD, protected(), recent_entities_group_playback_contexts_and_page_by_recency(), setup(), sync_push() (+1 more)
+### Community 71 - "restore_apply.rs"
+Cohesion: 0.10
+Nodes (17): event_pending(), offline_playlist_converges_on_two_devices_after_a_lost_receipt(), seed_event(), call_key(), committed_plan(), committed_restore_is_applied_on_restart_and_rotates_epoch(), create_user(), finish_backup() (+9 more)
 
-### Community 72 - "getNodePos"
-Cohesion: 0.12
-Nodes (56): createQualifiedName(), nextJSDocCommentTextToken(), nextTokenJSDoc(), parseJSDocCommentWorker(), addTag(), doJSDocScan(), escapedTextsEqual(), isJSDocLinkTag() (+48 more)
+### Community 72 - "relocation.rs"
+Cohesion: 0.08
+Nodes (75): maintenance_prunes_only_the_current_relocated_profile_cache(), check_parents(), ensure_directory(), safe_directory(), read(), write(), directory_path(), EXISTING (+67 more)
 
 ### Community 73 - "architecture-compiler.mjs"
-Cohesion: 0.03
-Nodes (167): boundaryLabelWidth(), boundaryRect(), containNestedBoundaryFrames(), createBoundaryLayout(), autoViewBoxFor(), expandBoundaryForReadableTitle(), layoutBoundaryTitles(), resolveBoundaryTitles() (+159 more)
+Cohesion: 0.02
+Nodes (231): boundaryLabelWidth(), boundaryRect(), containNestedBoundaryFrames(), createBoundaryLayout(), autoViewBoxFor(), expandBoundaryForReadableTitle(), layoutBoundaryTitles(), resolveBoundaryTitles() (+223 more)
 
 ### Community 74 - "android_account_core/sync.rs"
-Cohesion: 0.09
-Nodes (19): AccountCore<'_, I>, Item, ItemsPage, MAX_ROWS, PAGE, PullPage, RESPONSE_LIMIT, valid_cursor() (+11 more)
+Cohesion: 0.07
+Nodes (26): AccountFile, AccountCore<'_, I>, Item, ItemsPage, MAX_ROWS, PAGE, PullPage, AccountCore<'_, I> (+18 more)
 
-### Community 75 - "open_database"
-Cohesion: 0.03
-Nodes (104): cancel_all(), cancel_rows(), bulk_cancel_is_scoped_and_suppresses_hidden_automatic_reasons(), Candidate, finish(), intents_are_durable_idempotent_and_follow_redirects(), LocalAudioProfile<'_>, canonical_storage_queue_is_device_scoped_and_can_be_discarded() (+96 more)
+### Community 75 - "ts/index.mjs"
+Cohesion: 0.05
+Nodes (77): decodeTypeScriptText(), toPosix(), CALL_MODEL, callTools(), callsite(), point(), functionTools(), anonymousName() (+69 more)
 
-### Community 76 - "attach.mjs"
-Cohesion: 0.08
-Nodes (61): ATTACH_TARGETS, attachPrPack(), checkAttachments(), checkRepository(), commentId(), createExecutor(), fail(), preparePublication() (+53 more)
+### Community 76 - "catalog/storage.rs"
+Cohesion: 0.05
+Nodes (55): QueuedDownload, scoped_job_status_preserves_only_current_monochrome_authentication(), digest_bytes(), download_status(), download_statuses(), fetch_download(), fetch_excluding(), fetch_for() (+47 more)
 
 ### Community 77 - "createTypeChecker"
 Cohesion: 0.01
-Nodes (326): canHaveFlowNode(), createTypeChecker(), addDuplicateDeclarationError(), addDuplicateDeclarationErrorsForSymbols(), addToGroup(), addTypesToIntersection(), addTypesToUnion(), addTypeToIntersection() (+318 more)
+Nodes (1756): canHaveFlowNode(), chainDiagnosticMessages(), clear(), concatenateDiagnosticMessageChains(), countWhere(), createDiagnosticForFileFromMessageChain(), createDiagnosticForNodeArray(), createDiagnosticForNodeFromMessageChain() (+1748 more)
 
 ### Community 78 - "Security Checklist"
 Cohesion: 0.04
@@ -1344,27 +1374,27 @@ Nodes (48): 10. Dependency Security, 1. Secrets Management, 2. Input Validation,
 
 ### Community 79 - "analysis.mjs"
 Cohesion: 0.07
-Nodes (75): readFacts(), readInput(), readUnverifiedBaseline(), run(), verificationFailures, Subprocess tests, ADAPTERS, INVENTORY_ADAPTERS (+67 more)
+Nodes (69): readFacts(), readInput(), readUnverifiedBaseline(), run(), verificationFailures, Subprocess tests, evaluate(), otherLanguageFiles() (+61 more)
 
 ### Community 80 - "CentralSourceSettingsPage.vue"
-Cohesion: 0.04
-Nodes (72): centralOperations, effectiveRows(), initializeSourceDraft(), key(), moveCentralSource(), replaceCentralRule(), saveSourceDraft(), SourceDraft (+64 more)
+Cohesion: 0.09
+Nodes (40): centralOperations, effectiveRows(), initializeSourceDraft(), key(), moveCentralSource(), replaceCentralRule(), saveSourceDraft(), SourceDraft (+32 more)
 
 ### Community 81 - "track_radio.rs"
-Cohesion: 0.12
-Nodes (25): resolve(), artist_names(), byline_artists(), CLIENT_VERSION, Deezer, duration(), only_music_rows_with_credited_artist_and_duration_are_used(), radio_rows() (+17 more)
+Cohesion: 0.09
+Nodes (27): resolve(), backoff_grows_is_bounded_and_respects_retry_after(), RequestGate, artist_names(), byline_artists(), CLIENT_VERSION, Deezer, duration() (+19 more)
 
 ### Community 82 - "ProjectionBrowse"
-Cohesion: 0.12
+Cohesion: 0.14
 Nodes (4): PlaybackCatalog, ProjectionBrowse, ProjectionReader, Candidate
 
 ### Community 83 - "StorageState"
 Cohesion: 0.02
-Nodes (158): Session, post(), router(), authorize(), complete(), Completion, grant(), issue() (+150 more)
+Nodes (111): Session, post(), router(), router(), authorize(), check_lease(), claim(), complete() (+103 more)
 
-### Community 84 - "isTupleType"
-Cohesion: 0.04
-Nodes (126): acceptsVoid(), applyToParameterTypes(), applyToReturnTypes(), areAllOuterTypeParametersApplied(), callLikeExpressionMayHaveTypeArguments(), checkApplicableSignatureForJsxCallLikeElement(), checkTagNameDoesNotExpectTooManyArguments(), checkExpressionWithContextualType() (+118 more)
+### Community 84 - "createWatchProgram"
+Cohesion: 0.05
+Nodes (90): canJsonReportNoInputFiles(), cleanExtendedConfigCache(), clearSharedExtendedConfigFileWatcher(), configFileName(), createBasicNodeBuilderModuleSpecifierResolutionHost(), createCompilerHost(), createCompilerHostFromProgramHost(), createCompilerHostWorker() (+82 more)
 
 ### Community 85 - "AiAdminSettings.vue"
 Cohesion: 0.05
@@ -1376,55 +1406,59 @@ Nodes (19): minSdkVersion, app, security, windows, build, beforeBuildCommand, be
 
 ### Community 87 - "embedding_analysis.rs"
 Cohesion: 0.05
-Nodes (43): active_model(), claim(), ClaimInput, Input, Lease, Operation, Complete, Fail (+35 more)
+Nodes (45): active_model(), claim(), ClaimInput, Input, Lease, Operation, Complete, Fail (+37 more)
 
 ### Community 88 - "lrc/tests.rs"
-Cohesion: 0.15
-Nodes (20): cache_respects_recording_metadata_and_both_license_policies(), current_line(), parse_lrc(), parse_milliseconds(), parse_offset_tag(), parse_offset_value(), parse_timestamp_ms(), parse_timestamped() (+12 more)
+Cohesion: 0.18
+Nodes (19): current_line(), parse_lrc(), parse_milliseconds(), parse_offset_tag(), parse_offset_value(), parse_timestamp_ms(), parse_timestamped(), current_line_applies_signed_user_offset() (+11 more)
 
 ### Community 89 - "explainer/prepare.mjs"
 Cohesion: 0.02
-Nodes (189): chartSeriesPlan(), reject(), options, attrs(), authoredDiagnostic(), automaticLayouts, changesPreview(), compileExplainerDiagram() (+181 more)
+Nodes (189): chartSeriesPlan(), reject(), findExplainerMarkup(), options, attrs(), authoredDiagnostic(), automaticLayouts, changesPreview() (+181 more)
 
 ### Community 90 - "call_key"
 Cohesion: 0.12
-Nodes (49): deezer_preview_exposes_only_the_exact_artists_artwork_to_admins(), background_artwork_jobs_share_a_verified_variant_without_replacing_originals(), call_key(), create_user(), administrator_rerun_targets_next_immutable_revision_idempotently(), enqueue_coalesces_by_kind_scope_and_slot(), enqueue_replay_and_validation(), job_routes_reject_anonymous_callers_and_plain_users() (+41 more)
+Nodes (52): deezer_preview_exposes_only_the_exact_artists_artwork_to_admins(), background_artwork_jobs_share_a_verified_variant_without_replacing_originals(), call_key(), create_user(), administrator_rerun_targets_next_immutable_revision_idempotently(), enqueue_coalesces_by_kind_scope_and_slot(), enqueue_replay_and_validation(), job_routes_reject_anonymous_callers_and_plain_users() (+44 more)
 
-### Community 91 - "ambient_background.rs"
+### Community 91 - "duration.rs"
 Cohesion: 0.03
-Nodes (77): edge_bounds(), execute(), ffmpeg(), MAX_LOG, trim_edges(), trims_only_edge_silence_and_preserves_internal_pauses(), display(), drops_signed_links_invalid_measurements_and_client_reported_links() (+69 more)
+Nodes (71): edge_bounds(), execute(), ffmpeg(), MAX_LOG, trim_edges(), trims_only_edge_silence_and_preserves_internal_pauses(), winrt_plays_pauses_and_seeks_a_local_wav(), collection_file_pick() (+63 more)
 
 ### Community 92 - "three.min.js"
 Cohesion: 0.02
-Nodes (122): Bundled Viewer catalogs, _allocateTargets(), ao(), _applyPMREM(), ar(), as(), Ba, bind() (+114 more)
+Nodes (129): _allocateTargets(), ao(), _applyPMREM(), as(), Ba, bi(), bind(), bindSkeletons() (+121 more)
+
+### Community 93 - "At"
+Cohesion: 0.05
+Nodes (3): At, Ko, nc
 
 ### Community 94 - "DownloadFiles"
 Cohesion: 0.09
 Nodes (5): readBounded(), AudioFileLeases, DownloadFiles, DownloadQuality, DownloadUpgrades
 
-### Community 95 - "MusicError"
-Cohesion: 0.02
-Nodes (151): bounded(), canceled_operations_and_unapproved_hosts_do_not_dispatch(), client(), resolve(), MEDIA_LIMIT, NEXT, PAGE_LIMIT, descriptor() (+143 more)
+### Community 95 - "src/monochrome.rs"
+Cohesion: 0.06
+Nodes (63): accepts_only_verified_tagged_flac_inside_private_output(), failure(), selected_file(), verify(), MusicError, AuthRequired, DiscoveryBusy, InvalidQuery (+55 more)
 
 ### Community 96 - "visitEachChild"
 Cohesion: 0.07
-Nodes (84): containsObjectRestOrSpread(), createForOfBindingStatement(), visitEachChild2(), createTemplateCooked(), setTextRange2(), attachSymbolToLeftmostIdentifier(), deepCloneOrReuseNode(), deepCloneOrReuseNodes() (+76 more)
+Nodes (81): chainBundle(), transformBundle(), transformSourceFileOrBundle(), containsObjectRestOrSpread(), createTemplateCooked(), getModuleTransformer(), getRawLiteral(), getScriptTransformers() (+73 more)
 
-### Community 97 - "Credentials"
-Cohesion: 0.04
-Nodes (48): Credentials, Policy, cache_limit_lru_ttl_and_promotion_do_not_enter_permanent_inventory(), CachePolicy, now_ms(), Promotion, Storage, Claim (+40 more)
+### Community 97 - "fileIncludeReasonToRelatedInformation"
+Cohesion: 0.05
+Nodes (54): 3. extract/ts: the TypeScript Compiler API, Bounded ESM and CommonJS call targets, Module resolution, Program and type checker, Project SDK and configuration, What an AST is, What it is, Where it bites (+46 more)
 
-### Community 98 - "arrayFrom"
-Cohesion: 0.02
-Nodes (152): arrayFrom(), binarySearch(), binarySearchKey(), coalesceExportsWorker(), coalesceImportsWorker(), combineProjectOutput(), compareBooleans(), compareComparableValues() (+144 more)
+### Community 98 - "getBuildInfo2"
+Cohesion: 0.08
+Nodes (57): applyEdits(), binarySearch(), compareDiagnosticsSkipRelatedInformation(), compareMessageText(), compareStringsCaseSensitive(), computeLineAndCharacterOfPosition(), computeLineOfPosition(), createCachedDirectoryStructureHost() (+49 more)
 
-### Community 99 - "Failure"
-Cohesion: 0.03
-Nodes (72): Input, Failure, AuthRequired, Cancelled, DatabaseError, DiskFull, Internal, InvalidMedia (+64 more)
-
-### Community 100 - "parseOptional"
+### Community 99 - "Pool"
 Cohesion: 0.06
-Nodes (73): allowConditionalTypesAnd(), createIdentifier(), createMissingList(), disallowConditionalTypesAnd(), doOutsideOfAwaitContext(), doOutsideOfContext(), doOutsideOfYieldAndAwaitContext(), inDisallowConditionalTypesContext() (+65 more)
+Nodes (26): artist_references(), artist_tracks(), Neighborhood, Calibration, Calibration<'a>, Evidence, Missing, Rejected (+18 more)
+
+### Community 100 - "storage_coordination/queue.rs"
+Cohesion: 0.05
+Nodes (49): Input, record(), claim(), ClaimInput, DownloadClaims, PolicyRow, receive(), ReceiveInput (+41 more)
 
 ### Community 101 - "Security Checklist"
 Cohesion: 0.04
@@ -1439,12 +1473,12 @@ Cohesion: 0.04
 Nodes (70): effective(), effective_all(), is_reparse_point(), load(), MAX_BYTES, missing_defaults_and_invalid_configuration_does_not_enable_network(), read(), read_status() (+62 more)
 
 ### Community 104 - "ai.rs"
-Cohesion: 0.05
-Nodes (54): fresh(), get(), cache_key(), put(), CACHE_TTL_MS, CHECK_TIMEOUT, DAY, album() (+46 more)
+Cohesion: 0.13
+Nodes (9): cache_key(), CHECK_TIMEOUT, DAY, DEFAULT_BASE_URL, RECORD_TIMEOUT, Settings, TASK_TIMEOUT, TEST_MODEL_GATE (+1 more)
 
-### Community 105 - "checkExpression"
-Cohesion: 0.03
-Nodes (110): createBinaryExpressionTrampoline(), addOptionalTypeMarker(), checkAssertionDeferred(), checkBinaryLikeExpression(), checkBinaryLikeExpressionWorker(), bothAreBigIntLike(), checkAssignmentOperator(), checkForDisallowedESSymbolOperand() (+102 more)
+### Community 105 - "CatalogAlbumEditor.vue"
+Cohesion: 0.08
+Nodes (47): aliases(), DraftFields, errorCode(), fields(), GroupType, Issue, optional(), reference() (+39 more)
 
 ### Community 106 - "discover.rs"
 Cohesion: 0.04
@@ -1452,27 +1486,27 @@ Nodes (53): expected(), observe(), valid_media(), valid_reason(), Complete, comp
 
 ### Community 107 - "bin/check.mjs"
 Cohesion: 0.05
-Nodes (68): getMissingAnalysisDependencies(), CLI, countExcludedRoles(), escapeTerminalControl(), finishCheck(), FLAG_OPTIONS, formatTerminalCommand(), formatTerminalDiagnostic() (+60 more)
+Nodes (77): getMissingAnalysisDependencies(), CLI, countExcludedRoles(), escapeTerminalControl(), finishCheck(), FLAG_OPTIONS, formatTerminalCommand(), formatTerminalDiagnostic() (+69 more)
 
-### Community 108 - "lyrics_storage.rs"
-Cohesion: 0.08
-Nodes (26): ConfirmInput, import_confirm(), import_jobs(), import_preview(), import_yandex_analyze(), ImportInput, JOBS_LIMIT, LIMIT (+18 more)
+### Community 108 - "getCompletionData"
+Cohesion: 0.04
+Nodes (77): compilerOptionsIndicateEsModules(), concatenate(), containsNonPublicProperties(), canGetTypeFromObjectLiteral(), checkConstructorDeclarationDiagnostics(), isInstancePropertyWithInitializerOrPrivateIdentifierProperty(), checkJSDocAugmentsTag(), combineValueAndTypeSymbols() (+69 more)
 
 ### Community 109 - "check-render-output.mjs"
 Cohesion: 0.02
-Nodes (238): checkExplainerHtml(), payload(), cleanResourceUrl(), cloneSelectedOptionChild(), collectViewImages(), compactHtmlForDom(), countNewlines(), cspBaseUriAllows() (+230 more)
+Nodes (235): checkExplainerHtml(), payload(), cleanResourceUrl(), cloneSelectedOptionChild(), collectViewImages(), compactHtmlForDom(), countNewlines(), cspBaseUriAllows() (+227 more)
 
 ### Community 110 - "Test-Driven Development Workflow"
 Cohesion: 0.04
 Nodes (45): 1. Tests BEFORE Code, 2. Coverage Requirements, 3. Test Types, API Integration Test Pattern, Best Practices, Bun Native Test Pattern (`bun:test`), CI/CD Integration, Common Testing Mistakes to Avoid (+37 more)
 
 ### Community 111 - "metadata/deezer.rs"
-Cohesion: 0.06
-Nodes (48): add_alias(), add_itunes(), cached_aliases(), DAY, from_itunes(), from_musicbrainz(), itunes_alias(), collect() (+40 more)
+Cohesion: 0.04
+Nodes (37): Deezer, Deezer, EVIDENCE_TRACK_LIMIT, ARTIST_RELEASE_LIMIT, ARTIST_RELEASE_PAGE, BASE, Cached, consume() (+29 more)
 
-### Community 112 - "shared/svg-bake.mjs"
+### Community 112 - "pr/story-svg.mjs"
 Cohesion: 0.03
-Nodes (169): createGhExecutor(), buildPrPack(), exportFailure(), MARKDOWN_FILE, optionFailure(), planPackOutputs(), platformTheme(), RECEIPT_FILE (+161 more)
+Nodes (164): git(), ATTACH_TARGETS, attachPrPack(), checkAttachments(), checkRepository(), commentId(), createExecutor(), fail() (+156 more)
 
 ### Community 113 - "Test-Driven Development Workflow"
 Cohesion: 0.04
@@ -1482,145 +1516,153 @@ Nodes (45): 1. Tests BEFORE Code, 2. Coverage Requirements, 3. Test Types, API I
 Cohesion: 0.07
 Nodes (27): Архитектурные проверки и регрессии, Аудит акустических характеристик, Базовая диагностика рекомендаций, Бюджеты чтения коллекций, Визуальная приёмка UI, Восстановление очереди Storage и незавершённых копий, Генерации рекомендаций, Изолированная ручная приёмка Windows (+19 more)
 
-### Community 115 - "update"
+### Community 115 - "createNodeFactory"
 Cohesion: 0.02
-Nodes (160): asEmbeddedStatement(), createAsExpression(), createAssertClause(), createAwaitExpression(), createBaseNode(), createBasePropertyAccessExpression(), createBreakStatement(), createComputedPropertyName() (+152 more)
+Nodes (186): createNodeFactory(), asVariableDeclaration(), cloneGeneratedIdentifier(), cloneGeneratedPrivateIdentifier(), cloneIdentifier(), cloneNode(), clonePrivateIdentifier(), cloneRedirectedSourceFile() (+178 more)
 
 ### Community 116 - "manual/diagnostics.rs"
-Cohesion: 0.13
-Nodes (14): DurationDifference, MAX_DURATION_DIFFERENCES, MAX_LABEL_BYTES, MergeBlocker, MergeBlockerKind, Duration, Edition, safe_title() (+6 more)
+Cohesion: 0.11
+Nodes (21): compatible_editions(), corroborated_deezer_durations(), deezer_album_outlier_needs_matching_unique_exact_recording_code(), deezer_duration_outliers(), DurationDifference, MAX_DURATION_DIFFERENCES, MAX_LABEL_BYTES, MergeBlocker (+13 more)
 
-### Community 117 - "WorkspaceHeading.vue"
-Cohesion: 0.02
-Nodes (135): homeGreetingKey(), AlbumEditorTarget, aliases(), DraftFields, errorCode(), fields(), GroupType, Issue (+127 more)
+### Community 117 - "CatalogArtworkEditor.vue"
+Cohesion: 0.06
+Nodes (57): ArtistForm, code(), fields(), Issue, useArtistEditor(), archive(), check(), load() (+49 more)
 
 ### Community 118 - "ref_node_path"
 Cohesion: 0.06
-Nodes (161): cliPath, [command, ...args], commandDoctor(), env, loadCommandModules(), skillRoot, commandCheck(), commandExport() (+153 more)
+Nodes (160): cliPath, [command, ...args], commandDoctor(), env, loadCommandModules(), skillRoot, commandCheck(), commandExport() (+152 more)
 
-### Community 119 - "ProfileScope"
-Cohesion: 0.03
-Nodes (95): download_import_file(), FileImportRequest, download_review_candidates(), download_review_decide(), download_review_open(), error(), list(), open_review_url() (+87 more)
+### Community 119 - "fail"
+Cohesion: 0.07
+Nodes (66): parse(), publish(), run(), atomicWrite(), bounded(), limitError(), parseImportReviewArgs(), pullHead() (+58 more)
 
 ### Community 120 - "api-client/package.json"
 Cohesion: 0.16
 Nodes (13): devDependencies, openapi-typescript@^7.0.0, typescript@~5.9.0, typescript, name, private, scripts, check (+5 more)
 
 ### Community 121 - "yandex_import.rs"
-Cohesion: 0.06
-Nodes (46): name_key(), album_source(), analyze(), ACCOUNT_BYTES, Baseline, CHECKPOINT_TTL, Index, index_keeps_provider_edition_title_and_kind_after_card_merge() (+38 more)
+Cohesion: 0.05
+Nodes (53): name_key(), album_source(), analyze(), ACCOUNT_BYTES, Baseline, CHECKPOINT_TTL, Index, index_keeps_provider_edition_title_and_kind_after_card_merge() (+45 more)
 
-### Community 122 - "parsePrimaryExpression"
-Cohesion: 0.21
-Nodes (13): getTemplateLiteralRawText(), parseLiteralLikeNode(), parseLiteralNode(), parseMemberExpressionOrHigher(), parseModuleExportName(), parseNamespaceExport(), parsePrimaryExpression(), parseTaggedTemplateRest() (+5 more)
+### Community 122 - "inject.mjs"
+Cohesion: 0.07
+Nodes (58): 9. overlay/inject: layering onto Archify's HTML, Diagrams and source excerpts, Indicators and the halo, Mapping components to modules, The Atlas view, The overview, What it does, Where it bites (+50 more)
 
 ### Community 123 - ".claude/skills/docs-governance/scripts/audit-docs.py"
 Cohesion: 0.15
 Nodes (37): adr_identifier(), apply_custom_roles(), check_adr(), check_adr_lifecycle(), check_artifacts(), check_context(), check_derived_history_index(), check_log() (+29 more)
 
 ### Community 124 - "CatalogResults.vue"
-Cohesion: 0.01
-Nodes (245): catalogPlaybackTracks(), trackMenuTarget(), Alias, boundedSet(), LikeState, Token, useTrackLikes(), changed() (+237 more)
+Cohesion: 0.02
+Nodes (155): boundedSet(), useTrackLikes(), changed(), current(), discoveryFresh(), discoveryLike(), discoveryPublished(), discoveryState() (+147 more)
 
-### Community 125 - "catalog/storage.rs"
-Cohesion: 0.04
-Nodes (69): QueuedDownload, scoped_job_status_preserves_only_current_monochrome_authentication(), cancellation_requires_two_matching_reports(), commit_shared_audio(), confirmed_cancellation(), fetch_storage_audio(), run(), STORAGE_WAIT_POLL (+61 more)
+### Community 125 - "core/index.mjs"
+Cohesion: 0.06
+Nodes (57): createRangeDigest(), findRanges(), rangeDigest(), sha256(), splitLines(), AI tasks and evidence checks, PACKAGE_MARKERS, addBoundaryDir() (+49 more)
 
 ### Community 126 - "admin_catalog_mutations.rs"
 Cohesion: 0.29
 Nodes (16): album_group_and_edition_commit_atomically_and_replay(), edition_access_and_group_identity_are_independent(), archive_requires_fresh_validated_device_plan_and_preserves_references(), artist(), artist_editor_keeps_original_name_and_external_identity_separate(), BASE, call(), commit() (+8 more)
 
+### Community 127 - "Ls"
+Cohesion: 0.10
+Nodes (4): Ls, i(), sc, yn()
+
 ### Community 128 - "auth/login.rs"
 Cohesion: 0.02
-Nodes (93): AccountRow, Credential, purge(), PURGE_STATEMENTS, remember_deleted_credentials(), router(), auth_router_with_scheduler(), build_router() (+85 more)
+Nodes (134): AccountRow, admin_session(), check_plan(), commit(), Confirmation, confirmation(), counts(), Credential (+126 more)
+
+### Community 129 - "file"
+Cohesion: 0.08
+Nodes (4): AmbientNativeUiTest, ReleaseUpgradeFixtureTest, AccountBackend, AccountVault
 
 ### Community 130 - "retention.rs"
-Cohesion: 0.04
-Nodes (72): item(), list(), snapshot(), asset_path(), CommitOrigin, digest(), album_request_finds_playlist_audio_from_synced_metadata(), aliases_for_download() (+64 more)
+Cohesion: 0.05
+Nodes (55): notify(), item(), list(), snapshot(), cover_never_overwrites_an_existing_file(), occupied(), write_cover(), asset_path() (+47 more)
 
 ### Community 131 - "ConflictStream"
-Cohesion: 0.10
-Nodes (23): AccountCore<'_, I>, CollectionKind, FollowArtist, SaveAlbum, Conflicts, ConflictStream, FollowArtist, Like (+15 more)
+Cohesion: 0.07
+Nodes (27): AccountCore<'_, I>, CollectionKind, FollowArtist, SaveAlbum, Conflicts, ConflictStream, FollowArtist, Like (+19 more)
 
 ### Community 132 - "story/cli.mjs"
-Cohesion: 0.05
-Nodes (107): files, softwareNoticesHtml, authoredPreset(), BAKE_PRESETS, BAKE_THEMES, withoutDrilldownNavigation(), buildBriefShotBeat(), checkTimestamp() (+99 more)
+Cohesion: 0.03
+Nodes (175): hasExplainerMarker(), maskFixOperands(), withoutCardAdvice(), withoutCardMessage(), withoutCardRepairs(), canonicalSvg(), diagramType(), drawingOptions() (+167 more)
 
 ### Community 133 - "createLanguageService"
-Cohesion: 0.02
-Nodes (239): addNodeOutliningSpans(), addOutliningForLeadingCommentsForNode(), addOutliningForLeadingCommentsForPos(), combineAndAddMultipleSingleLineComments(), addRegionOutliningSpans(), addReplacementSpans(), aggregateAllBreakAndContinueStatements(), aggregateOwnedThrowStatements() (+231 more)
+Cohesion: 0.05
+Nodes (77): createLanguageService(), addSourceElement(), chooseOverlappingBlockLike(), chooseOverlappingClassLike(), cleanupSemanticCache(), commentSelection(), dispose(), findReferences() (+69 more)
 
 ### Community 134 - "Personal"
 Cohesion: 0.06
 Nodes (31): CollectionKind, Acoustic, DailyMix, Discovery, Forgotten, Thematic, WeeklyReleases, Dimension (+23 more)
 
 ### Community 135 - "atomic-output.mjs"
-Cohesion: 0.03
-Nodes (178): addDecimal(), allChecksPassed(), browserEvidence(), captureCandidate(), captureReceipt(), codeAnalysisOffer(), compactFinalizeReceipt(), consolidateDiagnostics() (+170 more)
+Cohesion: 0.05
+Nodes (149): captureCandidate(), replaceCandidate(), atomicOutputError(), atomicOutputFailure(), captureOwnedDeliverySidecars(), captureOwnedDirectory(), cleanupOwnedDirectory(), cliPath (+141 more)
 
-### Community 136 - "release_decisions.rs"
-Cohesion: 0.13
-Nodes (26): card(), edge(), MAX_SCOPED_CARDS, ordered(), replays_persisted_group_when_the_intermediate_provider_is_not_in_search(), SearchDecisions, Visible, album_source() (+18 more)
+### Community 136 - "artist_identity_groups.rs"
+Cohesion: 0.07
+Nodes (46): ArtistIdentity, by_discovery(), get(), artist_source(), canonical(), confirm(), eligible_pair(), extend_group() (+38 more)
 
-### Community 137 - "skipTrivia"
-Cohesion: 0.02
-Nodes (235): adjustIntersectingElement(), appendCommentRange(), checkNodePositions(), childIsUnindentedBranchOfConditionalExpression(), childStartsOnTheSameLineWithElseInIfStatement(), compact(), checkUnreachable(), shouldReportErrorOnModuleDeclaration() (+227 more)
+### Community 137 - "spanInNode"
+Cohesion: 0.07
+Nodes (59): containsSameNamedThisProperty(), isExecutableStatement(), isPurelyTypeDeclaration(), find2(), findPrecedingMatchingToken(), findPrecedingToken(), find2(), findRightmostChildNodeWithTokens() (+51 more)
 
-### Community 138 - "AuthFailure"
-Cohesion: 0.02
-Nodes (197): android_capability_cannot_call_desktop_commands(), android_handlers(), registered_commands_have_explicit_main_window_permissions(), AuthFailure, AccountBlocked, AccountDeleted, ArtistNotFound, BackupNotFound (+189 more)
+### Community 138 - "search_key"
+Cohesion: 0.04
+Nodes (69): remember(), Edition, Expected, save_album(), write_aliases(), apply_archive(), ArchiveTarget, ensure_archivable() (+61 more)
 
 ### Community 139 - "smoke-external-worker.py"
-Cohesion: 0.07
-Nodes (27): main(), run_case(), test_binary(), api(), interactive(), smoke(), upload(), main() (+19 more)
+Cohesion: 0.06
+Nodes (28): main(), run_case(), test_binary(), git(), main(), api(), interactive(), smoke() (+20 more)
 
 ### Community 140 - "createWatchProgram"
-Cohesion: 0.02
-Nodes (243): addProjToQueue(), addToAffectedFilesPendingEmit(), afterProgramDone(), arrayToMap(), assertSourceFileOkWithoutNextAffectedCall(), build(), buildNextInvalidatedProject(), buildNextInvalidatedProjectWorker() (+235 more)
+Cohesion: 0.05
+Nodes (97): addProjToQueue(), afterProgramDone(), build(), buildNextInvalidatedProject(), buildNextInvalidatedProjectWorker(), buildWorker(), canEmitTsBuildInfo(), checkConfigFileUpToDateStatus() (+89 more)
 
 ### Community 141 - "users"
 Cohesion: 0.04
 Nodes (66): users, device_availability, device_availability_owner_idx, radio_station_items, radio_stations, recommendation_run_items, recommendation_run_items_recording_idx, recommendation_runs (+58 more)
 
 ### Community 142 - "MusicError"
-Cohesion: 0.13
-Nodes (31): endpoint(), file_ticket(), free_offer_requires_matching_item_and_canonical_page(), free_page(), https(), media(), numbered_host(), only_typed_expiry_allows_a_same_track_refresh() (+23 more)
+Cohesion: 0.08
+Nodes (50): bounded(), canceled_operations_and_unapproved_hosts_do_not_dispatch(), client(), endpoint(), file_ticket(), free_offer_requires_matching_item_and_canonical_page(), free_page(), https() (+42 more)
 
 ### Community 143 - "DownloadNativeTest"
-Cohesion: 0.25
+Cohesion: 0.26
 Nodes (4): DownloadNativeTest, PlaybackAddress, VerifiedLocalAudio, Ready
 
 ### Community 144 - "src/metadata.rs"
 Cohesion: 0.04
 Nodes (51): failure(), ArtistRecordings, ArtistTags, BASE, check_identity(), DAY, Deezer, DiscoveryScope (+43 more)
 
-### Community 145 - "core/index.mjs"
+### Community 145 - "createResolutionCache"
 Cohesion: 0.05
-Nodes (83): FLAGS, parseTaskArgs(), REPEATABLE, runChangeQuestion(), runTask(), runTaskCli(), USAGE, VALUE (+75 more)
+Nodes (67): canWatchAffectedPackageJsonOrNodeModulesOfAtTypes(), canWatchAffectingLocation(), canWatchAtTypes(), canWatchDirectoryOrFile(), canWatchDirectoryOrFilePath(), createModuleResolutionLoaderUsingGlobalCache(), createResolutionCache(), canInvalidatedFailedLookupResolutionWithAffectingLocation() (+59 more)
 
 ### Community 146 - "source_hints.rs"
 Cohesion: 0.21
 Nodes (18): CandidateKey, discovery_source_hint(), invalid_track_reason(), match_discovery_candidates(), MAX_AGE_MS, now_ms(), rank(), ranking_excludes_exact_matches_and_wrong_versions() (+10 more)
 
 ### Community 147 - "android_playback.rs"
-Cohesion: 0.07
-Nodes (38): android_playback_control(), android_playback_queue(), android_playback_snapshot(), AndroidPlayback, Control, Append, Next, Pause (+30 more)
+Cohesion: 0.11
+Nodes (26): android_playback_control(), android_playback_queue(), android_playback_snapshot(), AndroidPlayback, Control, Append, Next, Pause (+18 more)
 
 ### Community 148 - "devices"
 Cohesion: 0.03
 Nodes (62): devices, sync_snapshot_entries, sync_snapshots, sync_snapshots_expiry_idx, operation_receipts, preference_receipts, admin_action_receipts, admin_action_receipts_target (+54 more)
 
-### Community 149 - "hitmos.rs"
-Cohesion: 0.06
-Nodes (48): audio_type(), block_on(), Candidate, client(), get(), media_host(), descriptor_fallback_never_substitutes_another_song(), Lookup (+40 more)
+### Community 149 - "instant"
+Cohesion: 0.10
+Nodes (30): audio_type(), block_on(), Candidate, client(), get(), media_host(), mp3_signature(), numbered_host() (+22 more)
 
 ### Community 150 - "Coding Standards & Best Practices"
 Cohesion: 0.05
 Nodes (41): 1. Long Functions, 1. Readability First, 2. Deep Nesting, 2. KISS (Keep It Simple, Stupid), 3. DRY (Don't Repeat Yourself), 3. Magic Numbers, 4. YAGNI (You Aren't Gonna Need It), API Design Standards (+33 more)
 
-### Community 151 - "compileLifecycle"
-Cohesion: 0.03
-Nodes (175): capacityFields, validateWithRepairs(), addComponentBoundsRepair(), addComponentSizeRepair(), addDirectLabelGapRepair(), addFixedLegendHeightRepair(), addJointOverlapRepair(), addReferenceRepairs() (+167 more)
+### Community 151 - "reference-repair.mjs"
+Cohesion: 0.07
+Nodes (82): capacityFields, validateWithRepairs(), addComponentBoundsRepair(), addComponentSizeRepair(), addDirectLabelGapRepair(), addFixedLegendHeightRepair(), addJointOverlapRepair(), addReferenceRepairs() (+74 more)
 
 ### Community 152 - "Общее хранилище MeowWave (ADR-23/24)"
 Cohesion: 0.08
@@ -1628,51 +1670,51 @@ Nodes (24): Android v1: Storage-only, Bandcamp, Heartbeat, аренды и фо�
 
 ### Community 153 - "ArtistDiscography.vue"
 Cohesion: 0.03
-Nodes (92): artistReleaseGroups(), guestReleaseIds(), DiscographyEntry, DiscographyFilter, DiscographyOrder, ReleaseGroup, selectDiscography(), prefixes (+84 more)
+Nodes (89): artistReleaseGroups(), guestReleaseIds(), DiscographyEntry, DiscographyFilter, DiscographyOrder, ReleaseGroup, selectDiscography(), prefixes (+81 more)
 
 ### Community 154 - "artist_page_cache.rs"
-Cohesion: 0.10
-Nodes (28): album_cover(), BACKGROUND, covers_previous(), FLIGHT, force_import_page(), Key, key(), load() (+20 more)
+Cohesion: 0.15
+Nodes (26): album_cover(), BACKGROUND, covers_previous(), FLIGHT, force_import_page(), Key, key(), load() (+18 more)
 
 ### Community 155 - "RecommendationManualJobs.vue"
-Cohesion: 0.03
-Nodes (87): changeFromDraft(), Draft, generationKeys, limits, radioGenerationKeys, RuleDraft, ruleGenerationKeys, toDraft() (+79 more)
+Cohesion: 0.04
+Nodes (67): changeFromDraft(), Draft, generationKeys, limits, radioGenerationKeys, ruleGenerationKeys, toDraft(), valid() (+59 more)
 
 ### Community 156 - "Lt"
-Cohesion: 0.02
-Nodes (41): Ah, Ao, ca, clone(), Co, constructor(), d(), u() (+33 more)
+Cohesion: 0.03
+Nodes (7): hs, jn(), Lt, rh, update(), w(), wh()
 
-### Community 157 - "PairDeviceDialog.vue"
+### Community 157 - "AccountPage.vue"
 Cohesion: 0.05
-Nodes (49): Source, Release, pairingQrPath(), currentId, cursor, dateFormat, devices, emit (+41 more)
+Nodes (43): updateLibrary, conflicts, emit, failed, load(), props, resolve(), resolving (+35 more)
 
 ### Community 158 - "SourceId"
-Cohesion: 0.02
-Nodes (145): album_day_distance(), album_days_match(), ALIAS_RELEASE_LIMIT, Aliases, attach_credit_routes(), candidate_key(), candidates(), Cohort (+137 more)
+Cohesion: 0.03
+Nodes (126): android_capability_cannot_call_desktop_commands(), android_handlers(), registered_commands_have_explicit_main_window_permissions(), installed(), lookup(), LookupQuery, no_store(), plan() (+118 more)
 
 ### Community 159 - "createErdLayout"
-Cohesion: 0.05
-Nodes (83): canSearchGrid(), inspectGridRoutes(), compact(), domainMembers(), domainOrders(), flowDomainTops(), foldDomains(), pack() (+75 more)
+Cohesion: 0.07
+Nodes (55): flowDomainTops(), createErdLayout(), attributeNameFont(), attributeNameX(), attributeTypeText(), autoViewBox(), cardinalityGlyphParts(), cardinalityMarkerId() (+47 more)
 
-### Community 160 - "ts/index.mjs"
-Cohesion: 0.06
-Nodes (72): toPosix(), CALL_MODEL, callTools(), callsite(), point(), functionTools(), anonymousName(), bindingName() (+64 more)
+### Community 160 - "getFormattingScanner"
+Cohesion: 0.17
+Nodes (18): createTextRangeWithKind(), formatNodeGivenIndentation(), getFormattingScanner(), advance(), fixTokenKind(), getNextToken(), isOnEOF(), isOnToken() (+10 more)
 
 ### Community 161 - "story/story-svg.mjs"
 Cohesion: 0.04
-Nodes (149): parseColor(), cardLineLayout(), classifyWord(), excerptTokenSpans(), highlightSourceLines(), languages, multilineEnd(), profiles (+141 more)
+Nodes (146): parseColor(), resolveThemeVariables(), cardLineLayout(), annotateEdgeGroupAst(), annotateEdgesAndChangesAst(), appendAstChild(), applyNodeCalloutsAst(), applyNodeRelabel() (+138 more)
 
 ### Community 162 - "sync/tests.rs"
 Cohesion: 0.14
 Nodes (15): android_browse_search_is_fixed_read_only_and_local_cursor_stays_local(), android_core_never_sends_storage_population_operations(), deleted_account_purges_profile_before_any_new_login(), listening_receipt_does_not_require_a_version_but_like_does(), outbox_keeps_uuid_after_lost_reply_and_retires_after_receipt_and_pull(), android_album_artwork_resolves_the_catalog_id_without_importing(), android_background_lookup_uses_raw_digest_and_never_requests_generation(), android_media_work_uses_session_and_never_caches_diagnostics() (+7 more)
 
-### Community 163 - "src/local_audio_scan.rs"
-Cohesion: 0.04
-Nodes (68): apis, meowwave@v1, extends, root, x-openapi-ts, rules, no-unresolved-refs, operation-operationId-unique (+60 more)
+### Community 163 - "finalize.mjs"
+Cohesion: 0.07
+Nodes (60): childPath, normalize(), parseMessage(), startDeliveryUpdateCheck(), unavailable(), addDecimal(), allChecksPassed(), browserEvidence() (+52 more)
 
 ### Community 164 - "files.rs"
-Cohesion: 0.05
-Nodes (73): Cached, catalog_artwork(), clock(), data_url(), discovery_artwork(), DiscoveryArtwork, Entry, LIMIT (+65 more)
+Cohesion: 0.10
+Nodes (42): discovery_artwork(), DiscoveryArtwork, Entry, LIMIT, restricts_requests_to_public_image_cdn_and_raster_images(), trusted(), TTL, valid_data_url() (+34 more)
 
 ### Community 165 - "Coding Standards & Best Practices"
 Cohesion: 0.05
@@ -1691,8 +1733,8 @@ Cohesion: 0.07
 Nodes (29): edition(), Monochrome, observed_order(), ambiguous_malformed_positions_never_get_repaired_by_guessing(), compact(), complete_placeholder_numbered_discs_keep_the_verified_array_order(), profile(), MAX_JSON (+21 more)
 
 ### Community 169 - "investigation/patch.mjs"
-Cohesion: 0.12
-Nodes (44): check(), compileAnswers(), fields(), graph(), identified(), inventoryBody(), itemFields, list() (+36 more)
+Cohesion: 0.18
+Nodes (31): check(), compileAnswers(), fields(), graph(), identified(), inventoryBody(), itemFields, list() (+23 more)
 
 ### Community 170 - "manual_release_identity.rs"
 Cohesion: 0.14
@@ -1700,7 +1742,7 @@ Nodes (19): audit_target(), Candidate, Confirm, confirm(), CONFIRM, corroborate_
 
 ### Community 171 - "brand-marks.mjs"
 Cohesion: 0.07
-Nodes (39): asUrl(), BASIC_HTML_REFERENCES, beforeDeadline(), captureBrandReference(), captureRemoteBrand(), captureTimeoutMilliseconds(), checkedFetch(), COLLECTIONS (+31 more)
+Nodes (40): asUrl(), BASIC_HTML_REFERENCES, beforeDeadline(), captureBrandReference(), captureRemoteBrand(), captureTimeoutMilliseconds(), checkedFetch(), COLLECTIONS (+32 more)
 
 ### Community 172 - "API Design Patterns"
 Cohesion: 0.05
@@ -1708,11 +1750,15 @@ Nodes (38): API Design Checklist, API Design Patterns, Authentication and Author
 
 ### Community 173 - "ts/index.mjs"
 Cohesion: 0.04
-Nodes (102): escape(), globToRegExp(), matcher(), countSources, detect(), extract(), id, CALL_MODEL (+94 more)
+Nodes (93): escape(), globToRegExp(), matcher(), countSources, detect(), extract(), id, CALL_MODEL (+85 more)
 
-### Community 175 - "fail"
-Cohesion: 0.07
-Nodes (67): parse(), publish(), run(), atomicWrite(), bounded(), limitError(), parseImportReviewArgs(), pullHead() (+59 more)
+### Community 174 - "Jt"
+Cohesion: 0.04
+Nodes (7): ai, Jl, Jt, kl, Ql, vl(), Yl
+
+### Community 175 - "transformES2017"
+Cohesion: 0.10
+Nodes (54): addEmitHelper(), createSuperAccessVariableStatement(), isAwaitKeyword(), isConciseBody(), isNodeWithPossibleHoistedDeclaration(), isSimpleParameter(), isSimpleParameterList(), transformES2017() (+46 more)
 
 ### Community 176 - "API Design Patterns"
 Cohesion: 0.05
@@ -1720,27 +1766,27 @@ Nodes (38): API Design Checklist, API Design Patterns, Authentication and Author
 
 ### Community 177 - "visitNode"
 Cohesion: 0.04
-Nodes (172): addEmitHelpers(), append(), collectExportedVariableInfo(), copyCustomPrologue(), flattenDestructuringAssignment(), emitBindingOrAssignment(), emitExpression(), getExternalModuleNameLiteral() (+164 more)
+Nodes (158): addInternalEmitFlags(), bindInStrictMode(), getExportNeedsImportStarHelper(), getExternalModuleNameLiteral(), getStrictOptionValue(), isCaseOrDefaultClause(), isDeclarationNameOfEnumOrNamespace(), isExportName() (+150 more)
 
-### Community 179 - "parsers.ts"
-Cohesion: 0.10
-Nodes (39): matchKey(), normalizeText(), baseName(), CSV_HEADER_ALIASES, decodeCollectionText(), detectFormat(), isAbsoluteLocation(), JsonRecordShape (+31 more)
+### Community 179 - "YandexImportPanel.vue"
+Cohesion: 0.02
+Nodes (137): matchKey(), normalizeText(), baseName(), CSV_HEADER_ALIASES, decodeCollectionText(), detectFormat(), isAbsoluteLocation(), JsonRecordShape (+129 more)
 
-### Community 180 - "artist_identity_groups.rs"
+### Community 180 - "AutoDownloadSettings.vue"
 Cohesion: 0.07
-Nodes (45): ArtistIdentity, by_discovery(), get(), artist_source(), canonical(), confirm(), eligible_pair(), extend_group() (+37 more)
+Nodes (50): AutoDownloadPolicy, AutoDownloadSettings, cancelDirectoryMigration(), readAutoDownloadPolicy(), restartForDirectoryMigration(), setAutoDownloadPolicy(), setDownloadDirectory(), beginProfileMove() (+42 more)
 
 ### Community 181 - "tokenizer.ts"
 Cohesion: 0.03
 Nodes (91): _buildIdentifierLookupTable(), _buildIdentifierLookupTableFromSurrogateRangeTable(), _buildIdentifierLookupTableFromUnicodeRangeTable(), CharCategory, IdentifierChar, NotIdentifierChar, StartIdentifierChar, SurrogateChar (+83 more)
 
-### Community 182 - "deserialize"
-Cohesion: 0.02
-Nodes (108): generate(), reads_exact_keys_and_preserves_equals_and_windows_paths(), setting(), SETTINGS, main(), credentials(), generate(), generated() (+100 more)
+### Community 182 - "arc"
+Cohesion: 0.06
+Nodes (31): Credentials, decode(), server_origin(), server_origin_rejects_credentials_and_cleartext_remote_hosts(), Inventory, Object, Observation, Reply (+23 more)
 
-### Community 183 - "AndroidAccountSettings.vue"
-Cohesion: 0.11
-Nodes (26): platform, accountError(), useAndroidAccount(), checkRuntime(), requestSync(), run(), schedulePoll(), scheduleSync() (+18 more)
+### Community 183 - "bodies.mjs"
+Cohesion: 0.10
+Nodes (46): BRANCHY, containingBlockEnd(), CONTROL, coveredChecker(), extractNestedDeclarations(), LOOPISH, matchAngle(), matchRound() (+38 more)
 
 ### Community 184 - "generated-validators.mjs"
 Cohesion: 0.01
@@ -1748,15 +1794,15 @@ Nodes (138): pattern10, pattern11, pattern12, pattern13, pattern14, pattern15, p
 
 ### Community 185 - "audio/windows.rs"
 Cohesion: 0.02
-Nodes (115): Action, Metadata, Pause, Play, Seek, Snapshot, Stop, Volume (+107 more)
+Nodes (108): Action, Metadata, Pause, Play, Seek, Snapshot, Stop, Volume (+100 more)
 
 ### Community 186 - "FakeIo"
 Cohesion: 0.18
 Nodes (15): acquisition_transport_keeps_order_empty_and_missing_distinct(), diagnostics_use_scoped_read_only_routes_and_strip_secrets(), login(), verify_online(), cancel_and_logout_preserve_installation_and_password_reset_requires_new_login(), device_view_and_revocation_use_only_current_account_and_never_revoke_self(), FakeIo, manual_login_preserves_installation_and_never_exports_secrets() (+7 more)
 
-### Community 187 - "start"
-Cohesion: 0.30
-Nodes (13): start(), appearance(), downloadVideo(), ensurePlayer(), loadFrame(), message(), refresh(), render() (+5 more)
+### Community 187 - "state"
+Cohesion: 0.03
+Nodes (103): addToAffectedFilesPendingEmit(), assertSourceFileOkWithoutNextAffectedCall(), changesAffectingProgramStructure(), changesAffectModuleResolution(), clearAffectedFilesPendingEmit(), compilerOptionsAffectDeclarationPath(), compilerOptionsAffectEmit(), compilerOptionsAffectSemanticDiagnostics() (+95 more)
 
 ### Community 188 - "Parser"
 Cohesion: 0.08
@@ -1766,41 +1812,41 @@ Nodes (12): assert(), createDummyForDecorators(), DecoratorNode, ErrorNode, Expr
 Cohesion: 0.07
 Nodes (34): Сервер MeowWave, Автоматический импорт Яндекс Музыки (AC-YANDEX-AI), Критерии приёмки MeowWave, Инструкции для разработки MeowWave, Размер исходных файлов, Android v1 — порядок разработки, Границы первого мобильного релиза, Архитектура MeowWave (+26 more)
 
-### Community 190 - "library/playlists.rs"
-Cohesion: 0.07
-Nodes (49): can_fallback(), decode(), hide_pending_deletions(), is_local(), items(), list(), load_items(), load_list() (+41 more)
+### Community 190 - "storage/src/lyrics.rs"
+Cohesion: 0.08
+Nodes (29): valid_digest(), LIMIT, MONTH_MS, now(), owned_manifest(), persist_manifest(), post(), read() (+21 more)
 
 ### Community 191 - "admin_ai_settings.rs"
 Cohesion: 0.25
 Nodes (11): AI_SETTINGS, ai_settings_are_admin_only_even_through_direct_requests(), ai_settings_replay_the_same_idempotency_key_without_writing_twice(), ai_settings_validate_mask_persist_and_reset(), call_key(), CONNECTION_CHECK, connection_check_proves_a_real_structured_generation(), owner_token() (+3 more)
 
-### Community 195 - "inject.mjs"
-Cohesion: 0.07
-Nodes (56): 9. overlay/inject: layering onto Archify's HTML, Diagrams and source excerpts, Indicators and the halo, Mapping components to modules, The Atlas view, The overview, What it does, Where it bites (+48 more)
+### Community 195 - "src/netease.rs"
+Cohesion: 0.05
+Nodes (49): MusicProvider, Bandcamp, Flacora, HitmosFm, Monochrome, Netease, Soundcloud, Youtube (+41 more)
 
 ### Community 196 - "meowwave-native-music"
 Cohesion: 0.50
 Nodes (4): meowwave-client, meowwave-native-music, meowwave-server, meowwave-storage
 
-### Community 197 - "src/search_trace.rs"
-Cohesion: 0.16
-Nodes (14): appends_per_track_and_restores_nested_worker_context(), candidate_fields(), component(), distinguishes_identity_and_duration_rejections(), enabled(), label(), long_unicode_names_fit_linux_and_windows_even_when_rotated(), match_fields() (+6 more)
+### Community 197 - "sources/audio.rs"
+Cohesion: 0.06
+Nodes (25): report(), from_music(), multiple_descriptors_produce_one_sample_for_each_provider(), Samples, acquire(), Attempts, only_monochrome_authentication_has_specific_code(), Cancel (+17 more)
 
-### Community 198 - "transformES2017"
-Cohesion: 0.09
-Nodes (56): addEmitHelper(), createSuperAccessVariableStatement(), isAwaitKeyword(), isEmptyBindingElement(), isNodeWithPossibleHoistedDeclaration(), isOmittedExpression(), isPackedElement(), isSimpleParameterList() (+48 more)
+### Community 198 - "SourceSettingsPage.vue"
+Cohesion: 0.07
+Nodes (45): actions, choice(), moveSource(), orderedProviders(), supportsChoice(), autoStats, blocked, canProbe() (+37 more)
 
 ### Community 199 - "src/restore.rs"
-Cohesion: 0.10
-Nodes (32): apply_pending_restore(), backups_dir(), Candidate, guard_snapshot(), GuardRow, restoring_a_pre_identity_snapshot_retains_the_current_server_id(), inspect_file(), audit_restore() (+24 more)
+Cohesion: 0.16
+Nodes (21): apply_pending_restore(), backups_dir(), Candidate, guard_snapshot(), GuardRow, restoring_a_pre_identity_snapshot_retains_the_current_server_id(), inspect_file(), audit_restore() (+13 more)
 
 ### Community 200 - "catalog/artist_evidence.rs"
 Cohesion: 0.05
-Nodes (86): has_east_asian_script(), latin_key(), matches_full_localized_ordered_recordings_without_treating_them_as_editions(), recordings(), rejects_incompatible_title_type_date_version_credits_and_order(), release(), soundtrack_label(), titles() (+78 more)
+Nodes (83): has_east_asian_script(), latin_key(), matches_full_localized_ordered_recordings_without_treating_them_as_editions(), recordings(), rejects_incompatible_title_type_date_version_credits_and_order(), release(), soundtrack_label(), titles() (+75 more)
 
 ### Community 202 - "source_resolution/plan.rs"
 Cohesion: 0.08
-Nodes (29): cancellation_during_probe_does_not_return_stale_source(), candidate(), configured_disabled_sources_never_reach_the_search_adapter(), find_source(), find_source_with_plan(), focused_query(), CANDIDATES_PER_QUERY, descriptor_provider() (+21 more)
+Nodes (30): cancellation_during_probe_does_not_return_stale_source(), candidate(), configured_disabled_sources_never_reach_the_search_adapter(), find_source(), find_source_with_plan(), focused_query(), CANDIDATES_PER_QUERY, descriptor_provider() (+22 more)
 
 ### Community 203 - "parser.ts"
 Cohesion: 0.03
@@ -1808,43 +1854,43 @@ Nodes (146): appendArray(), create(), fromString(), isEqualTo(), isGreaterOrEqua
 
 ### Community 204 - "html-parser.mjs"
 Cohesion: 0.02
-Nodes (57): _adoptNodes(), _appendElement(), _attachElementToTree(), clearBackTo(), clearBackToTableBodyContext(), clearBackToTableContext(), contains(), currentTmplContentOrNode() (+49 more)
+Nodes (54): _adoptNodes(), _appendElement(), _attachElementToTree(), clearBackTo(), clearBackToTableBodyContext(), clearBackToTableContext(), contains(), currentTmplContentOrNode() (+46 more)
 
-### Community 205 - "Claimed"
+### Community 205 - "scheduler/queue.rs"
 Cohesion: 0.11
-Nodes (29): AGGREGATE_ERROR, AGGREGATE_JOB_KIND, BATCH, enqueue(), process(), recompute_day(), claim(), CLAIM_GLOBAL (+21 more)
+Nodes (22): HOUR, KIND, poll(), process(), STALE_METADATA, KIND, Readiness, Prepared (+14 more)
 
 ### Community 206 - "0044_storage_protection.sql"
 Cohesion: 0.05
 Nodes (49): change_log, change_log_audience_idx, playlist_items, playlist_items_active_order_idx, playlist_items_owner_idx, playlist_items_recording_idx, playlist_receipts, playlist_receipts_playlist_idx (+41 more)
 
-### Community 207 - "bodies.mjs"
-Cohesion: 0.10
-Nodes (46): BRANCHY, containingBlockEnd(), CONTROL, coveredChecker(), extractNestedDeclarations(), LOOPISH, matchAngle(), matchRound() (+38 more)
+### Community 207 - "now_ms"
+Cohesion: 0.02
+Nodes (158): now_ms(), external_ids(), ExternalId, preview_artist(), existing(), import(), repeated_import_preserves_album_identity_without_creating_recordings(), response() (+150 more)
 
 ### Community 208 - "_addSyntaxError"
 Cohesion: 0.17
 Nodes (53): _addSyntaxError(), assert(), _atEof(), _consumeTokenIfOperator(), _consumeTokenIfType(), _consumeTokensUntilType(), _getNextToken(), _getTokenIfIdentifier() (+45 more)
 
 ### Community 209 - "ytdlp.rs"
-Cohesion: 0.08
-Nodes (36): album_ids(), ALBUM_LIMIT, album_search_rejects_unrelated_or_ambiguous_editions(), key(), listing(), LOOKUP_LIMIT, missing_entries_never_shift_album_positions(), playlist() (+28 more)
+Cohesion: 0.06
+Nodes (47): album_ids(), ALBUM_LIMIT, album_search_rejects_unrelated_or_ambiguous_editions(), key(), LOOKUP_LIMIT, missing_entries_never_shift_album_positions(), playlist(), same_title() (+39 more)
 
 ### Community 210 - "graphify-refresh-main.yml"
 Cohesion: 0.07
 Nodes (32): fetch_main(), max_attempts, publish_graph(), ref, remote_git(), refresh-graphify-main.sh script, concurrency, cancel-in-progress (+24 more)
 
 ### Community 211 - "ref_node_url"
-Cohesion: 0.04
-Nodes (68): childPath, normalize(), parseMessage(), startDeliveryUpdateCheck(), unavailable(), main(), analyze(), capture() (+60 more)
+Cohesion: 0.10
+Nodes (26): counts, fixtureIpc(), measure(), root, seed(), silentWav(), architecture(), dfs() (+18 more)
 
-### Community 212 - "collectExternalModuleInfo"
-Cohesion: 0.07
-Nodes (56): binaryExpressionMayBeOpenTag(), canCompleteFromNamedBindings(), collectExternalModuleInfo(), addExportedFunctionDeclaration(), addExportedNamesForExportDeclaration(), containsDefaultReference(), createImportTracker(), findModuleReferences() (+48 more)
+### Community 212 - "createErdRouting"
+Cohesion: 0.12
+Nodes (42): inferredSides(), markerStyleOf(), createErdRouting(), buildRelationshipPlan(), canvasFor(), fits(), nest(), spreadFits() (+34 more)
 
 ### Community 213 - "local_audio_scan/diagnostics.rs"
-Cohesion: 0.14
-Nodes (14): candidate(), CHECKPOINT_INTERVAL, copy_status(), CopyFileRow, CopyJobRow, event(), label(), MAX_EVENTS (+6 more)
+Cohesion: 0.05
+Nodes (59): ConfirmInput, import_confirm(), import_jobs(), import_preview(), import_yandex_analyze(), ImportInput, JOBS_LIMIT, LIMIT (+51 more)
 
 ### Community 214 - "service.rs"
 Cohesion: 0.15
@@ -1855,24 +1901,24 @@ Cohesion: 0.07
 Nodes (23): JsonProviderFixture, Netease, Netease, strip(), strip_album(), strip_artist(), BASE, entity() (+15 more)
 
 ### Community 216 - "matches_track"
-Cohesion: 0.06
-Nodes (83): artist_matches(), bilingual_name(), channel_name(), different_script(), candidate_versions_compatible(), creative_commons_label_is_not_a_recording_version(), duration_matches(), DURATION_TOLERANCE_MS (+75 more)
+Cohesion: 0.05
+Nodes (85): artist_matches(), bilingual_name(), channel_name(), different_script(), candidate_versions_compatible(), creative_commons_label_is_not_a_recording_version(), duration_matches(), DURATION_TOLERANCE_MS (+77 more)
 
 ### Community 217 - ".agents/skills/docs-governance/scripts/module_audit.py"
 Cohesion: 0.09
 Nodes (8): AuditReport, carrier_candidates(), check_modules(), LinkChecker, AuditReport, carrier_candidates(), check_modules(), LinkChecker
 
 ### Community 218 - "artist_groups.rs"
-Cohesion: 0.08
-Nodes (39): Assessment, Proven, Separate, Unavailable, Facts, facts(), graph(), select() (+31 more)
+Cohesion: 0.05
+Nodes (67): ALIAS_RELEASE_LIMIT, Aliases, attach_credit_routes(), candidate_key(), Cohort, COHORT_LIMIT, cohorts(), identify() (+59 more)
 
 ### Community 219 - "recording_sources"
 Cohesion: 0.04
 Nodes (39): recording_sources_recording_idx, recording_sources_v2, storage_source_observations, playback_source_observations, storage_source_samples, storage_source_samples_recent, prior_origin, prior_playback (+31 more)
 
 ### Community 221 - "Ce"
-Cohesion: 0.02
-Nodes (9): Ce, Da, ge, ia, qn, $s, se, sh (+1 more)
+Cohesion: 0.03
+Nodes (12): Ce, r(), Da, hh, ia, qn, p(), $s (+4 more)
 
 ### Community 222 - "Char"
 Cohesion: 0.02
@@ -1880,15 +1926,15 @@ Nodes (120): Char, _0, _1, _2, _3, _4, _5, _6 (+112 more)
 
 ### Community 223 - "RequestCache"
 Cohesion: 0.07
-Nodes (25): Cached, cached(), collect(), Discography, Proof, Provider, Provider<'a>, Bandcamp (+17 more)
+Nodes (24): Cached, cached(), Discography, Proof, Provider, Provider<'a>, Bandcamp, Deezer (+16 more)
 
 ### Community 224 - "vt"
 Cohesion: 0.02
-Nodes (14): bl, bo, dc, eh, fl, Fo, gl, Ll (+6 more)
+Nodes (12): bl, bo, dc, eh, Fo, Ll, No, Oo (+4 more)
 
 ### Community 225 - "src/playlists.rs"
 Cohesion: 0.04
-Nodes (43): apply_create(), apply_delete(), apply_edit(), CoverTracks, create(), fill_snapshot(), get_playlist(), Action (+35 more)
+Nodes (43): apply_create(), apply_edit(), CoverTracks, create(), fill_snapshot(), get_playlist(), Action, Insert (+35 more)
 
 ### Community 226 - "check-update.mjs"
 Cohesion: 0.10
@@ -1899,32 +1945,32 @@ Cohesion: 0.03
 Nodes (81): addDiagnostic(), addError(), _addLineRange(), _addNextToken(), advance(), appendArray(), _buildIdentifierLookupTable(), _buildIdentifierLookupTableFromSurrogateRangeTable() (+73 more)
 
 ### Community 228 - "arc"
-Cohesion: 0.10
-Nodes (27): application_embedding_limits_are_fixed(), ServerConfig, run_snapshot_jobs(), start(), Context, diagnostic(), drain(), DRAIN (+19 more)
+Cohesion: 0.09
+Nodes (36): application_embedding_limits_are_fixed(), ServerConfig, BACKUP_JOB_KIND, daily_slot(), poll(), poll_backups(), poll_embeddings(), poll_since() (+28 more)
 
 ### Community 229 - "TokenType"
 Cohesion: 0.07
 Nodes (28): TokenType, Arrow, Backtick, CloseBracket, CloseCurlyBrace, CloseParenthesis, Colon, Comma (+20 more)
 
 ### Community 230 - "flacora.rs"
-Cohesion: 0.05
-Nodes (63): build_candidate(), build_metadata_candidate(), CACHE, cache_candidates(), Candidate, candidate(), clean(), configured() (+55 more)
+Cohesion: 0.07
+Nodes (56): build_candidate(), build_metadata_candidate(), CACHE, cache_candidates(), Candidate, candidate(), clean(), deferred_duration() (+48 more)
 
 ### Community 231 - "usePlaybackSequence"
-Cohesion: 0.11
-Nodes (17): shuffleIds(), usePlaybackSequence(), select(), start(), toggleShuffle(), colors, createParticles(), launchConfetti() (+9 more)
+Cohesion: 0.19
+Nodes (13): colors, createParticles(), launchConfetti(), cleanup(), draw(), resize(), Particle, random() (+5 more)
 
 ### Community 232 - "calendar.rs"
-Cohesion: 0.13
-Nodes (21): calculate(), Calendar, coalesces_long_outage_to_latest_anchor_and_uses_earliest_local_start(), effective_zone(), handles_spring_gap_and_does_not_repeat_a_fall_slot(), inherits_custom_server_zone_without_changing_legacy_times(), mechanism(), Rule (+13 more)
+Cohesion: 0.12
+Nodes (24): calculate(), Calendar, coalesces_long_outage_to_latest_anchor_and_uses_earliest_local_start(), effective_zone(), handles_spring_gap_and_does_not_repeat_a_fall_slot(), inherits_custom_server_zone_without_changing_legacy_times(), mechanism(), Rule (+16 more)
 
 ### Community 233 - "Entity"
 Cohesion: 0.15
 Nodes (11): Entity, Album, Artist, Track, recording_key(), ScopedProvider, Bandcamp, Khinsider (+3 more)
 
-### Community 234 - "library/storage_fallback.rs"
-Cohesion: 0.10
-Nodes (27): winrt_plays_pauses_and_seeks_a_local_wav(), embedded(), LIMIT, payload(), prepare(), rejects_non_raster_or_oversized_local_artwork(), audio_copy(), Cursor (+19 more)
+### Community 234 - "serialize"
+Cohesion: 0.01
+Nodes (202): generate(), reads_exact_keys_and_preserves_equals_and_windows_paths(), setting(), SETTINGS, main(), credentials(), generate(), generated() (+194 more)
 
 ### Community 235 - "facts.ts"
 Cohesion: 0.04
@@ -1943,48 +1989,48 @@ Cohesion: 0.03
 Nodes (120): cosine_has_correct_geometry(), Change, Cursor, collection_page(), CollectionView, Collections, Frequent, RankedCollection (+112 more)
 
 ### Community 239 - "ServerConfig"
-Cohesion: 0.17
-Nodes (24): claim(), EMBEDDING_JOB_KIND, enqueue(), job_id(), process(), reconcile_cached(), slot(), aggregate_queue_follows_the_dirty_day_marks() (+16 more)
+Cohesion: 0.15
+Nodes (23): AnalysisError, EmptyAudio, MemoryExceeded, NonFinite, ZeroNorm, AudioAnalyzer, check_memory_limit(), SyntheticAnalyzer (+15 more)
 
-### Community 241 - "getSymbolOfNameOrPropertyAccessExpression"
-Cohesion: 0.06
-Nodes (48): checkGrammarPrivateIdentifierExpression(), checkPrivateIdentifierExpression(), findFirstIllegalDecorator(), forEachEnclosingClass(), getRegularTypeOfExpression(), getSymbolForPrivateIdentifierExpression(), getSymbolOfNameOrPropertyAccessExpression(), getSymbolOfPartOfRightHandSideOfImportEquals() (+40 more)
+### Community 241 - "getPerProjectReferences"
+Cohesion: 0.07
+Nodes (40): kind(), addItemsForProject(), asNormalizedPath(), configFileExistenceInfoForOptimizedLoading(), configFileExistenceInfoForOptimizedReplay(), createDocumentSpanSet(), createSet(), getElementIterator() (+32 more)
 
 ### Community 242 - "BuildTask.kt"
 Cohesion: 0.16
 Nodes (3): BuildTask, Config, RustPlugin
 
-### Community 243 - "CatalogArtistLinks.vue"
-Cohesion: 0.08
-Nodes (42): ArtistForm, code(), fields(), Issue, useArtistEditor(), archive(), check(), load() (+34 more)
+### Community 243 - "pull-request-impact.mjs"
+Cohesion: 0.11
+Nodes (34): measureFunctions, capturedDefinitions(), buildQuestion(), questionScope(), WORKFLOW, buildPullRequestImpact(), collectDependencies(), collectNewStructuralFindings() (+26 more)
 
 ### Community 244 - "createScanner"
-Cohesion: 0.05
-Nodes (102): characterCodeToRegularExpressionFlag(), charSize(), codePointAt(), couldStartTrivia(), getEncodedSyntacticClassifications2(), createScanner(), appendIfCommentDirective(), charCodeChecked() (+94 more)
+Cohesion: 0.08
+Nodes (43): charSize(), createScanner(), appendIfCommentDirective(), checkForIdentifierStartAfterNumericLiteral(), codePointUnchecked(), getDirectiveFromComment(), getIdentifierToken(), lookAhead() (+35 more)
 
 ### Community 245 - "WorkspacePage.vue"
 Cohesion: 0.01
-Nodes (184): @fontsource-variable/manrope@^5.3.0, locale, allowed(), ambient, backgroundCandidates, backgroundContext, canManageRecommendations, canManageSources (+176 more)
+Nodes (212): vue-router@4.5.1, allowed(), ambient, backgroundCandidates, backgroundContext, canManageRecommendations, canManageSources, canManageStorage (+204 more)
 
-### Community 246 - "contains"
-Cohesion: 0.02
-Nodes (199): applyEdits(), canReportDiagnostics(), canTrace(), clearMarks(), clearMeasures(), clearScreenIfNotWatchingForFileChanges(), clone(), cloneCompilerOptions() (+191 more)
+### Community 246 - "createCompilerDiagnostic"
+Cohesion: 0.03
+Nodes (99): canReportDiagnostics(), canTrace(), changeCompilerHostLikeToUseCache(), clearMarks(), clearMeasures(), copyProperties(), createColors(), blue() (+91 more)
 
 ### Community 247 - "createTokenParser"
 Cohesion: 0.10
-Nodes (51): codePointAt(), HARD_KEYWORDS, isIdentifierPart(), isIdentifierStart(), LexError, OPERATORS, tokenize(), scanCharLiteral() (+43 more)
+Nodes (50): codePointAt(), HARD_KEYWORDS, isIdentifierPart(), isIdentifierStart(), LexError, OPERATORS, tokenize(), scanCharLiteral() (+42 more)
 
-### Community 248 - "StorageRangeFixture.kt"
+### Community 248 - "NetworkSource"
 Cohesion: 0.07
-Nodes (3): ReleaseUpgradeFixtureTest, AccountBackend, AccountVault
+Nodes (23): Bandcamp, entity(), hide_album_artwork(), LIMIT, SEARCH, SingleFlight, STRIPES, BANDCAMP (+15 more)
 
-### Community 249 - "profile_scope"
-Cohesion: 0.03
-Nodes (119): ambient_background_variant(), bitmap(), BUDGET, directory(), cache_downloaded(), entries(), image(), legacy_extensionless_ready_files_remain_readable_and_count_toward_budget() (+111 more)
+### Community 249 - "AuthError"
+Cohesion: 0.02
+Nodes (211): open_external(), open_external_preview(), open_preview(), ambient_background_variant(), bitmap(), BUDGET, directory(), cache_downloaded() (+203 more)
 
-### Community 250 - "monochrome_artwork.rs"
-Cohesion: 0.60
-Nodes (3): admits_only_public_image_routes_and_not_audio_or_arbitrary_proxies(), cover_url(), HOST
+### Community 250 - "native-music/src/lib.rs"
+Cohesion: 0.07
+Nodes (26): cover_url(), normalizes_public_raster_variants_without_admitting_other_routes(), configured(), ExternalTrack, flacora_configured(), MusicSearchProvider, Bandcamp, Flacora (+18 more)
 
 ### Community 251 - "UiSelect.vue"
 Cohesion: 0.18
@@ -1994,37 +2040,37 @@ Nodes (18): active, choose(), close(), detach(), enabled, keyboard(), listId, mo
 Cohesion: 0.10
 Nodes (36): ADVANCE, annotateChartSeries(), CHART_RENDER_OPTIONS, chartDirection(), chartFromData(), chartNumber(), chartOptions(), compileExplainerChart() (+28 more)
 
-### Community 253 - "reader.js"
-Cohesion: 0.14
-Nodes (18): addWalk(), applyTheme(), button(), cropDiagramPreviews(), diagramEdges(), exportImage(), fitLaneFrames(), hashNodes() (+10 more)
+### Community 253 - "charCodeUnchecked"
+Cohesion: 0.17
+Nodes (41): characterCodeToRegularExpressionFlag(), codePointAt(), charCodeChecked(), charCodeUnchecked(), checkBigIntSuffix(), checkRegularExpressionFlagAvailability(), codePointChecked(), error2() (+33 more)
 
 ### Community 254 - "EEIX5ZYH.js"
 Cohesion: 0.10
 Nodes (22): addStyleData(), addSubsetData(), addTextData(), color(), Ct(), dt(), et(), gt() (+14 more)
 
 ### Community 255 - "UiDropdownMenu.vue"
-Cohesion: 0.07
-Nodes (43): openOptions(), contextMenuArtwork(), ContextMenuPlacement, contextMenuPosition(), desktopContextMenu(), blockers, isPlaybackBlocked(), setPlaybackBlocked() (+35 more)
+Cohesion: 0.08
+Nodes (41): openOptions(), contextMenuArtwork(), ContextMenuPlacement, contextMenuPosition(), desktopContextMenu(), setPlaybackBlocked(), Action, artwork (+33 more)
 
 ### Community 256 - "provider_registry.rs"
-Cohesion: 0.04
-Nodes (56): Capability, Download, Manual, Search, Stream, CATALOG_INITIAL_SEARCH, DeclaredDomain, DomainObservation (+48 more)
+Cohesion: 0.05
+Nodes (44): descriptor_fallback_never_substitutes_another_song(), Lookup, lookup(), ExactSearch, Search, Song, rate_limit_stops_mirror_fallback(), record() (+36 more)
 
 ### Community 257 - "artist_release_visibility.rs"
-Cohesion: 0.12
-Nodes (22): apply(), ARTIST_LIMIT, CARD_LIMIT, Change, descriptor(), evidence(), group(), groups_for() (+14 more)
+Cohesion: 0.06
+Nodes (36): apply(), ARTIST_LIMIT, CARD_LIMIT, Change, descriptor(), evidence(), group(), groups_for() (+28 more)
 
 ### Community 258 - "localAudioMatching.ts"
 Cohesion: 0.02
-Nodes (212): readArtistProfile(), readCatalogSearchPage(), readDiscoveryTrackStates(), importDiscoveryRecording(), importMetadataPlan(), analyzeYandexImport(), YandexAnalysisInput, AUDIO_ORIGIN_MAX (+204 more)
+Nodes (233): readArtistProfile(), readCatalogSearchPage(), readDiscoveryAlbum(), readDiscoveryTrackStates(), importDiscoveryRecording(), analyzeYandexImport(), YandexAnalysisInput, draftTitle() (+225 more)
 
 ### Community 259 - "func3"
 Cohesion: 0.09
 Nodes (38): func3(), validate100(), validate102(), validate104(), validate106(), validate109(), validate184(), validate185() (+30 more)
 
 ### Community 260 - "Code Analysis technical guide: what is behind the code"
-Cohesion: 0.04
-Nodes (56): 10. bin/serve: deliver first, analyze on click, 11. Determinism: why "byte-identical" matters so much, 12. Failure is a structured diagnostic, 13. Tests: node:test, fixtures, self-analysis, 14. Cross-platform: what you meet on Windows, 15. Glossary, 16. Further reading, 1. Runtime: Node.js and ES modules (+48 more)
+Cohesion: 0.05
+Nodes (42): 10. bin/serve: deliver first, analyze on click, 11. Determinism: why "byte-identical" matters so much, 12. Failure is a structured diagnostic, 13. Tests: node:test, fixtures, self-analysis, 14. Cross-platform: what you meet on Windows, 15. Glossary, 16. Further reading, 1. Runtime: Node.js and ES modules (+34 more)
 
 ### Community 262 - "storage_jobs"
 Cohesion: 0.07
@@ -2032,39 +2078,39 @@ Nodes (32): audio_assets, storage_artwork_objects, storage_audio_objects, storag
 
 ### Community 263 - "i"
 Cohesion: 0.03
-Nodes (26): r(), cl, dl, t(), s(), G(), H(), O() (+18 more)
+Nodes (30): cl, dl, t(), s(), C(), G(), H(), O() (+22 more)
 
 ### Community 265 - "Machine Learning Engineering Workflow"
 Cohesion: 0.09
 Nodes (22): 1. Define the Prediction Contract, 2. Lock the Data Contract, 3. Build a Reproducible Pipeline, 4. Evaluate Before Promotion, 5. Package for Serving, 6. Operate the Model, Anti-Patterns, Core Workflow (+14 more)
 
-### Community 266 - "backfill.rs"
-Cohesion: 0.15
-Nodes (14): cached_and_deferred_tracks_are_not_search_jobs(), Candidate, deferred_until(), lyrics_backfill_plan(), MAX_BATCH, Plan, absence_is_persistent_but_metadata_changes_invalidate_it(), Check (+6 more)
+### Community 266 - "lyrics/cache.rs"
+Cohesion: 0.04
+Nodes (52): cached_and_deferred_tracks_are_not_search_jobs(), Candidate, deferred_until(), lyrics_backfill_plan(), MAX_BATCH, Plan, Entry, LOCALE (+44 more)
 
 ### Community 268 - "ExternalSearchPanel.vue"
-Cohesion: 0.04
-Nodes (93): defaults, DiscoveryOrder, ResolveArgs, SourcePass, createMusicSearchTrace(), MusicSearchTrace, traceErrorCode(), TraceEvent (+85 more)
+Cohesion: 0.06
+Nodes (48): discoveryErrorMessage(), exactRecordingQuery(), explicitRecordingQuery(), identity(), matchesLocalRecording(), normalize(), sameCredits(), keys() (+40 more)
 
-### Community 269 - "AuthError"
-Cohesion: 0.01
-Nodes (203): allow_new_session(), allows_https_and_only_literal_loopback_for_http(), bounded_body(), client(), endpoint(), map_http_error(), precise_import_errors_reach_the_webview(), ReadProfile (+195 more)
+### Community 269 - "desktop_proof.rs"
+Cohesion: 0.02
+Nodes (104): allow_new_session(), allows_https_and_only_literal_loopback_for_http(), bounded_body(), client(), endpoint(), map_http_error(), precise_import_errors_reach_the_webview(), ReadProfile (+96 more)
 
-### Community 270 - "deezer/mapping.rs"
+### Community 270 - "_emitChars"
 Cohesion: 0.12
-Nodes (12): Deezer, Deezer, album(), artist(), artwork(), complete_credits_distinguish_exact_detail_from_album_summary(), complete_recording_credits(), id() (+4 more)
+Nodes (31): Be(), _consume(), _createEndTagToken(), _emitChars(), _ensureHibernation(), handleSpecialEndTag(), insertHtmlAtCurrentPos(), kt() (+23 more)
 
-### Community 271 - "catalog/search.rs"
-Cohesion: 0.04
-Nodes (40): context(), seal_key(), Settings, Device, DeviceQuery, DeviceRow, list_devices(), revoke_device() (+32 more)
+### Community 271 - "seal"
+Cohesion: 0.05
+Nodes (42): valid_isrc(), fts_query(), Hit, load_items(), append_canonical(), canonical_exact(), canonical_hits(), Exact (+34 more)
 
 ### Community 272 - "@playwright/test"
 Cohesion: 0.01
-Nodes (14): fixture, scenarios, [groupId, firstId, secondId, artistId, artist2Id, recordingId, recording2Id], fixturePayload, invoke(), cases, invoke(), variants (+6 more)
+Nodes (12): playlistFiles, fixture, scenarios, [groupId, firstId, secondId, artistId, artist2Id, recordingId, recording2Id], cases, invoke(), variants, fixtures (+4 more)
 
-### Community 273 - "bindWorker"
-Cohesion: 0.09
-Nodes (58): canHaveLocals(), addDeclarationToSymbol(), addLateBoundAssignmentDeclarationToSymbol(), bindAnonymousDeclaration(), bindAnonymousTypeWorker(), bindCallExpression(), bindClassLikeDeclaration(), bindDynamicallyNamedThisPropertyAssignment() (+50 more)
+### Community 273 - "createBinder"
+Cohesion: 0.10
+Nodes (52): canHaveLocals(), addDeclarationToSymbol(), addLateBoundAssignmentDeclarationToSymbol(), bindAnonymousDeclaration(), bindAnonymousTypeWorker(), bindBlockScopedDeclaration(), bindCallExpression(), bindClassLikeDeclaration() (+44 more)
 
 ### Community 274 - "Machine Learning Engineering Workflow"
 Cohesion: 0.09
@@ -2075,12 +2121,12 @@ Cohesion: 0.15
 Nodes (24): co_credit_names(), compare(), credit(), credited(), exact_pair(), isrc(), LIMIT, Match (+16 more)
 
 ### Community 276 - "java/imports.mjs"
-Cohesion: 0.13
-Nodes (32): CALL_MODEL, collectFunctionsAndCalls(), fixedArity(), OBJECT_METHOD_ARITIES, resolveQualifiedCalls(), BLOCKS, containsLambda(), FUNCTIONS (+24 more)
+Cohesion: 0.11
+Nodes (43): CALL_MODEL, collectFunctionsAndCalls(), fixedArity(), OBJECT_METHOD_ARITIES, resolveQualifiedCalls(), BLOCKS, containsLambda(), FUNCTIONS (+35 more)
 
 ### Community 277 - "src/session.rs"
 Cohesion: 0.08
-Nodes (19): client(), Storage, valid_token(), Storage, ClearSession, download_lane(), heartbeat_loop(), lyrics_worker() (+11 more)
+Nodes (20): client(), Storage, valid_token(), public_key(), Storage, ClearSession, download_lane(), heartbeat_loop() (+12 more)
 
 ### Community 278 - "Аудиоэмбеддинги MeowWave"
 Cohesion: 0.20
@@ -2091,28 +2137,32 @@ Cohesion: 0.10
 Nodes (18): Source and adaptation, ADR Handoff: Reuse the Existing Capability, Anti-Patterns, Attribution, Domain Context and Decision Handoff, Domain Context Artifact: Domain Language Only, Examples, How It Works (+10 more)
 
 ### Community 280 - "_callState"
-Cohesion: 0.08
-Nodes (93): _advanceBy(), ae(), Be(), _callState(), _consumeSequenceIfMatch(), _createCommentToken(), _createDoctypeToken(), _createEndTagToken() (+85 more)
+Cohesion: 0.11
+Nodes (65): ae(), _callState(), _createAttr(), _createDoctypeToken(), _emitCodePoint(), emitCurrentComment(), emitCurrentDoctype(), emitCurrentTagToken() (+57 more)
 
 ### Community 281 - "getNodeSystem"
 Cohesion: 0.05
-Nodes (70): createDirectoryWatcherSupportingRecursive(), closeTargetWatcher(), createDirectoryWatcher(), invokeCallbacks(), isIgnoredPath(), isInPath(), nonSyncUpdateChildWatches(), onTimerToUpdateChildWatches() (+62 more)
+Nodes (63): createDirectoryWatcherSupportingRecursive(), closeTargetWatcher(), createDirectoryWatcher(), invokeCallbacks(), isIgnoredPath(), isInPath(), nonSyncUpdateChildWatches(), onTimerToUpdateChildWatches() (+55 more)
 
-### Community 282 - "automatic-placement.mjs"
-Cohesion: 0.07
-Nodes (44): avoidPinnedComponents(), chooseIslandLayout(), depthFirstOrder(), directedColumns(), directedRelationships(), distributeEdges(), edgePriority(), fitBalancedColumn() (+36 more)
+### Community 282 - "createBinder"
+Cohesion: 0.08
+Nodes (40): createBinder(), addErrorOrSuggestionDiagnostic(), addToContainerChain(), bindBreakOrContinueFlow(), bindBreakOrContinueStatement(), bindFunctionDeclaration(), bindFunctionExpression(), bindModuleDeclaration() (+32 more)
 
 ### Community 283 - "Domain Context and Decision Handoff"
 Cohesion: 0.10
 Nodes (18): Source and adaptation, ADR Handoff: Reuse the Existing Capability, Anti-Patterns, Attribution, Domain Context and Decision Handoff, Domain Context Artifact: Domain Language Only, Examples, How It Works (+10 more)
 
-### Community 284 - "storage_coordination/statistics.rs"
-Cohesion: 0.10
-Nodes (14): counts_a_verified_asset_once_and_ignores_stale_missing_or_revoked_copies(), Detail, inventory(), InventoryRow, operations(), read(), cutoff(), duplicate_fence_and_provider_do_not_double_count_and_expired_samples_are_purged() (+6 more)
+### Community 284 - "release_cards/localized.rs"
+Cohesion: 0.17
+Nodes (18): adjacent_localized_single_requires_exact_primary_and_no_nearby_source_rival(), adjacent_primary(), ADJACENT_SLOTS, Candidate, confirmed(), LOCALIZED_LIMIT, Mode, Adjacent (+10 more)
 
 ### Community 285 - "42UTT654.js"
-Cohesion: 0.13
-Nodes (21): addClass(), addPoint(), B(), ct(), Ht(), parse(), qt(), setQuadrant1Text() (+13 more)
+Cohesion: 0.12
+Nodes (22): addClass(), addPoint(), B(), ct(), Ht(), parse(), qt(), setQuadrant1Text() (+14 more)
+
+### Community 286 - "delayedBindJSDocTypedefTag"
+Cohesion: 0.20
+Nodes (12): bindJSDocImports(), bindPropertyOrMethodOrAccessor(), bindPropertyWorker(), bindSourceFile2(), createReduceLabel(), delayedBindJSDocTypedefTag(), getParentOfBinaryExpression(), isTopLevelNamespaceAssignment() (+4 more)
 
 ### Community 287 - "Музыкальные метаданные MeowWave"
 Cohesion: 0.15
@@ -2122,57 +2172,57 @@ Nodes (13): Bandcamp: допуск источника, Catalog 06: адресн�
 Cohesion: 0.03
 Nodes (79): ParseNodeType, Argument, Assert, Assignment, AssignmentExpression, AugmentedAssignment, Await, BinaryOperation (+71 more)
 
-### Community 289 - "server/src/lib.rs"
-Cohesion: 0.09
-Nodes (21): Definition, devices(), digest(), existing_database(), register(), Result, setup(), setup_is_idempotent_and_does_not_trust_other_devices_or_replace_models() (+13 more)
+### Community 289 - "formatSpanWorker"
+Cohesion: 0.11
+Nodes (39): createTextChangeFromStartLength(), forEachRight(), formatOnEnter(), formatSpanWorker(), applyRuleEdits(), characterToColumn(), computeIndentation(), getDynamicIndentation() (+31 more)
 
-### Community 290 - "createNodeArray"
-Cohesion: 0.06
-Nodes (49): aggregateChildrenFlags(), cloneSourceFileWithChanges(), createArrayBindingPattern(), createArrayLiteralExpression(), createCaseBlock(), createCaseClause(), createCommaListExpression(), createDefaultClause() (+41 more)
+### Community 290 - "propagateChildFlags"
+Cohesion: 0.08
+Nodes (83): aggregateChildrenFlags(), asInitializer(), asName(), asNodeArray(), cloneSourceFileWithChanges(), createArrowFunction(), createAssignmentTargetWrapper(), createBaseCallExpression() (+75 more)
 
 ### Community 291 - "yt"
 Cohesion: 0.06
-Nodes (6): Aa, bt, li(), Ra, vi(), yt
+Nodes (5): Aa, bt, li(), Ra, yt
 
 ### Community 292 - "steps"
 Cohesion: 0.10
 Nodes (20): GH_TOKEN, jobs, refresh, name, on, push, permissions, contents (+12 more)
 
-### Community 294 - "compilerOptions"
-Cohesion: 0.18
-Nodes (10): compilerOptions, lib, module, moduleResolution, noEmit, skipLibCheck, strict, target (+2 more)
+### Community 294 - "storage_audio_sync.rs"
+Cohesion: 0.07
+Nodes (38): DownloadObservation, DownloadPlacement, enqueue(), enqueue_report(), FileState, Available, Missing, Removed (+30 more)
 
 ### Community 295 - "E2E Testing Patterns"
 Cohesion: 0.11
 Nodes (17): Artifact Management, CI/CD Integration, Common Causes & Fixes, E2E Testing Patterns, Financial / Critical Flow Testing, Flaky Test Patterns, Identify Flakiness, Page Object Model (POM) (+9 more)
 
-### Community 296 - "bind"
-Cohesion: 0.15
-Nodes (29): bind(), bindAccessExpressionFlow(), bindAssignmentTargetFlow(), bindBindingElementFlow(), bindCallExpressionFlow(), bindCaseClause(), bindChildren(), bindDeleteExpressionFlow() (+21 more)
+### Community 296 - "metadata/aliases.rs"
+Cohesion: 0.16
+Nodes (32): add_alias(), add_itunes(), cached_aliases(), DAY, from_itunes(), from_musicbrainz(), itunes_alias(), collect() (+24 more)
 
 ### Community 297 - "architecture-delta.mjs"
 Cohesion: 0.18
 Nodes (27): addNodeMarker(), addState(), annotateArchitectureSideSvg(), BOUNDARY_FIELDS, boundaryChangeMap(), boundaryElements(), boundaryMarkupByKey(), boundaryMarkupParts() (+19 more)
 
-### Community 298 - "chainBundle"
-Cohesion: 0.15
-Nodes (31): chainBundle(), transformBundle(), transformSourceFileOrBundle(), getModuleTransformer(), getScriptTransformers(), isOptionalChain(), isSimpleCopiableExpression(), isSyntheticReference() (+23 more)
+### Community 298 - "delivery.rs"
+Cohesion: 0.12
+Nodes (19): apply(), callback(), upload(), Authorized, bearer(), Claims, invalid_range(), MAX_ARTWORK (+11 more)
 
 ### Community 299 - "ai_page.rs"
-Cohesion: 0.06
-Nodes (61): embedded_title(), Pair, PAIR_LIMIT, plan(), plan_scoped(), accepts_card(), log_pair(), pair_key() (+53 more)
+Cohesion: 0.09
+Nodes (42): embedded_title(), Pair, PAIR_LIMIT, plan(), plan_scoped(), accepts_card(), log_pair(), pair_key() (+34 more)
 
 ### Community 300 - "Обложки и миниатюры (ADR-23/25)"
 Cohesion: 0.15
 Nodes (13): Выбор обложки издания, Диагностика апскейла, Допуск к новым запросам, Обложки Bandcamp, Обложки Monochrome, Обложки NetEase Cloud Music, Обложки в скачанной коллекции исполнителя, Обложки и миниатюры (ADR-23/25) (+5 more)
 
 ### Community 301 - "lrclib.rs"
-Cohesion: 0.15
-Nodes (21): CACHED_RECORD_LIMIT, japanese_cover_title(), json_body(), lookup_title(), lrclib_provider(), LrclibAdapter, match_distance(), normalized() (+13 more)
+Cohesion: 0.14
+Nodes (22): cache_respects_recording_metadata_and_both_license_policies(), CACHED_RECORD_LIMIT, japanese_cover_title(), json_body(), lookup_title(), lrclib_provider(), LrclibAdapter, match_distance() (+14 more)
 
 ### Community 302 - "Kn"
 Cohesion: 0.08
-Nodes (5): fs, gs, Kn, oi(), ys
+Nodes (5): fs, Kn, oi(), rt, xs
 
 ### Community 303 - "Администрирование MeowWave"
 Cohesion: 0.13
@@ -2187,40 +2237,40 @@ Cohesion: 0.22
 Nodes (15): ARTIST_A, GROUP_ONE, GROUP_SINGLE, GROUP_THREE, GROUP_TWO, login(), PASSWORD, protected() (+7 more)
 
 ### Community 306 - "ManualYoutubeDownloadDialog.vue"
-Cohesion: 0.06
-Nodes (37): downloadAudioQuality(), downloadQualityRating(), Quality, Rating, thresholds, toneByRating, useDownloadAudioForRow(), hosts (+29 more)
+Cohesion: 0.07
+Nodes (30): hosts, vkAudioId(), youtubeVideoId(), busy, Candidate, candidates, decide(), emit (+22 more)
 
-### Community 307 - "scheduler/mod.rs"
-Cohesion: 0.14
-Nodes (21): HOUR, KIND, poll(), process(), STALE_METADATA, daily_slot(), poll(), poll_backups() (+13 more)
+### Community 307 - "constructor"
+Cohesion: 0.06
+Nodes (11): Ah, fa, gs, $l, parseObject(), tc, Ts, Wl (+3 more)
 
 ### Community 308 - "tn"
-Cohesion: 0.03
-Nodes (17): dt(), $e(), fa, Ho, Ke(), $l, Ms, parseObject() (+9 more)
+Cohesion: 0.04
+Nodes (13): _a, Do, dt(), $e(), fl, gl, Ho, Ke() (+5 more)
 
-### Community 309 - "createLiteralLikeNode"
-Cohesion: 0.10
-Nodes (27): checkTemplateLiteralLikeNode(), createBaseStringLiteral(), createBaseToken(), createBigIntLiteral(), createIsNotTypeCheck(), createJsxText(), createLiteralLikeNode(), createNoSubstitutionTemplateLiteral() (+19 more)
+### Community 309 - "worker/sources.rs"
+Cohesion: 0.12
+Nodes (25): existing(), signed_placement(), absent_or_invalid_stream_bitrate_is_not_quality_evidence(), artwork(), audio(), audio_container(), legacy_formats_keep_actual_container_without_transcoding(), manual_audio() (+17 more)
 
-### Community 310 - "analyzeFile"
-Cohesion: 0.11
-Nodes (26): token(), analyzeFile(), bind(), bindingNames(), bindModule(), children(), collectImports(), convertOffsetsToRange() (+18 more)
+### Community 310 - "ProviderId"
+Cohesion: 0.05
+Nodes (45): display(), drops_signed_links_invalid_measurements_and_client_reported_links(), legacy_provider_never_creates_a_copyable_link_or_known_delivery(), local_measurement_does_not_invent_provenance(), OriginDetails, projects_exact_validated_origin_and_independent_delivery(), AudioOrigin, Confidence (+37 more)
 
-### Community 311 - "IZOKQ2GT.js"
-Cohesion: 0.10
-Nodes (19): c(), f(), j(), lt(), ot(), q(), R(), rt() (+11 more)
+### Community 311 - "Storage"
+Cohesion: 0.13
+Nodes (15): Deletion, Removal, removes_only_registered_objects_and_replays_missing_file(), Reply, Storage, check_optional(), ensure_directory(), hash_file_async() (+7 more)
 
-### Community 312 - "isInJSFile"
-Cohesion: 0.02
-Nodes (201): appendIfUnique(), isUniqueLocalName(), getTypeAnnotationFromAccessor(), addNamedUnions(), appendTypeParameters(), assignNonContextualParameterTypes(), checkAllCodePathsInNonVoidFunctionReturnOrThrow(), checkAllCodePathsInNonVoidFunctionReturnOrThrowDiagnostics() (+193 more)
-
-### Community 313 - "change-question.mjs"
+### Community 312 - "AndroidAudioSources.vue"
 Cohesion: 0.07
-Nodes (60): lineIndex(), rangeText(), validSourceRange(), measureFunctions, before(), bounded(), buildChangeQuestion(), callsInRange() (+52 more)
+Nodes (29): androidSourceName(), moveAndroidSource(), diagnostics, dirty, displayedOrder, draft, drag, dragMove() (+21 more)
+
+### Community 313 - "schemas/semantics.mjs"
+Cohesion: 0.12
+Nodes (32): lineIndex(), rangeText(), validSourceRange(), CALL_MODELS, callContext(), callErrors(), callModelVersions(), callProvenanceErrors() (+24 more)
 
 ### Community 314 - "getEmitFlags"
-Cohesion: 0.09
-Nodes (43): decreaseIndent(), emitArrayBindingPattern(), emitArrowFunction(), emitArrowFunctionBody(), emitArrowFunctionHead(), emitBlock(), emitBlockFunctionBody(), emitBlockFunctionBodyOnSingleLine() (+35 more)
+Cohesion: 0.10
+Nodes (37): decreaseIndent(), emitBlock(), emitBlockFunctionBody(), emitBlockFunctionBodyOnSingleLine(), emitBlockFunctionBodyWorker(), emitBlockStatements(), emitBodyWithDetachedComments(), emitClassDeclaration() (+29 more)
 
 ### Community 315 - "release_cover.rs"
 Cohesion: 0.16
@@ -2230,9 +2280,9 @@ Nodes (19): accepts_low_contrast_grayscale_art_but_not_flat_or_smooth_placeholde
 Cohesion: 0.05
 Nodes (16): concreteSelection(), declarationCounts(), defColumn(), interfaceSelection(), main(), positionBefore(), positionWithin(), receiverOwner() (+8 more)
 
-### Community 317 - "parseJsxElementOrSelfClosingElementOrFragment"
+### Community 317 - "report.rs"
 Cohesion: 0.08
-Nodes (42): canParseModuleExportName(), createNodeArray(), visitNodesWithoutCopyingPositions(), getBinaryOperatorPrecedence(), isUnParenthesizedAsyncArrowFunctionWorker(), isUpdateExpression(), makeAsExpression(), makeSatisfiesExpression() (+34 more)
+Nodes (20): cutoff(), duplicate_fence_and_provider_do_not_double_count_and_expired_samples_are_purged(), Input, insert(), LIMIT, migration_preserves_samples_and_accepts_all_native_providers(), record(), WINDOW_MS (+12 more)
 
 ### Community 318 - "sn"
 Cohesion: 0.04
@@ -2240,15 +2290,15 @@ Nodes (18): Current call model and trait impl candidates, Rust source investigat
 
 ### Community 319 - "compileClass"
 Cohesion: 0.02
-Nodes (414): automaticComponentSize(), connectionLabelTextFit(), minimumArchitectureSourceTextPx(), createArchitectureOutput(), buildLayoutReport(), componentContext(), connectionLabelBox(), connectionMarker() (+406 more)
+Nodes (381): assignIds(), compactGraph(), validateBuildHeader(), defaults(), prepareExplainerDiagrams(), runPreparedJob(), renderConnectionPath(), ARCHITECTURE_TEXT_FLOOR (+373 more)
 
 ### Community 320 - "jobs"
 Cohesion: 0.10
 Nodes (22): jobs, jobs_ready, embedding_models, embedding_models_status_idx, embeddings, embeddings_recording_idx, embedding_analysis_leases, embedding_analysis_leases_device_idx (+14 more)
 
-### Community 321 - "pipeline/relevance.rs"
-Cohesion: 0.13
-Nodes (11): Calibration<'a>, Evidence, Missing, Rejected, Supported, Weak, MIN_CONTROLS, MIN_REJECT_MARGIN (+3 more)
+### Community 321 - "route-quality.mjs"
+Cohesion: 0.11
+Nodes (27): ADJACENCY_ORDER, boundsForPoints(), boundsForRects(), cleanRouteDetourProblems(), collinearOverlap(), DEFAULTS, emptyControlPointClearance(), expandedRect() (+19 more)
 
 ### Community 322 - "E2E Testing Patterns"
 Cohesion: 0.11
@@ -2259,20 +2309,20 @@ Cohesion: 0.06
 Nodes (62): "node_modules/@xmldom/xmldom/lib/dom.js"(), _addNamedNode(), addSerializedAttribute(), assertPreInsertionValidity1to5(), assertPreInsertionValidityInDocument(), assertPreReplacementValidityInDocument(), Attr(), CDATASection() (+54 more)
 
 ### Community 324 - "ws"
-Cohesion: 0.04
-Nodes (54): _a, bi(), bs, ei, Ei(), Et, fi(), gi() (+46 more)
+Cohesion: 0.08
+Nodes (34): bs, mi(), f(), h(), m(), x(), y(), mt() (+26 more)
 
 ### Community 325 - "AccountError"
 Cohesion: 0.09
-Nodes (21): AccountCore<'_, I>, AccountError, .CONNECTED, .INVALID_QR, .INVALID_URL, .PENDING, .SIGNED_OUT, .UNAVAILABLE (+13 more)
+Nodes (15): AccountError, .CONNECTED, .INVALID_QR, .INVALID_URL, .PENDING, .SIGNED_OUT, .UNAVAILABLE, .UNEXPECTED (+7 more)
 
 ### Community 326 - "Ne"
 Cohesion: 0.04
 Nodes (4): Ea(), ec, Ne, re
 
-### Community 327 - "setupFollowUps"
-Cohesion: 0.15
-Nodes (25): capture(), copyText(), fingerprint(), hoverFocus(), locate(), positionCard(), quoteIndex(), setupFollowUps() (+17 more)
+### Community 327 - "reader.js"
+Cohesion: 0.07
+Nodes (55): addWalk(), applyTheme(), button(), capture(), copyText(), cropDiagramPreviews(), diagramEdges(), ensureDiagramReadability() (+47 more)
 
 ### Community 328 - "tests/imports.rs"
 Cohesion: 0.25
@@ -2280,55 +2330,51 @@ Nodes (17): expired_previews_are_rejected_and_previews_are_isolated_by_owner(), 
 
 ### Community 329 - "Te"
 Cohesion: 0.05
-Nodes (62): aa(), Au(), bu(), ca(), Ce(), cu(), da(), de() (+54 more)
+Nodes (58): Au(), ca(), Ce(), da(), de(), ea(), ee(), _endTagOutsideForeignContent() (+50 more)
 
 ### Community 330 - "evaluate/index.mjs"
-Cohesion: 0.06
-Nodes (50): analysisContext(), assignIds(), attachEvidenceDigests(), canonical(), compareText(), evaluate(), identityOf(), idFor() (+42 more)
+Cohesion: 0.08
+Nodes (42): Review: baseline and comparison, analysisContext(), assignIds(), attachEvidenceDigests(), canonical(), compareText(), identityOf(), idFor() (+34 more)
 
 ### Community 331 - "analysis/runtime.rs"
-Cohesion: 0.02
-Nodes (122): AuthClient, auto_download_policy(), AutoDownloadPolicy, AutoDownloadSettings, download_cancel(), download_cancel_all(), download_discard(), download_inventory_revision() (+114 more)
+Cohesion: 0.04
+Nodes (66): FileDetails, AnalysisStatus, AnalysisTrack, DownloadAttempt, LocalImport, Provider, Storage, StorageProvider (+58 more)
 
 ### Community 332 - "paired_node"
-Cohesion: 0.23
-Nodes (23): beat(), paired_node(), policy(), queue_audio_job(), manual_youtube_selection_is_fenced_and_only_youtube_workers_can_claim(), download_claim_returns_the_job_a_ticket_and_the_builtin_endpoint(), download_claim_without_a_builtin_node_conflicts(), download_receive_rejects_unknown_and_reused_tickets() (+15 more)
+Cohesion: 0.24
+Nodes (22): beat(), paired_node(), policy(), queue_audio_job(), manual_youtube_selection_is_fenced_and_only_youtube_workers_can_claim(), download_claim_returns_the_job_a_ticket_and_the_builtin_endpoint(), download_claim_without_a_builtin_node_conflicts(), download_receive_rejects_unknown_and_reused_tickets() (+14 more)
 
-### Community 333 - "isParenthesizedExpression"
-Cohesion: 0.05
-Nodes (73): addEmitFlagsRecursively(), addSyntheticTrailingComment(), concatConsecutiveString(), convertToBlock(), copyComments(), copyExpressionComments(), copyTrailingAsLeadingComments(), copyTrailingComments() (+65 more)
+### Community 333 - "createRuntimeTypeSerializer"
+Cohesion: 0.17
+Nodes (23): createRuntimeTypeSerializer(), createCheckedValue(), getAccessorTypeNode(), getGlobalConstructor(), getGlobalConstructorWithFallback(), serializeEntityNameAsExpression(), serializeEntityNameAsExpressionFallback(), serializeLiteralOfLiteralTypeNode() (+15 more)
 
 ### Community 334 - "validate111"
 Cohesion: 0.10
 Nodes (21): validate111(), validate112(), validate113(), validate117(), validate118(), validate132(), validate133(), validate136() (+13 more)
 
 ### Community 335 - "native-motion.js"
-Cohesion: 0.11
-Nodes (35): addPlayhead(), addWindow(), byStep(), claim(), clearClaim(), createFlows(), addPath(), tagOverlay() (+27 more)
+Cohesion: 0.07
+Nodes (53): anchor(), box(), button(), clearHighlight(), download(), element(), highlight(), literal() (+45 more)
 
 ### Community 336 - "overlay.js"
-Cohesion: 0.06
-Nodes (119): allFindings(), arrow(), bindingLabel(), boundaryDiagram(), buildStage(), captureReading(), chip(), clearEdges() (+111 more)
+Cohesion: 0.12
+Nodes (52): buildStage(), chip(), clearEdges(), clearPick(), compLabel(), complexityOf(), componentBody(), componentKicker() (+44 more)
 
 ### Community 337 - "metadata/bandcamp/parse.rs"
-Cohesion: 0.07
-Nodes (35): backoff_grows_is_bounded_and_respects_retry_after(), RequestGate, Bandcamp, bandcamp_uses_exact_order_and_preserves_guest_credits_without_audio_fields(), release(), Bandcamp, entity(), hide_album_artwork() (+27 more)
+Cohesion: 0.13
+Nodes (28): Bandcamp, bandcamp_uses_exact_order_and_preserves_guest_credits_without_audio_fields(), release(), album(), artist(), artist_cover(), artist_page(), cover() (+20 more)
 
 ### Community 338 - "jc"
 Cohesion: 0.04
 Nodes (5): ct(), Es, jc, qc, setValue()
-
-### Community 339 - "St"
-Cohesion: 0.04
-Nodes (3): rt, St, Tt
 
 ### Community 340 - "Рекомендательная система MeowWave"
 Cohesion: 0.12
 Nodes (17): Воспроизводимый замер, Допуск акустических характеристик (Recommendations 05), Исключение исполнителя, Локальная приёмка без выгрузки базы, Миксы по звучанию, Музыкальные открытия и забытые любимые, Общая генерация и ревизии (Recommendations 06), Подтверждённые ограничения на этапе 01 (+9 more)
 
 ### Community 341 - "path-semantics.mjs"
-Cohesion: 0.17
-Nodes (36): absolutePath(), compareFutureLocations(), compareKnownEntries(), compareUnmaterializedNames(), containedBy(), futureWindowsNameRisk(), hasStableIdentity(), hostPath() (+28 more)
+Cohesion: 0.10
+Nodes (55): defaultDeliveryPaths(), authoredOutputDiagnostic(), canonicalFuturePath(), nativeOutputDiagnostic(), OutputPathError, pathIsInside(), rejectWindowsIpcShare(), resolveOutputPath() (+47 more)
 
 ### Community 342 - "ai_review.rs"
 Cohesion: 0.08
@@ -2340,7 +2386,7 @@ Nodes (12): audit(), expected_values(), invalid_constant(), main(), object_field
 
 ### Community 344 - "Json"
 Cohesion: 0.02
-Nodes (98): require_active(), EMBEDDING_BODY_LIMIT, EMBEDDING_WINDOW, EMBEDDING_WRITES_PER_WINDOW, disabled_musicbrainz_does_not_claim_a_background_job(), get_recording(), list_recordings(), ListQuery (+90 more)
+Nodes (87): require_active(), EMBEDDING_BODY_LIMIT, EMBEDDING_WINDOW, EMBEDDING_WRITES_PER_WINDOW, disabled_musicbrainz_does_not_claim_a_background_job(), get_recording(), list_recordings(), ListQuery (+79 more)
 
 ### Community 345 - "Scanner"
 Cohesion: 0.10
@@ -2358,13 +2404,13 @@ Nodes (15): 1. Inventory Existing Test Assets, 2. Convert Requirements, Rules, a
 Cohesion: 0.04
 Nodes (6): bundled, declaredTypeScript(), load, loadSdk(), REQUIRED_API, selectTypeScripts()
 
-### Community 349 - "writeTrailingSemicolon"
-Cohesion: 0.12
-Nodes (23): emitEmptyStatement(), emitEnumMember(), emitExpressionStatement(), emitExpressionWithLeadingSpace(), emitIndexSignature(), emitInitializer(), emitNodeWithWriter(), emitParameter() (+15 more)
+### Community 349 - "discoverTypings"
+Cohesion: 0.15
+Nodes (23): deduplicate(), deduplicateEquality(), discoverTypings(), addInferredTyping(), addInferredTypings(), getTypingNames(), getTypingNamesFromSourceFileNames(), equateStringsCaseSensitive() (+15 more)
 
 ### Community 350 - "process.rs"
 Cohesion: 0.08
-Nodes (29): bad(), checked_path(), Choice, component(), Config, executable_path(), Extension, Manifest (+21 more)
+Nodes (28): bad(), checked_path(), Choice, component(), Config, executable_path(), Extension, Manifest (+20 more)
 
 ### Community 351 - "OperatorType"
 Cohesion: 0.04
@@ -2375,8 +2421,8 @@ Cohesion: 0.04
 Nodes (63): AI_MONO_ART, AI_NE_ART, artist_page_ai_accepts_a_proved_translated_single_and_replays_the_saved_pair(), artist_page_ai_can_choose_a_card_before_unavailable_tracklists(), focused_model_rechecks_omitted_embedded_title_with_full_tracklists(), global_search_does_not_merge_on_missing_tracklists(), global_search_does_not_override_conflicting_track_counts(), global_search_uses_focused_model_and_replays_same_edition_offline() (+55 more)
 
 ### Community 353 - "createParenthesizerRules"
-Cohesion: 0.08
-Nodes (49): createParenthesizerRules(), binaryOperandNeedsParentheses(), getLiteralKindOfBinaryPlusOperand(), getParenthesizeLeftSideOfBinaryForOperator(), getParenthesizeRightSideOfBinaryForOperator(), mixingBinaryOperatorsRequiresParentheses(), operatorHasAssociativeProperty(), parenthesizeBinaryOperand() (+41 more)
+Cohesion: 0.06
+Nodes (63): createParenthesizerRules(), binaryOperandNeedsParentheses(), getLiteralKindOfBinaryPlusOperand(), getParenthesizeLeftSideOfBinaryForOperator(), getParenthesizeRightSideOfBinaryForOperator(), mixingBinaryOperatorsRequiresParentheses(), operatorHasAssociativeProperty(), parenthesizeBinaryOperand() (+55 more)
 
 ### Community 354 - "Documentation Governance Router"
 Cohesion: 0.12
@@ -2387,12 +2433,12 @@ Cohesion: 0.12
 Nodes (15): 1. Inventory Existing Test Assets, 2. Convert Requirements, Rules, and Risks into TEST-IDs, 3. Convert Bugs into Regression Protection, 4. Drive Cross-Boundary Tests from One Contract, 5. Review Test Evidence, Anti-Patterns, Goal, Output (+7 more)
 
 ### Community 356 - "L4LY553T.js"
-Cohesion: 0.08
+Cohesion: 0.09
 Nodes (27): $t(), l(), e(), i(), o(), r(), t(), u() (+19 more)
 
 ### Community 357 - "read"
-Cohesion: 0.09
-Nodes (12): read(), main(), Runtime, gate(), accept(), pipe(), supervise(), run_gate() (+4 more)
+Cohesion: 0.18
+Nodes (4): main(), DeploymentTests, fixture_package(), Transaction
 
 ### Community 358 - "Documentation Lookup (Context7)"
 Cohesion: 0.14
@@ -2410,13 +2456,13 @@ Nodes (13): Continuous Mode, Integration with Hooks, Output Format, Phase 1: Bui
 Cohesion: 0.10
 Nodes (20): add_generic_bounds(), builtin_variant(), DefaultMethod, Function, hint_key(), path_parts(), return_hint(), Scope (+12 more)
 
-### Community 362 - "worker/media.rs"
-Cohesion: 0.08
-Nodes (28): entries(), ignores_fixed_application_settings_and_accepts_quoted_contact(), load(), server_catalog_keys_support_windows_env_without_import_permission(), SERVER_KEYS, DependencyCheck, DependencyReport, ffmpeg_path() (+20 more)
+### Community 362 - "dependencies.rs"
+Cohesion: 0.20
+Nodes (13): DependencyCheck, DependencyReport, ffmpeg_path(), ffprobe_path(), ffprobe_program(), ffprobe_uses_the_configured_ffmpeg_directory_on_windows_too(), missing_version_command_is_reported_as_unavailable(), probe_dependencies() (+5 more)
 
-### Community 363 - "DiscoveryQuery"
-Cohesion: 0.11
-Nodes (29): bandcamp_page(), exact_edition(), find(), find_seeded(), force(), page(), source_profiles(), khinsider_page() (+21 more)
+### Community 363 - ".receive_download"
+Cohesion: 0.12
+Nodes (11): Policy, cache_limit_lru_ttl_and_promotion_do_not_enter_permanent_inventory(), CachePolicy, now_ms(), Promotion, Storage, OwnerClaim, Storage (+3 more)
 
 ### Community 364 - "nl"
 Cohesion: 0.08
@@ -2426,9 +2472,9 @@ Nodes (4): n(), il(), nl, zl
 Cohesion: 0.14
 Nodes (13): Best Practices, Core Concepts, Documentation Lookup (Context7), Example: Next.js middleware, Example: Prisma query, Example: Supabase auth methods, Examples, How it works (+5 more)
 
-### Community 366 - "createRouter"
-Cohesion: 0.04
-Nodes (173): score(), directRouteInterference(), canReplanGridRoutes(), depthOrderedPorts(), improves(), reservations(), resolveGridCrossings(), search() (+165 more)
+### Community 366 - "geometry.mjs"
+Cohesion: 0.02
+Nodes (387): canReplanGridRoutes(), depthOrderedPorts(), improves(), reservations(), resolveGridCrossings(), search(), sharedDetours(), createRouter() (+379 more)
 
 ### Community 367 - "Verification Loop Skill"
 Cohesion: 0.14
@@ -2450,9 +2496,9 @@ Nodes (12): Anti-Patterns, Before the Change, Change Impact Analysis, Examples, 
 Cohesion: 0.19
 Nodes (15): collect_calls(), collect_functions(), command_scope(), digest(), fail(), flags(), include_specifier(), macro_callee() (+7 more)
 
-### Community 372 - "java/projects.mjs"
-Cohesion: 0.22
-Nodes (20): children(), coordinate(), dependencies(), depKey(), elements(), expand(), fields, local() (+12 more)
+### Community 372 - "Failure"
+Cohesion: 0.08
+Nodes (17): Failure, AuthRequired, Cancelled, DatabaseError, DiskFull, Internal, InvalidMedia, IoError (+9 more)
 
 ### Community 373 - "Module Governance"
 Cohesion: 0.15
@@ -2467,8 +2513,8 @@ Cohesion: 0.15
 Nodes (12): 1. Restate the capability, 2. Resolve capability constraints, 3. Define the implementation-facing contract, 4. Translate into execution, Canonical Artifact, Core Workflow, Good Outcomes, Inputs (+4 more)
 
 ### Community 376 - "transformLegacyDecorators"
-Cohesion: 0.10
-Nodes (49): elideNodes(), isExportOrDefaultKeywordKind(), isExportOrDefaultModifier(), isHeritageClause(), isPropertyName(), moveRangePastModifiers(), setCommentRange(), setSourceMapRange() (+41 more)
+Cohesion: 0.09
+Nodes (49): collectExportedVariableInfo(), collectExternalModuleInfo(), addExportedFunctionDeclaration(), addExportedNamesForExportDeclaration(), getOriginalNodeId(), isCallToHelper(), isClassNamedEvaluationHelperBlock(), isExportOrDefaultKeywordKind() (+41 more)
 
 ### Community 377 - "scripts"
 Cohesion: 0.11
@@ -2482,13 +2528,13 @@ Nodes (25): followed_artist_receipts, followed_artists, followed_artists_active_
 Cohesion: 0.15
 Nodes (12): 1. Recall before writing, 2. Save context, 3. Hand off work, 4. Validate the vault, MCP Setup, Recall is evidence, not certainty, Runtime Prerequisite, Trust And Data Boundaries (+4 more)
 
-### Community 380 - "collection_reads.rs"
-Cohesion: 0.16
-Nodes (9): cancels_only_the_matching_read_and_handles_early_cancellation(), collection_cancel_read(), CollectionReads, drops_an_already_running_http_future_when_last_client_cancels(), Inner, LIMIT, ReadTicket, TOMBSTONES (+1 more)
+### Community 380 - "esc"
+Cohesion: 0.15
+Nodes (29): componentRelations(), confirmCopy(), copyText(), coverageHtml(), duplicateCoverageLine(), duplicateEvidence(), duplicateText(), esc() (+21 more)
 
 ### Community 381 - "transformJsx"
-Cohesion: 0.15
-Nodes (34): spanMap(), transformJsx(), addLineOfJsxText(), convertJsxChildrenToChildrenPropAssignment(), convertJsxChildrenToChildrenPropObject(), decodeEntities(), fixupWhitespaceAndDecodeEntities(), getAttributeName() (+26 more)
+Cohesion: 0.11
+Nodes (43): createExpressionForJsxElement(), createExpressionForJsxFragment(), createJsxFactoryExpression(), createJsxFactoryExpressionFromEntityName(), createJsxFragmentFactoryExpression(), createReactNamespace(), spanMap(), transformJsx() (+35 more)
 
 ### Community 382 - "Change Impact Analysis"
 Cohesion: 0.15
@@ -2507,8 +2553,8 @@ Cohesion: 0.05
 Nodes (103): isOpen(), build(), applyMarks(), blossom(), curveLines(), directory(), filePanel(), findingPanel() (+95 more)
 
 ### Community 386 - "pipelineEmitWithHintWorker"
-Cohesion: 0.08
-Nodes (107): emit(), emitArrayType(), emitAsExpression(), emitAwaitExpression(), emitBindingElement(), emitBreakStatement(), emitCallExpression(), emitCaseBlock() (+99 more)
+Cohesion: 0.06
+Nodes (128): emit(), emitArrayLiteralExpression(), emitArrayType(), emitAsExpression(), emitAwaitExpression(), emitBindingElement(), emitBreakStatement(), emitCallExpression() (+120 more)
 
 ### Community 387 - "Module Regression Ledger"
 Cohesion: 0.15
@@ -2518,17 +2564,17 @@ Nodes (12): Anti-Patterns, Audit Flow, Boundary with Adjacent Methods, Connectio
 Cohesion: 0.15
 Nodes (12): 1. Restate the capability, 2. Resolve capability constraints, 3. Define the implementation-facing contract, 4. Translate into execution, Canonical Artifact, Core Workflow, Good Outcomes, Inputs (+4 more)
 
-### Community 389 - "transformNodes"
-Cohesion: 0.10
-Nodes (11): transformNodes(), addInitializationStatement(), emitNodeWithNotification(), endBlockScope(), endLexicalEnvironment(), hoistFunctionDeclaration(), isEmitNotificationEnabled(), isSubstitutionEnabled() (+3 more)
+### Community 389 - "provenance.rs"
+Cohesion: 0.12
+Nodes (17): AssetFields, claim_import_label(), claim_local_file(), claim_origin(), client_assertion_never_becomes_verified_and_ignores_artwork(), descriptor(), local_file_header_is_audio_only_and_rejects_duplicate_values(), manual_label_requires_a_single_value_on_a_local_file() (+9 more)
 
 ### Community 390 - "Unified Memory"
 Cohesion: 0.15
 Nodes (12): 1. Recall before writing, 2. Save context, 3. Hand off work, 4. Validate the vault, MCP Setup, Recall is evidence, not certainty, Runtime Prerequisite, Trust And Data Boundaries (+4 more)
 
-### Community 391 - "logs.rs"
-Cohesion: 0.23
-Nodes (19): code(), compact_history(), debug_disabled_does_not_create_or_touch_files_and_keeps_summary(), directory(), event(), events(), has_line(), logs_only_allowed_fields_and_preserves_prior_file() (+11 more)
+### Community 391 - "worker/artwork.rs"
+Cohesion: 0.13
+Nodes (16): artwork_extension(), Placement, digest_hex(), hash_file(), bytes(), discover(), equal(), image_url() (+8 more)
 
 ### Community 392 - "TESTS.md — Test Assets and Required Test Points"
 Cohesion: 0.17
@@ -2542,57 +2588,57 @@ Nodes (14): assert_deferred(), assert_transferring(), assert_transient(), flacor
 Cohesion: 0.05
 Nodes (41): KeywordType, And, As, Assert, Async, Await, Break, Case (+33 more)
 
-### Community 395 - "checks.yml"
+### Community 395 - "getTextOfNode2"
 Cohesion: 0.10
-Nodes (13): audit-native-client.sh script, AUDIT_LOG, PATH, test-audit-native-client.sh script, concurrency, cancel-in-progress, group, env (+5 more)
+Nodes (34): canUseOriginalText(), emitPrivateIdentifier(), generateName(), generateNameCached(), generateNameForClassExpression(), generateNameForExportDefault(), generateNameForImportOrExportDeclaration(), generateNameForMethodOrAccessor() (+26 more)
 
-### Community 396 - "release_recording_pairs.rs"
-Cohesion: 0.14
-Nodes (21): active_edge(), already_materialized_later_peer_tracks_are_checked_first(), attach(), complete_credits_require_verified_roots_not_display_names(), credits(), direct_edge_is_revoked_by_rejection_refusal_or_membership_change(), Edge, enabled() (+13 more)
+### Community 396 - "Catalog"
+Cohesion: 0.03
+Nodes (115): album_card(), artist_artwork(), public(), ArtworkService, authorize(), artist(), fetch(), recording() (+107 more)
 
 ### Community 397 - "current_slots"
-Cohesion: 0.14
-Nodes (34): current_slots(), Slots, clock(), at(), automatic_recording_radio_does_not_remove_off_schedule_artist_stations(), disable_and_change_one_calendar_without_reopening_published_slots(), edited_calendar_waits_for_next_window_through_dst(), long_outage_admits_only_one_slot_per_kind_in_bounded_profile_batches() (+26 more)
+Cohesion: 0.12
+Nodes (39): current_slots(), Slots, clock(), aggregate_queue_follows_the_dirty_day_marks(), poll_recomputes_dirty_days_from_the_source_events(), scheduled_publication_follows_catalog_preparation_and_aggregate_reconciliation(), exhausted_backup_attempts_close_job_and_row_together(), poll_creates_a_verified_backup_snapshot() (+31 more)
 
 ### Community 398 - "android_account_core/models.rs"
-Cohesion: 0.19
-Nodes (9): AccountFile, PairQr, PendingPairing, server_url(), Session, SessionReply, User, valid_token() (+1 more)
+Cohesion: 0.34
+Nodes (7): PairQr, PendingPairing, server_url(), Session, SessionReply, User, valid_token()
 
 ### Community 399 - "tests/invites.rs"
-Cohesion: 0.07
-Nodes (27): event_pending(), listening_journal_replays_after_lost_receipt_and_keeps_other_device_pending(), offline_playlist_converges_on_two_devices_after_a_lost_receipt(), playlist_page(), seed_event(), issue_desktop_enrollment(), a_registration_conflict_preserves_the_invite_and_creates_no_partial_account(), administrator_issues_an_invite_once_and_can_retry_with_the_same_key() (+19 more)
+Cohesion: 0.35
+Nodes (11): a_registration_conflict_preserves_the_invite_and_creates_no_partial_account(), administrator_issues_an_invite_once_and_can_retry_with_the_same_key(), concurrent_registration_consumes_the_invite_once(), expired_and_revoked_invites_do_not_create_accounts(), invite_issuance_requires_an_active_administrator(), issue(), PASSWORD, password_login() (+3 more)
 
 ### Community 400 - "TESTS.md — Test Assets and Required Test Points"
 Cohesion: 0.17
 Nodes (11): 1. Test Entry Points, 2. Test Asset Map, 3. Cross-Boundary Contract Evidence, 4. Required Test Points, 5. Manual Verification Exits, 6. Current Gaps and Actions, 7. Maintenance Triggers, TEST-API-001 — Cross-Boundary Interface Contract (+3 more)
 
-### Community 401 - "LibraryCollection"
-Cohesion: 0.16
-Nodes (11): AccountCore<'_, I>, CatalogKind, Recording, Release, CatalogPage, CollectionPage, LibraryCollection, FollowArtist (+3 more)
+### Community 401 - "UPTXNAXN.js"
+Cohesion: 0.18
+Nodes (24): Kt(), bt(), b(), ft(), gt(), mt(), x(), y() (+16 more)
 
-### Community 402 - "run"
-Cohesion: 0.29
-Nodes (19): steps, steps, steps, steps, steps, steps, steps, MEOWWAVE_E2E_ANDROID (+11 more)
+### Community 402 - "android_account_core.rs"
+Cohesion: 0.25
+Nodes (3): AccountCore<'_, I>, AccountIo, Result
 
 ### Community 403 - "admin_backups.rs"
 Cohesion: 0.26
 Nodes (13): backup_routes_reject_anonymous_callers_and_plain_users(), create_backup_queues_worker_job_and_replays_same_key(), list_backups_pages_and_rejects_bad_queries(), privileged_mutations_keep_one_idempotency_namespace_across_routers(), call_key(), create_user(), finish_backup(), login() (+5 more)
 
-### Community 404 - "android_downloads.rs"
-Cohesion: 0.28
-Nodes (8): android_background_read(), android_download_control(), android_lyrics_control(), AndroidDownloads, LyricsControl, Offset, Read, plugin()
+### Community 404 - "DownloadControl"
+Cohesion: 0.10
+Nodes (22): DownloadControl, Cancel, CancelAll, CancelUpgrade, Configure, ConfigureSources, Enqueue, EnqueuePlaylist (+14 more)
 
 ### Community 405 - "Внешний поиск Windows"
 Cohesion: 0.22
 Nodes (9): SoundCloud, Windows, Внешний поиск Windows, Загрузки и офлайн, Каталожный поиск, Клиент MeowWave, Настройки окружения, Подключение к серверу (+1 more)
 
 ### Community 406 - "file"
-Cohesion: 0.06
+Cohesion: 0.05
 Nodes (5): PersonalAssetsNativeTest, AccountTransport, AndroidDownloadPlugin, CatalogArtworkTransport, OfflineLyrics
 
 ### Community 407 - "createEmitHelperFactory"
-Cohesion: 0.10
-Nodes (39): createEmitHelperFactory(), createAddDisposableResourceHelper(), createAssignHelper(), createAsyncDelegatorHelper(), createAsyncGeneratorHelper(), createAsyncValuesHelper(), createAwaiterHelper(), createAwaitHelper() (+31 more)
+Cohesion: 0.07
+Nodes (53): createClassNamedEvaluationHelperBlock(), createClassThisAssignmentBlock(), createEmitHelperFactory(), createAddDisposableResourceHelper(), createAssignHelper(), createAsyncDelegatorHelper(), createAsyncGeneratorHelper(), createAsyncValuesHelper() (+45 more)
 
 ### Community 408 - "interface"
 Cohesion: 0.25
@@ -2723,8 +2769,8 @@ Cohesion: 0.27
 Nodes (14): ambiguous_tracks_and_invalid_requests_are_not_accepted(), disabled_gate_precedes_request_construction(), exact_metadata_fallback_checks_duration_and_identity(), external_id_requires_same_id_and_metadata_and_falls_back_to_plain(), fixture(), japanese_cover_wrapper_is_searchable_without_accepting_other_artists(), lightweight_search_selects_unique_verified_candidate_only(), malformed_search_rows_do_not_discard_verified_candidates() (+6 more)
 
 ### Community 440 - "search_albums.rs"
-Cohesion: 0.14
-Nodes (17): chooses_positive_alternatives_in_both_orders_without_guessing_han_language(), prefer_title(), provider_priority_breaks_ties_between_non_chinese_titles(), script_rank(), album(), review(), SearchReview, candidates() (+9 more)
+Cohesion: 0.09
+Nodes (25): compatible_card_editions(), chooses_positive_alternatives_in_both_orders_without_guessing_han_language(), prefer_title(), provider_priority_breaks_ties_between_non_chinese_titles(), script_rank(), album(), review(), SearchReview (+17 more)
 
 ### Community 441 - "MeowWave"
 Cohesion: 0.15
@@ -2738,13 +2784,13 @@ Nodes (6): interface, default_prompt, display_name, short_description, policy, a
 Cohesion: 0.13
 Nodes (19): ArchitectureDeltaError, boundaryIndex(), boundaryKey(), compareArchitecture(), compareEntities(), equal(), extractArchitectureSvg(), extractArtifactCss() (+11 more)
 
-### Community 444 - "drift.js"
-Cohesion: 0.36
-Nodes (14): anchor(), box(), button(), clearHighlight(), download(), element(), highlight(), literal() (+6 more)
+### Community 444 - "ref_node_child_process"
+Cohesion: 0.12
+Nodes (22): failureDetails(), launchTarget(), launchTimeout(), openArtifact(), OPENERS, openLoopbackUrl(), enrichCallsWithJdk(), HELPER (+14 more)
 
 ### Community 445 - "transformESNext"
-Cohesion: 0.15
-Nodes (30): getUsingKind(), getUsingKindOfCaseOrDefaultClauses(), getUsingKindOfStatements(), getUsingKindOfVariableDeclarationList(), getUsingKindOfVariableStatement(), isUsingVariableDeclarationList(), transformESNext(), createDownlevelUsingStatements() (+22 more)
+Cohesion: 0.16
+Nodes (29): countPrologueStatements(), getUsingKind(), getUsingKindOfCaseOrDefaultClauses(), getUsingKindOfStatements(), getUsingKindOfVariableDeclarationList(), getUsingKindOfVariableStatement(), isUsingVariableDeclarationList(), transformESNext() (+21 more)
 
 ### Community 446 - "interface"
 Cohesion: 0.29
@@ -2755,8 +2801,8 @@ Cohesion: 0.14
 Nodes (16): apply(), get(), HistoryVisibility, Private, load(), Outcome, Applied, Conflict (+8 more)
 
 ### Community 448 - "PlaybackService.kt"
-Cohesion: 0.05
-Nodes (12): PlaybackAccountBridge, PlaybackAssetPins, PlaybackDataSource, Factory, PlaybackJournal, Attempt, Range, PlaybackOwnership (+4 more)
+Cohesion: 0.07
+Nodes (8): PlaybackAccountBridge, PlaybackJournal, Attempt, Range, PlaybackOwnership, PlaybackService, Callbacks, Listener
 
 ### Community 449 - "code-analysis/package.json"
 Cohesion: 0.06
@@ -2767,16 +2813,16 @@ Cohesion: 0.06
 Nodes (37): addOptimizedIdxToResult(), addStartOfInput(), addStickyFlag(), addToMapOfArrays(), analyzeTokenTypes(), buildLineBreakIssueMessage(), canMatchCharCode(), charCodeToOptimizedIndex() (+29 more)
 
 ### Community 451 - "ml"
-Cohesion: 0.07
+Cohesion: 0.08
 Nodes (5): Al, el, ml, Rl, Tl()
 
 ### Community 452 - "DownloadWork"
-Cohesion: 0.05
-Nodes (47): AccountCore<'_, I>, DownloadControl, Cancel, CancelAll, CancelUpgrade, Configure, ConfigureSources, Enqueue (+39 more)
+Cohesion: 0.07
+Nodes (33): AccountCore<'_, I>, DownloadWork, AcquisitionAccepted, AcquisitionCheck, AcquisitionStatus, ArtworkClaim, Claim, CleanupClaim (+25 more)
 
-### Community 453 - "parseFunctionExpression"
-Cohesion: 0.10
-Nodes (26): consumeNode(), disallowInAnd(), doInAwaitContext(), doInDecoratorContext(), doInsideOfContext(), doInYieldAndAwaitContext(), doInYieldContext(), inContext() (+18 more)
+### Community 453 - "visitNode3"
+Cohesion: 0.33
+Nodes (10): adjustIntersectingElement(), markAsIntersectingIncrementalChange(), moveElementEntirelyPastChangeRange(), visitArray2(), visitNode3(), shouldCheckNode(), unsetNodeChildren(), updateTokenPositionsAndMarkElements() (+2 more)
 
 ### Community 454 - "artist-cover-color.test.ts"
 Cohesion: 0.18
@@ -2804,31 +2850,31 @@ Nodes (34): "node_modules/ajv/dist/compile/validate/index.js"(), assignEvaluated
 
 ### Community 460 - "client/package.json"
 Cohesion: 0.04
-Nodes (58): dependencies, @fontsource-variable/literata@^5.3.0, @fontsource-variable/roboto-condensed@^5.3.0, @lucide/vue@^1.87.0, @meowwave/api-client@file:../../packages/api-client, qrcode-generator@2.0.4, @tauri-apps/api@^2.0.0, vue@^3.5.0 (+50 more)
+Nodes (62): dependencies, @fontsource-variable/literata@^5.3.0, @fontsource-variable/manrope@^5.3.0, @fontsource-variable/roboto-condensed@^5.3.0, @lucide/vue@^1.87.0, @meowwave/api-client@file:../../packages/api-client, qrcode-generator@2.0.4, @tauri-apps/api@^2.0.0 (+54 more)
 
-### Community 461 - "transformECMAScriptModule"
-Cohesion: 0.21
-Nodes (18): rewriteModuleSpecifier(), transformECMAScriptModule(), appendExportsOfImportEqualsDeclaration(), createRequireCall2(), updateExternalModule(), visitExportAssignment(), visitExportDeclaration(), visitImportDeclaration() (+10 more)
+### Community 461 - "IZOKQ2GT.js"
+Cohesion: 0.10
+Nodes (25): f(), j(), lt(), ot(), q(), R(), rt(), st() (+17 more)
 
 ### Community 462 - "assertSafeDirectory"
 Cohesion: 0.19
 Nodes (29): assertCacheTargetAbsent(), assertRenameableCacheEntry(), assertSafeDirectory(), cacheMkdir(), cacheMkdirWithToken(), CachePathChangedError, cacheRename(), cacheRm() (+21 more)
 
-### Community 463 - "createPrinter"
-Cohesion: 0.04
-Nodes (122): createPrinter(), afterEmitNode(), beforeEmitNode(), commentWillEmitNewLine(), createEmitBinaryExpression(), maybeEmitExpression(), onEnter(), onLeft() (+114 more)
+### Community 463 - "writeCommentRange"
+Cohesion: 0.09
+Nodes (35): calculateIndent(), emitComment(), emitCommentsAfterNode(), emitCommentsBeforeNode(), emitDetachedCommentsAndUpdateCommentsInfo(), emitLeadingComment(), emitLeadingComments(), emitLeadingCommentsOfNode() (+27 more)
 
 ### Community 464 - "createSyntacticTypeNodeBuilder"
 Cohesion: 0.17
-Nodes (41): createSyntacticTypeNodeBuilder(), addUndefinedIfNeeded(), canAddUndefined(), canGetTypeFromArrayLiteral(), canGetTypeFromObjectLiteral(), createReturnFromSignature(), createUndefinedTypeNode(), ensureParameter() (+33 more)
+Nodes (40): createSyntacticTypeNodeBuilder(), addUndefinedIfNeeded(), canAddUndefined(), canGetTypeFromArrayLiteral(), createReturnFromSignature(), createUndefinedTypeNode(), ensureParameter(), getTypeAnnotationFromAccessor() (+32 more)
 
 ### Community 465 - "YAYTP6L5.js"
-Cohesion: 0.15
-Nodes (32): Ge(), E(), h(), L(), Z(), ae(), be(), Ct() (+24 more)
+Cohesion: 0.16
+Nodes (26): Z(), ae(), be(), Ct(), $e(), Ee(), et(), H() (+18 more)
 
-### Community 466 - "getSynthesizedDeepClone"
-Cohesion: 0.03
-Nodes (116): addFunctionDeclaration(), addImportsForMovedSymbols(), addImportType(), addJsxAttributes(), addMissingConstraint(), addMissingDeclarations(), createMissingIndexSignatureDeclaration(), insertInterfaceMemberNode() (+108 more)
+### Community 466 - "transformCallbackArgument"
+Cohesion: 0.13
+Nodes (33): createSynthBindingPattern(), createSynthIdentifier(), createUniqueSynthName(), createVariableOrAssignmentOrExpressionStatement(), declareSynthBindingName(), declareSynthBindingPattern(), declareSynthIdentifier(), finishCatchOrFinallyTransform() (+25 more)
 
 ### Community 467 - ".attrs"
 Cohesion: 0.09
@@ -2842,9 +2888,9 @@ Nodes (27): invalid(), lineLocation(), object(), sourceSeverity(), parseEslint()
 Cohesion: 0.09
 Nodes (31): 8. evaluate: rules, Tarjan, and the partial-initialisation proof, Architecture boundaries, Entry points, Function complexity, Hub, Strongly connected components, The rule engine, Why the tiers (+23 more)
 
-### Community 472 - "kl"
-Cohesion: 0.07
-Nodes (7): Jl, kl, Ql, updateMatrixWorld(), vl(), xs, Yl
+### Community 472 - "en"
+Cohesion: 0.04
+Nodes (36): Bundled Viewer catalogs, Ao, ar(), ca, clone(), Co, v(), en (+28 more)
 
 ### Community 473 - "re"
 Cohesion: 0.09
@@ -2855,60 +2901,60 @@ Cohesion: 0.09
 Nodes (34): createBaseJSDocTag(), createBaseJSDocTagDeclaration(), createIdentifier(), createJSDocAugmentsTag(), createJSDocCallbackTag(), createJSDocEnumTag(), createJSDocImplementsTag(), createJSDocImportTag() (+26 more)
 
 ### Community 475 - "flattenDestructuringBinding"
-Cohesion: 0.11
-Nodes (36): bindingOrAssignmentElementAssignsToName(), bindingOrAssignmentElementContainsNonLiteralComputedName(), bindingOrAssignmentPatternAssignsToName(), bindingOrAssignmentPatternContainsNonLiteralComputedName(), createDefaultValueCheck(), createNodeConverters(), convertToArrayAssignmentElement(), convertToArrayAssignmentPattern() (+28 more)
+Cohesion: 0.10
+Nodes (37): bindingOrAssignmentElementAssignsToName(), bindingOrAssignmentElementContainsNonLiteralComputedName(), bindingOrAssignmentPatternAssignsToName(), bindingOrAssignmentPatternContainsNonLiteralComputedName(), createDefaultValueCheck(), createDestructuringPropertyAccess(), ensureIdentifier(), flattenArrayBindingOrAssignmentPattern() (+29 more)
 
-### Community 482 - "worker/artwork.rs"
-Cohesion: 0.22
-Nodes (10): bytes(), discover(), equal(), image_url(), known_album(), LIMIT, lookup(), Sidecar (+2 more)
+### Community 482 - "change-question.mjs"
+Cohesion: 0.20
+Nodes (25): before(), bounded(), buildChangeQuestion(), callsInRange(), captureChangeQuestion(), captureChangeSide(), changeEntryLanguage(), compareSettings() (+17 more)
 
 ### Community 483 - "visual-check-run.mjs"
 Cohesion: 0.05
-Nodes (91): assertDesktopBrowserLaunchAllowed(), browserEnvironment(), Cdp, ChromeVisualBrowser, chromeVisualBrowserArgs(), DaemonCdp, evaluate(), findChrome() (+83 more)
+Nodes (49): main(), assertDesktopBrowserLaunchAllowed(), browserEnvironment(), Cdp, ChromeVisualBrowser, chromeVisualBrowserArgs(), DaemonCdp, evaluate() (+41 more)
 
 ### Community 484 - "extendRange"
 Cohesion: 0.10
 Nodes (53): createDummyForDecorators(), extendRange(), _getKeywordToken(), _getLanguageVersion(), getNextNodeId(), _getTypeAnnotationCommentText(), _isNextTokenNeverExpression(), _isTypingAnnotation() (+45 more)
 
-### Community 486 - "parseJsonText2"
+### Community 486 - "createEmitBinaryExpression"
 Cohesion: 0.11
-Nodes (33): fileName(), abortParsingListOrMoveToNextToken(), attachFileToDiagnostics(), clearState(), createDetachedDiagnostic(), createMissingNode(), createSourceFile2(), setFields() (+25 more)
+Nodes (27): afterEmitNode(), beforeEmitNode(), createEmitBinaryExpression(), maybeEmitExpression(), onEnter(), onExit(), onLeft(), onRight() (+19 more)
 
-### Community 487 - "module.mjs"
-Cohesion: 0.25
-Nodes (14): addBoundaryDir(), buildModuleGraph(), collectBoundaryDirs(), compareText(), JAVA_BUILD_MARKER_SET, javaModules(), moduleId(), moduleKey() (+6 more)
+### Community 487 - "Runtime"
+Cohesion: 0.13
+Nodes (8): Runtime, gate(), accept(), pipe(), supervise(), run_gate(), wanted(), terminate()
 
-### Community 488 - "LayoutPolicy"
-Cohesion: 0.11
-Nodes (16): POLICY, POLICY, collision_path(), COMPONENT_LIMIT, cover_filename(), filename(), forbidden(), internal_name() (+8 more)
+### Community 488 - "src/layout.rs"
+Cohesion: 0.06
+Nodes (35): POLICY, missing_name(), missing_object_is_reassigned_when_metadata_improves(), named_object_survives_restart_and_collision(), occupied(), POLICY, adjacent(), Companion (+27 more)
 
 ### Community 489 - "service/tests.rs"
 Cohesion: 0.25
 Nodes (16): beta_probe_is_reenabled_after_cooldown_without_exceeding_budget(), fixture_service(), malformed_summary_falls_back_to_large_legacy_array(), oversized_summary_and_malformed_legacy_use_exact_lookup(), rate_limit_does_not_trigger_extra_requests(), record(), repeatedly_oversized_record_remains_retryable(), Reply (+8 more)
 
-### Community 491 - "emitSignatureAndBody"
-Cohesion: 0.23
-Nodes (16): emitAccessorDeclaration(), emitCallSignature(), emitConstructor(), emitConstructorType(), emitConstructSignature(), emitEmptyFunctionBody(), emitFunctionBody(), emitFunctionDeclaration() (+8 more)
+### Community 491 - "stats.rs"
+Cohesion: 0.22
+Nodes (11): day_label(), MAX_MS, counts_only_the_parts_of_intervals_inside_the_rolling_window(), Cursor, Dimension, Artist, Context, Recording (+3 more)
 
-### Community 492 - "listening.rs"
-Cohesion: 0.04
-Nodes (56): apply(), CLOCK_TOLERANCE_MS, Context, ContextKind, Acoustic, Album, Artist, Liked (+48 more)
+### Community 492 - "ContextKind"
+Cohesion: 0.15
+Nodes (13): ContextKind, Acoustic, Album, Artist, Liked, Mix, Playlist, Queue (+5 more)
 
 ### Community 493 - "inferTypeFromReferences"
-Cohesion: 0.15
-Nodes (34): inferTypeFromReferences(), addCandidateThisType(), addCandidateType(), allPropertiesAreAssignableToUsage(), calculateUsageOfNode(), combineAnonymousTypes(), combineFromUsage(), combineTypes() (+26 more)
+Cohesion: 0.16
+Nodes (33): inferTypeFromReferences(), addCandidateThisType(), addCandidateType(), allPropertiesAreAssignableToUsage(), calculateUsageOfNode(), combineAnonymousTypes(), combineFromUsage(), combineTypes() (+25 more)
 
 ### Community 496 - "writeLine"
-Cohesion: 0.13
-Nodes (26): beginPrint(), emitPrologueDirectives(), emitPrologueDirectivesIfNeeded(), emitShebangIfNeeded(), emitSyntheticTripleSlashReferencesIfNeeded(), emitTripleSlashDirectives(), writeDirectives(), emitTripleSlashDirectivesIfNeeded() (+18 more)
+Cohesion: 0.16
+Nodes (23): beginPrint(), emitPrologueDirectives(), emitPrologueDirectivesIfNeeded(), emitShebangIfNeeded(), emitSyntheticTripleSlashReferencesIfNeeded(), emitTripleSlashDirectives(), writeDirectives(), emitTripleSlashDirectivesIfNeeded() (+15 more)
 
 ### Community 497 - "admin_jobs.rs"
 Cohesion: 0.13
 Nodes (7): call_with_header(), call_with_headers(), PASSWORD, REC_SETTINGS, HISTORY, PREVIEW, TUNING
 
-### Community 501 - "createBinder"
-Cohesion: 0.09
-Nodes (40): createBinder(), addErrorOrSuggestionDiagnostic(), addToContainerChain(), bindBlockScopedDeclaration(), bindBreakOrContinueFlow(), bindBreakOrContinueStatement(), bindEnumDeclaration(), bindFunctionDeclaration() (+32 more)
+### Community 501 - "bind"
+Cohesion: 0.15
+Nodes (30): bind(), bindAccessExpressionFlow(), bindAssignmentTargetFlow(), bindBindingElementFlow(), bindCallExpressionFlow(), bindCaseClause(), bindChildren(), bindDeleteExpressionFlow() (+22 more)
 
 ### Community 502 - "authoring-contract.md"
 Cohesion: 0.13
@@ -2919,52 +2965,56 @@ Cohesion: 0.31
 Nodes (17): acquireOperation(), cancelOperation(), checkForUpdate(), commitOperation(), freshStateResult(), operationOwnsActiveClaim(), prepareCacheDirectory(), readCachedUpdate() (+9 more)
 
 ### Community 504 - "StorageAudioTransport.kt"
-Cohesion: 0.08
-Nodes (10): StorageRangeFixture, DownloadWorker, OfflineBackground, AudioRange, StorageAsset, StorageAudioGrant, StorageAudioRead, StorageAudioTransport (+2 more)
+Cohesion: 0.05
+Nodes (14): StorageRangeFixture, DownloadWorker, OfflineBackground, PlaybackAssetPins, PlaybackDataSource, Factory, AudioRange, PlaybackFailure (+6 more)
 
 ### Community 505 - "outbox"
-Cohesion: 0.05
-Nodes (52): cached_entities, sync_state, cached_playlist_order_idx, outbox, outbox_pending_playlist_removal_idx, pending_playlist_removals, projected_playlists, visible_playlist_items (+44 more)
+Cohesion: 0.04
+Nodes (67): outbox, outbox_pending_playlist_removal_idx, pending_playlist_removals, projected_playlists, visible_playlist_items, outbox_active_playlist_removal_idx, outbox_playlist_removals_by_state_idx, pending_playlist_removals (+59 more)
 
 ### Community 506 - "addAntecedent"
-Cohesion: 0.16
-Nodes (36): addAntecedent(), bindCaseBlock(), bindCondition(), bindConditionalExpressionFlow(), bindContainer(), bindDoStatement(), bindForInOrForOfStatement(), bindForStatement() (+28 more)
+Cohesion: 0.15
+Nodes (37): addAntecedent(), bindCaseBlock(), bindCondition(), bindConditionalExpressionFlow(), bindContainer(), bindDoStatement(), bindForInOrForOfStatement(), bindForStatement() (+29 more)
 
 ### Community 507 - "C"
-Cohesion: 0.11
-Nodes (30): _a(), at(), ba(), C(), du(), fa(), ga(), gu() (+22 more)
+Cohesion: 0.09
+Nodes (39): _a(), aa(), at(), B(), ba(), bu(), C(), cu() (+31 more)
 
-### Community 509 - "lyrics/cache.rs"
-Cohesion: 0.29
-Nodes (10): Entry, LOCALE, now_ms(), read(), read_entry(), read_profile(), upload_original(), VERSION (+2 more)
+### Community 509 - "analyzeFile"
+Cohesion: 0.11
+Nodes (26): token(), analyzeFile(), bind(), bindingNames(), bindModule(), children(), collectImports(), convertOffsetsToRange() (+18 more)
 
 ### Community 510 - "android-smoke-test.sh"
 Cohesion: 0.20
 Nodes (11): property(), android-emulator-runtime.sh script, system_pid(), wait_for_shell_uid(), ANDROID_AVD_HOME, ANDROID_EMULATOR_HOME, ANDROID_SERIAL, ANDROID_USER_HOME (+3 more)
 
 ### Community 514 - "EJ5KOXYD.js"
-Cohesion: 0.26
-Nodes (14): A(), b(), d(), E(), indent(), k(), L(), N() (+6 more)
+Cohesion: 0.28
+Nodes (13): A(), b(), d(), E(), k(), L(), N(), q() (+5 more)
 
-### Community 518 - "concentration.mjs"
-Cohesion: 0.23
-Nodes (14): code, compareText(), confidence, DEFAULTS, dimension, fileFindings(), invalid(), moduleFindings() (+6 more)
+### Community 518 - "createSourceMapGenerator"
+Cohesion: 0.16
+Nodes (23): base64FormatDecode(), base64FormatEncode(), createSourceMapGenerator(), addMapping(), addName(), addSource(), appendBase64VLQ(), appendMappingCharCode() (+15 more)
 
-### Community 519 - "src/lyrics/upload.rs"
-Cohesion: 0.24
-Nodes (7): decode_upload(), sha256(), single(), Storage, transfer_headers(), upload_requires_bounded_json_and_digest(), upload_revalidates_identity_and_original_provider_text()
+### Community 519 - "TrackDownloadButton.vue"
+Cohesion: 0.13
+Nodes (18): downloadAudioQuality(), downloadQualityRating(), Quality, Rating, thresholds, toneByRating, useDownloadAudioForRow(), audioForRow (+10 more)
 
-### Community 520 - "username_change.rs"
-Cohesion: 0.38
-Nodes (7): call(), call_from(), login(), PASSWORD, rename_preserves_account_and_legacy_device_identity(), setup(), username_change_requires_active_account_and_password()
+### Community 520 - "embedding_setup.rs"
+Cohesion: 0.41
+Nodes (8): Definition, devices(), digest(), existing_database(), register(), Result, setup(), setup_is_idempotent_and_does_not_trust_other_devices_or_replace_models()
 
 ### Community 521 - "excalidrawScene"
 Cohesion: 0.23
 Nodes (30): "node_modules/ajv/dist/refs/json-schema-2020-12/index.js"(), addMetaSchema2020(), excalidrawScene(), accent(), add(), advance(), arrow(), arrowhead() (+22 more)
 
-### Community 523 - "album_admin.rs"
-Cohesion: 0.26
-Nodes (8): AlbumAdminRequest, Read, Save, AlbumKind, Release, ReleaseGroup, catalog_album_admin(), LIMIT
+### Community 522 - "recommendation_settings/model.rs"
+Cohesion: 0.18
+Nodes (10): Change, Reset, Save, Config, Dispatch, Freshness, freshness(), overview() (+2 more)
+
+### Community 523 - "java/projects.mjs"
+Cohesion: 0.22
+Nodes (20): children(), coordinate(), dependencies(), depKey(), elements(), expand(), fields, local() (+12 more)
 
 ### Community 524 - "createWatchFactoryHostUsingWatchEvents"
 Cohesion: 0.31
@@ -2978,45 +3028,41 @@ Nodes (14): validate121(), validate122(), validate123(), validate127(), validate
 Cohesion: 0.27
 Nodes (10): albums(), DOWNLOADED_ALBUMS, LIMIT, downloads(), entity(), fixture(), includes_two_albums_when_one_matches_download_metadata_not_a_cached_tracklist(), picks_playable_edition_and_resolves_old_track_ids_and_device_observations() (+2 more)
 
-### Community 528 - "catalog.ts"
-Cohesion: 0.02
-Nodes (144): artistDestination(), createStore(), flush(), refresh(), remember(), resolve(), key, mergeTrackMetadata() (+136 more)
+### Community 528 - "showFinding"
+Cohesion: 0.20
+Nodes (21): bindingLabel(), concentrationWhat(), externalProvenance(), findingCard(), findingListRow(), findingLocation(), findingRow(), findingScope() (+13 more)
 
 ### Community 529 - "lyrics/provider.rs"
-Cohesion: 0.09
+Cohesion: 0.11
 Nodes (15): CachePolicy, Permanent, Ttl, LicensePolicy, LyricsProvider, ProviderCapabilities, ProviderPolicy, disabled_provider_never_fetches() (+7 more)
 
 ### Community 530 - "HttpReply"
-Cohesion: 0.31
-Nodes (3): HttpReply, real_server_pairing_manual_identity_snapshot_and_revocation(), RealIo
+Cohesion: 0.20
+Nodes (4): HttpReply, real_server_pairing_manual_identity_snapshot_and_revocation(), RealIo, renews_while_slow_then_stops_before_expired_work_can_publish()
 
 ### Community 532 - "lifecycle.rs"
 Cohesion: 0.18
 Nodes (3): Policy, RETRY_MS, Rule
 
 ### Community 533 - "createSourceMapGenerator"
-Cohesion: 0.16
-Nodes (23): base64FormatDecode(), base64FormatEncode(), createSourceMapGenerator(), addMapping(), addName(), addSource(), appendBase64VLQ(), appendMappingCharCode() (+15 more)
+Cohesion: 0.05
+Nodes (56): canIncludeBindAndCheckDiagnostics(), computeCommonSourceDirectoryOfFilenames(), checkSourceFilesBelongToPath(), getCommonSourceDirectory2(), emitFiles(), emitBuildInfo(), emitDeclarationFileOrBundle(), emitJsFileOrBundle() (+48 more)
 
 ### Community 534 - "resolveSourceCalls"
 Cohesion: 0.22
 Nodes (29): literalString(), reachingBindings(), resolveSourceCalls(), abstractMethod(), annotation(), bases(), bindArguments(), bindingShape() (+21 more)
 
-### Community 535 - "metadata_cache.rs"
-Cohesion: 0.27
-Nodes (8): Cache, CACHE, get(), MAX_ENTRIES, merge_metadata(), public_metadata_is_reused_and_can_be_replaced(), put(), TTL
-
-### Community 536 - "xc"
-Cohesion: 0.05
-Nodes (3): Ko, nc, xc
+### Community 535 - "isLineBreak"
+Cohesion: 0.14
+Nodes (19): computeLineStarts(), reScanJsxToken(), scanJsxToken(), createSingleLineStringWriter(), createTextWriter(), rawWrite(), updateLineCountAndPosFor(), write() (+11 more)
 
 ### Community 537 - "nodeIsSynthesized"
-Cohesion: 0.11
-Nodes (38): onExit(), onOperator(), decreaseIndentIf(), emitConditionalExpression(), emitDecoratorList(), emitDecoratorsAndModifiers(), emitLeadingCommentsOfPosition(), emitModifierList() (+30 more)
+Cohesion: 0.10
+Nodes (40): onOperator(), decreaseIndentIf(), emitConditionalExpression(), emitJsxOpeningElementOrFragment(), emitLeadingCommentsOfPosition(), emitNodeList(), emitNodeListItems(), emitParenthesizedExpression() (+32 more)
 
-### Community 538 - "AnalysisError"
-Cohesion: 0.25
-Nodes (8): AnalysisError, EmptyAudio, MemoryExceeded, NonFinite, ZeroNorm, AudioAnalyzer, check_memory_limit(), SyntheticAnalyzer
+### Community 538 - "isIgnorableParen"
+Cohesion: 0.11
+Nodes (19): createAsExpression(), createExpressionWithTypeArguments(), createNonNullChain(), createNonNullExpression(), createParenthesizedExpression(), createPartiallyEmittedExpression(), createSatisfiesExpression(), createTypeAssertion() (+11 more)
 
 ### Community 539 - "openai.rs"
 Cohesion: 0.22
@@ -3034,25 +3080,25 @@ Nodes (11): ImplItems, join(), MACRO_ARGUMENT_SENTINEL, MacroRule, main(), metav
 Cohesion: 0.07
 Nodes (30): adaptivePredict(), addDFAEdge(), addDFAState(), allConfigsInRuleStopStates(), closure(), computeLookaheadTarget(), computeReachSet(), computeStartState() (+22 more)
 
-### Community 543 - "layoutBoard"
-Cohesion: 0.36
-Nodes (8): ensureDiagramReadability(), fitDiagrams(), layoutBoard(), plan(), simulate(), close(), reset(), textFloor()
+### Community 543 - "getEncodedSyntacticClassifications"
+Cohesion: 0.22
+Nodes (21): couldStartTrivia(), getEncodedSyntacticClassifications2(), getSyntacticClassifications2(), getEncodedSyntacticClassifications(), classifyComment(), classifyDisabledCodeToken(), classifyDisabledMergeCode(), classifyJSDocComment() (+13 more)
 
 ### Community 545 - "catalog_external_ids"
 Cohesion: 0.22
 Nodes (14): import_links, import_links_recording_idx, import_preview_items, import_previews, import_previews_checksum_idx, import_previews_owner_idx, import_receipts, catalog_external_artist_idx (+6 more)
 
 ### Community 546 - "createDynamicPriorityPollingWatchFile"
-Cohesion: 0.38
-Nodes (11): createDynamicPriorityPollingWatchFile(), addChangedFileToLowPollingIntervalQueue(), addToPollingIntervalQueue(), pollingIntervalQueue(), pollLowPollingIntervalQueue(), pollPollingIntervalQueue(), pollQueue(), onWatchFileStat() (+3 more)
+Cohesion: 0.14
+Nodes (22): createDynamicPriorityPollingWatchFile(), addChangedFileToLowPollingIntervalQueue(), addToPollingIntervalQueue(), pollingIntervalQueue(), pollLowPollingIntervalQueue(), pollPollingIntervalQueue(), pollQueue(), onWatchFileStat() (+14 more)
 
-### Community 547 - "with"
+### Community 547 - "checks.yml"
+Cohesion: 0.10
+Nodes (13): audit-native-client.sh script, AUDIT_LOG, PATH, test-audit-native-client.sh script, concurrency, cancel-in-progress, group, env (+5 more)
+
+### Community 548 - "collection_reads.rs"
 Cohesion: 0.18
-Nodes (11): with, cache, cache-dependency-path, distribution, if-no-files-found, java-version, name, node-version (+3 more)
-
-### Community 548 - "internal-leak.mjs"
-Cohesion: 0.27
-Nodes (9): code, compareText(), confidence, dimension, enabled(), parentOf(), run(), severity (+1 more)
+Nodes (9): cancels_only_the_matching_read_and_handles_early_cancellation(), collection_cancel_read(), CollectionReads, drops_an_already_running_http_future_when_last_client_cancels(), Inner, LIMIT, ReadTicket, TOMBSTONES (+1 more)
 
 ### Community 549 - "0073_recommendation_tags.sql"
 Cohesion: 0.32
@@ -3075,36 +3121,36 @@ Cohesion: 0.13
 Nodes (18): Binding, External, Fields, Function, Inherent, LifetimeInherent, Module, Nominal (+10 more)
 
 ### Community 554 - "local_audio_scan/review.rs"
-Cohesion: 0.11
-Nodes (25): Choice, ConfirmedRow, Decision, declared_origin(), Draft, Edit, Accept, BatchOrigin (+17 more)
+Cohesion: 0.22
+Nodes (12): Choice, ConfirmedRow, declared_origin(), Draft, exact_group_is_atomic_and_repeated_bindings_cannot_be_confirmed(), IndexedChoice, MAX_ORIGIN, MAX_TITLE (+4 more)
 
 ### Community 556 - "update-notice.mjs"
 Cohesion: 0.21
 Nodes (14): defaultReadCached(), escapeHtml(), injectUpdateNotice(), MESSAGES, parseSuppliedUpdateNotice(), REMOVE_UPDATE_NOTICE_SCRIPT, resolveUpdateNotice(), UPDATE_NOTICE_ATTRIBUTE (+6 more)
 
 ### Community 557 - "createWriter"
-Cohesion: 0.08
-Nodes (24): createTextWriter(), rawWrite(), updateLineCountAndPosFor(), write(), writeComment(), writeLiteral(), writeText(), createWriter() (+16 more)
+Cohesion: 0.10
+Nodes (17): createWriter(), rawWrite(), setLastNonTriviaPosition(), write(), writeKeyword(), writeLiteral(), writeOperator(), writeParameter() (+9 more)
 
-### Community 558 - "recording_admin.rs"
-Cohesion: 0.31
-Nodes (6): catalog_recording_admin(), LIMIT, RecordingAdminRequest, Preview, Read, Save
+### Community 558 - "listening/projection.rs"
+Cohesion: 0.36
+Nodes (4): apply(), backfill_playback_attempts(), decode(), LegacyEvent
 
 ### Community 560 - ""node_modules/@xmldom/xmldom/lib/sax.js""
 Cohesion: 0.13
 Nodes (21): "node_modules/@xmldom/xmldom/lib/sax.js"(), appendElement(), copyLocator(), ElementAttributes(), parse2(), appendText(), entityReplacer(), fixedFromCharCode() (+13 more)
 
-### Community 561 - "listening_events"
-Cohesion: 0.24
-Nodes (7): listening_events, listening_events_owner_wall, listening_daily, listening_intervals, listening_intervals_owner_end, listening_stats_event, listening_stats_revisions
+### Community 561 - "listening/daily.rs"
+Cohesion: 0.34
+Nodes (12): adjust_counts(), adjust_day(), apply(), attempt_counts(), AttemptKey, backfill_listening_daily(), Counts, DAY_MS (+4 more)
 
 ### Community 562 - "Code Analysis Quick Start"
 Cohesion: 0.08
 Nodes (25): Accepting known findings (baseline), Agent entry and investigation, AI optimization tasks: `code-analysis task`, Architecture boundaries, Atlas view, C and C++ source investigation, Code Analysis Quick Start, Comparing runs (+17 more)
 
-### Community 563 - "createNodeFactory"
-Cohesion: 0.04
-Nodes (92): createNodeFactory(), asToken(), asVariableDeclaration(), cloneGeneratedIdentifier(), cloneGeneratedPrivateIdentifier(), cloneIdentifier(), cloneNode(), clonePrivateIdentifier() (+84 more)
+### Community 563 - "createCallBinding"
+Cohesion: 0.06
+Nodes (41): asExpression(), asToken(), createArrayConcatCall(), createArraySliceCall(), createBaseElementAccessExpression(), createBinaryExpression(), createCallBinding(), createConditionalExpression() (+33 more)
 
 ### Community 564 - "newState"
 Cohesion: 0.22
@@ -3119,24 +3165,24 @@ Cohesion: 0.13
 Nodes (14): C and C++ source analysis, Evidence and limits, Prerequisites and command, Source questions, Change questions, Explain a function or feature, Build and source coverage, Definitions, dependencies and calls (+6 more)
 
 ### Community 567 - "source_flow_tests.rs"
-Cohesion: 0.10
-Nodes (26): MusicSearchProvider, Bandcamp, Flacora, HitmosFm, Monochrome, Netease, Soundcloud, Youtube (+18 more)
+Cohesion: 0.22
+Nodes (14): ARTIST, bandcamp_file_page(), bandcamp_page(), bandcamp_search(), bandcamp_uses_separate_stream_and_download_routes(), discover_only(), mp3(), netease_detail() (+6 more)
 
 ### Community 568 - "formatControlFlowGraph"
-Cohesion: 0.16
-Nodes (22): formatControlFlowGraph(), buildGraphEdge(), buildGraphNode(), computeColumnWidths(), computeHeight(), computeLanes(), computeLevel(), fill() (+14 more)
+Cohesion: 0.15
+Nodes (23): formatControlFlowGraph(), buildGraphEdge(), buildGraphNode(), computeColumnWidths(), computeHeight(), computeLanes(), computeLevel(), fill() (+15 more)
 
 ### Community 569 - "validatePortablePath"
-Cohesion: 0.14
-Nodes (22): architecture(), classDiagram(), erd(), prPack(), storyChoreography(), timeline(), tree(), waterfall() (+14 more)
+Cohesion: 0.15
+Nodes (21): architecture(), classDiagram(), erd(), prPack(), storyChoreography(), timeline(), waterfall(), assertProfile() (+13 more)
 
 ### Community 570 - "update"
-Cohesion: 0.39
-Nodes (6): ADMIN, central_source_policy_authorization_revision_replay_and_restart(), central_source_policy_validates_ordered_hitmos_hosts(), DEVICE, rule(), update()
-
-### Community 571 - "batch"
 Cohesion: 0.40
-Nodes (7): linux_exposes_nonnegative_process_cpu_and_resident_peak(), measure(), Sample, sample(), save(), batch(), dispatch()
+Nodes (3): ADMIN, DEVICE, rule()
+
+### Community 571 - "asEmbeddedStatement"
+Cohesion: 0.10
+Nodes (20): asEmbeddedStatement(), createDoStatement(), createEmptyStatement(), createForInStatement(), createForOfStatement(), createForStatement(), createIfStatement(), createLabeledStatement() (+12 more)
 
 ### Community 572 - ""node_modules/fast-uri/lib/utils.js""
 Cohesion: 0.17
@@ -3147,16 +3193,16 @@ Cohesion: 0.43
 Nodes (6): admin_action_receipts_new, admin_action_receipts_target, backups, backups_recent, restore_plans, restore_plans_backup
 
 ### Community 574 - "getDirectoryPath"
-Cohesion: 0.01
-Nodes (535): Project SDK and configuration, addCompletionEntriesFromPaths(), addCompletionEntriesFromPathsOrExportsOrImports(), addDependency(), addNewFileToTsconfig(), allKeysStartWithDot(), arePathsEqual(), assign() (+527 more)
+Cohesion: 0.03
+Nodes (201): addCompletionEntriesFromPaths(), addCompletionEntriesFromPathsOrExportsOrImports(), arePathsEqual(), bundlerModuleNameResolver(), classicNameResolver(), tryResolve(), combineNormal(), combinePaths() (+193 more)
 
-### Community 575 - "inspectNativePrimaryLabels"
-Cohesion: 0.42
-Nodes (8): inspectNativePrimaryLabels(), checkCaption(), findCollisions(), measureRun(), measureText(), obstacle(), project(), record()
+### Community 575 - "updateConstructorTypeNode1"
+Cohesion: 0.47
+Nodes (6): createConstructorTypeNode(), createConstructorTypeNode1(), createConstructorTypeNode2(), updateConstructorTypeNode(), updateConstructorTypeNode1(), updateConstructorTypeNode2()
 
 ### Community 576 - "Request"
-Cohesion: 0.07
-Nodes (25): Error, Busy, Conflict, Invalid, Missing, SelectionLimit, Unavailable, local_audio_scan() (+17 more)
+Cohesion: 0.11
+Nodes (16): Request, Cancel, ControlImport, Diagnostics, Evidence, ImportStatus, Page, Pick (+8 more)
 
 ### Community 578 - "lookAheadSequenceFromAlternatives"
 Cohesion: 0.13
@@ -3172,7 +3218,7 @@ Nodes (18): "node_modules/ajv/dist/vocabularies/applicator/additionalProperties.
 
 ### Community 581 - "src/monochrome/tests.rs"
 Cohesion: 0.11
-Nodes (28): a_shared_session_replaces_the_challenge_hook(), actual_http_failure_status_is_logged_without_response_body(), count(), media_address_validation_keeps_the_existing_admission_rules(), missing_authentication_is_identified_without_credentials(), missing_media_location_is_distinct_from_download_failure(), non_audio_response_has_its_own_stream_diagnostic(), rejected_media_address_is_classified_without_disclosing_signed_url() (+20 more)
+Nodes (28): a_shared_session_replaces_the_challenge_hook(), actual_http_failure_status_is_logged_without_response_body(), count(), missing_authentication_is_identified_without_credentials(), missing_media_location_is_distinct_from_download_failure(), non_audio_response_has_its_own_stream_diagnostic(), rejected_media_address_is_classified_without_disclosing_signed_url(), SECRET (+20 more)
 
 ### Community 582 - "sink"
 Cohesion: 0.18
@@ -3186,17 +3232,17 @@ Nodes (19): "node_modules/fast-uri/index.js"(), canonicalizeHost(), equal(), get
 Cohesion: 0.25
 Nodes (8): playback_attempts, playback_attempts_owner_started, listening_history_delete, listening_history_insert, listening_history_move, listening_history_revisions, playback_attempts_owner_started, playback_attempts_recommendation_familiarity
 
-### Community 586 - "containsNarrowableReference"
-Cohesion: 0.48
-Nodes (7): containsNarrowableReference(), hasNarrowableArgument(), isNarrowableOperand(), isNarrowingBinaryExpression(), isNarrowingExpression(), isNarrowingTypeofOperands(), isBooleanLiteral()
+### Community 586 - "createExportDeclaration"
+Cohesion: 0.40
+Nodes (5): createExportSpecifier(), createExternalModuleExport(), createNamedExports(), updateExportSpecifier(), updateNamedExports()
 
 ### Community 587 - "models.mjs"
 Cohesion: 0.24
 Nodes (16): goTypes(), modelField(), pythonClasses(), pythonModels(), visit(), pythonTypes(), signature(), emitTables() (+8 more)
 
-### Community 588 - "evidence.rs"
-Cohesion: 0.67
-Nodes (3): AssetEvidence, assets(), digest_evidence_requires_size_and_returns_only_bounded_profile_metadata()
+### Community 588 - "external/tests.rs"
+Cohesion: 0.16
+Nodes (12): Destination, destination_url(), fixture_control(), FixtureControl, synthetic_wav(), two_node_upload_remeasures_and_persists_only_verified_audio(), upload_uses_only_the_configured_storage_origin(), uploads_fixture_bytes_with_ticket_and_identity() (+4 more)
 
 ### Community 589 - "0135_artist_identity_groups.sql"
 Cohesion: 0.14
@@ -3206,13 +3252,17 @@ Nodes (13): discovery_artist_identities, admin_artist_alias_lookup, admin_artist
 Cohesion: 0.16
 Nodes (12): "node_modules/ajv/dist/compile/util.js"(), alwaysValidSchema(), checkStrictMode(), checkUnknownRules(), escapeFragment(), escapeJsonPointer(), evaluatedPropsToName(), getErrorPath() (+4 more)
 
+### Community 591 - "run"
+Cohesion: 0.29
+Nodes (19): steps, steps, steps, steps, steps, steps, steps, MEOWWAVE_E2E_ANDROID (+11 more)
+
 ### Community 592 - "Authoring defaults"
 Cohesion: 0.11
 Nodes (18): Architecture, Authoring defaults, Class, Composition and meaning, Dataflow, Deployment ownership, ERD, Evidence and schema (+10 more)
 
-### Community 593 - "managed_audio"
-Cohesion: 0.04
-Nodes (59): managed_audio, managed_maintenance, managed_retention, managed_retention_delete, managed_retention_outbox_delete, managed_retention_outbox_insert, managed_retention_outbox_update, managed_retention_replace (+51 more)
+### Community 593 - "cached_entities"
+Cohesion: 0.05
+Nodes (44): cached_entities, sync_state, cached_playlist_order_idx, cached_availability_recording_idx, provider_observations, discovery_source_hints, discovery_source_hints_time_idx, local_audio_directory (+36 more)
 
 ### Community 594 - "Browse"
 Cohesion: 0.10
@@ -3220,7 +3270,7 @@ Nodes (17): AccountCore<'_, I>, Browse, AlbumArtwork, AlbumPage, Artist, ArtistR
 
 ### Community 595 - "ActiveAccount"
 Cohesion: 0.03
-Nodes (79): ActiveAccount, Context, Direction, MAX_ISSUED, RECENT, Signal, SIGNAL_LIMIT, WINDOW_MS (+71 more)
+Nodes (95): ActiveAccount, apply_delete(), admit(), Input, policy(), request(), require_android(), valid() (+87 more)
 
 ### Community 596 - "ErrorExpressionCategory"
 Cohesion: 0.12
@@ -3242,17 +3292,17 @@ Nodes (9): AR_aarch64_unknown_linux_gnu, CARGO_PROFILE_RELEASE_STRIP, CARGO_TARG
 Cohesion: 0.12
 Nodes (17): Authoring contract, Composition repair, Engineering profile default, Executable geometry rules, Explicit `via` coordinates, Hand-placed fallback, Label repair, Legend contract (+9 more)
 
-### Community 601 - "write"
-Cohesion: 1.00
-Nodes (4): write(), commit(), local(), serialize()
+### Community 601 - "fail"
+Cohesion: 0.20
+Nodes (18): assert(), assertEachNode(), assertEqual(), assertGreaterThanOrEqual(), assertLessThan(), assertLessThanOrEqual(), assertMissingNode(), assertNever() (+10 more)
 
 ### Community 602 - "Server"
 Cohesion: 0.20
 Nodes (3): Server, run(), accept()
 
-### Community 603 - "dynamicRef"
-Cohesion: 0.67
-Nodes (4): "node_modules/ajv/dist/vocabularies/dynamic/dynamicRef.js"(), dynamicRef(), _callRef(), _dynamicRef()
+### Community 603 - "browser-check.mjs"
+Cohesion: 0.25
+Nodes (15): activate(), evaluate(), EXPLAINER_VIEWPORTS, explainerObservation(), explainerObservationDiagnostics(), expression(), inspectExplainerBrowser(), inspectNativePreviewLayout() (+7 more)
 
 ### Community 604 - "0085_background_artwork_queue_metadata.sql"
 Cohesion: 0.50
@@ -3271,16 +3321,16 @@ Cohesion: 0.10
 Nodes (20): Architecture layout repair, Choose the repair scope, One coherent repair, Passing Architecture with crossovers, A new candidate at an existing output path, Automated browser evidence, Batch delivery, Comparison presentation changes (+12 more)
 
 ### Community 610 - "constructor"
-Cohesion: 0.12
-Nodes (19): _addGap(), advance(), B(), _checkForProblematicCharacters(), constructor(), Eu(), _flushCodePointConsumedAsCharacterReference(), _isCharacterReferenceInAttribute() (+11 more)
+Cohesion: 0.14
+Nodes (16): _addGap(), advance(), _checkForProblematicCharacters(), constructor(), _flushCodePointConsumedAsCharacterReference(), _isCharacterReferenceInAttribute(), j(), onItemPop() (+8 more)
 
 ### Community 611 - "External diagnostics (C7)"
 Cohesion: 0.14
 Nodes (11): Accept, revoke and compare, Bind a report to its actual source, Current bounds and provenance, Evidence and AI tasks, External diagnostics (C7), Import existing reports, Read and review in the viewer, Read-only GitHub review collection (+3 more)
 
-### Community 612 - "serialize"
-Cohesion: 0.06
-Nodes (42): Kind, Artist, Recording, Release, Target, Change, Reset, Save (+34 more)
+### Community 612 - "transformECMAScriptModule"
+Cohesion: 0.22
+Nodes (17): rewriteModuleSpecifier(), transformECMAScriptModule(), createRequireCall2(), updateExternalModule(), visitExportAssignment(), visitExportDeclaration(), visitImportDeclaration(), visitImportEqualsDeclaration() (+9 more)
 
 ### Community 613 - ""node_modules/ajv/dist/compile/validate/keyword.js""
 Cohesion: 0.26
@@ -3291,24 +3341,24 @@ Cohesion: 0.30
 Nodes (14): createGetSymbolWalker(), getSymbolWalker(), visitIndexedAccessType(), visitIndexType(), visitInterfaceType(), visitMappedType(), visitObjectType(), visitSignature() (+6 more)
 
 ### Community 615 - "UKSIWDDN.js"
-Cohesion: 0.07
-Nodes (61): D(), expect(), fail(), H(), j(), S(), take(), text() (+53 more)
+Cohesion: 0.08
+Nodes (36): D(), expect(), fail(), H(), j(), S(), take(), text() (+28 more)
 
 ### Community 617 - "Локальный деплой Server и Storage на Android ARM64"
 Cohesion: 0.22
 Nodes (9): 1. Архитектура и ограничения, 2. Windows 11 / локальная сборка (можно сделать сейчас), 3. После подключения телефона: первый запуск SSH и Debian, 4. Перенос существующей рабочей установки (отдельная задача), 5. Повседневные операции, 6. Что проверить на физическом устройстве, Galaxy M51, Допуск Windows к генерации эмбеддингов (+1 more)
 
-### Community 618 - "lyrics/timing.rs"
-Cohesion: 0.30
-Nodes (9): estimate(), estimate_counts_the_entire_pending_queue(), lookup_samples_are_bounded_persistent_and_device_scoped(), MAX_CONTINUOUS_GAP_MS, read(), record(), save(), TICK_MS (+1 more)
+### Community 618 - "stage-rows.mjs"
+Cohesion: 0.21
+Nodes (16): assignStageRows(), canPlace(), reportFailure(), search(), orderNeighbours(), inversions(), tryOrder(), search() (+8 more)
 
 ### Community 619 - "stateNumericHex"
-Cohesion: 0.14
-Nodes (20): addToNumericResult(), _consume(), Dt(), _e(), emitNamedEntityData(), emitNotTerminatedNamedEntity(), emitNumericEntity(), end() (+12 more)
+Cohesion: 0.20
+Nodes (15): addToNumericResult(), _e(), emitNamedEntityData(), emitNotTerminatedNamedEntity(), emitNumericEntity(), end(), gt(), Ht() (+7 more)
 
-### Community 620 - "copy_report_enabled"
-Cohesion: 0.36
-Nodes (7): copy_report(), copy_report_enabled(), copy_report_records_only_actual_queue_results_and_skips_disabled_writes(), debug_gate_and_profile_isolation(), io_failure_is_best_effort(), scan_and_matching_reports_preserve_observed_status_without_private_fields(), scope()
+### Community 620 - "ai/tests.rs"
+Cohesion: 0.18
+Nodes (9): fresh(), get(), put(), CACHE_TTL_MS, mask(), forced_analysis_bypasses_only_its_own_ai_cache_reads(), invalid_votes_are_not_cached_or_promoted(), the_api_key_only_shows_its_last_characters() (+1 more)
 
 ### Community 621 - "compilerOptions"
 Cohesion: 0.15
@@ -3318,9 +3368,9 @@ Nodes (12): compilerOptions, allowJs, esModuleInterop, lib, module, moduleResolu
 Cohesion: 0.28
 Nodes (11): "node_modules/ajv/dist/compile/validate/dataType.js"(), assignParentData(), checkDataType(), checkDataTypes(), coerceAndCheckDataType(), coerceData(), coerceToTypes(), getJSONTypes() (+3 more)
 
-### Community 623 - "Phase"
-Cohesion: 0.22
-Nodes (9): Phase, AnalysisFailed, Analyzed, Analyzing, ImportError, ImportQueued, NoMatches, Paused (+1 more)
+### Community 623 - "listening_recent.rs"
+Cohesion: 0.31
+Nodes (9): artist_and_liked_contexts_are_ranked_without_attributing_plain_tracks(), collection_views_use_qualified_owned_playback_and_rank_by_frequency(), login(), PASSWORD, protected(), recent_entities_group_playback_contexts_and_page_by_recency(), setup(), sync_push() (+1 more)
 
 ### Community 624 - "archify/package.json"
 Cohesion: 0.15
@@ -3330,9 +3380,9 @@ Nodes (12): bin, archify, description, engines, node, license, name, overrides (
 Cohesion: 0.24
 Nodes (10): detectGuideLanguage(), formatScenarioList(), listScenarioRecipes(), localized(), normalized(), publicGuideData(), RAW_RECIPES, recommendScenario() (+2 more)
 
-### Community 626 - "scheduler/backup.rs"
-Cohesion: 0.19
-Nodes (9): BACKUP_ERROR, backup_file(), BACKUP_JOB_KIND, digest_snapshot(), fail(), MAX_ATTEMPTS, process(), exhausted_backup_attempts_close_job_and_row_together() (+1 more)
+### Community 626 - "library/local_audio_scan.rs"
+Cohesion: 0.16
+Nodes (9): Error, Busy, Conflict, Invalid, Missing, SelectionLimit, Unavailable, local_audio_scan() (+1 more)
 
 ### Community 627 - "localize.ts"
 Cohesion: 0.17
@@ -3363,8 +3413,8 @@ Cohesion: 0.27
 Nodes (10): "node_modules/@xmldom/xmldom/lib/conventions.js"(), assign2(), find2(), hasDefaultHTMLNamespace(), hasOwn(), isHTMLBooleanAttribute(), isHTMLEscapableRawTextElement(), isHTMLMimeType() (+2 more)
 
 ### Community 634 - "preProcessFile"
-Cohesion: 0.40
-Nodes (14): handleToken(), isKeyword(), preProcessFile(), getFileReference(), markAsExternalModuleIfTopLevel(), nextToken(), processImports(), recordAmbientExternalModule() (+6 more)
+Cohesion: 0.50
+Nodes (12): preProcessFile(), getFileReference(), markAsExternalModuleIfTopLevel(), nextToken(), processImports(), recordAmbientExternalModule(), recordModuleName(), tryConsumeDeclare() (+4 more)
 
 ### Community 635 - "Запуск текущего Storage на Windows и Termux"
 Cohesion: 0.22
@@ -3391,8 +3441,8 @@ Cohesion: 0.25
 Nodes (9): admin_action_receipts_new, admin_action_receipts_target, user_deletions, user_deletions_actor, account_deletion_plans, account_deletion_plans_expiry, account_deletion_plans_target, deleted_account_credentials (+1 more)
 
 ### Community 641 - "Response"
-Cohesion: 0.11
-Nodes (14): Response, Cancelled, Diagnostics, Evidence, ImportStatus, Page, Review, ReviewRows (+6 more)
+Cohesion: 0.14
+Nodes (10): Response, Cancelled, Diagnostics, Evidence, ImportStatus, Page, Review, ReviewRows (+2 more)
 
 ### Community 642 - "Third-party notices"
 Cohesion: 0.18
@@ -3414,9 +3464,9 @@ Nodes (9): ANDROID-01: сборка и проверка основания, ANDR
 Cohesion: 0.17
 Nodes (12): Architecture, Class, Dataflow, ERD, Lifecycle, Mode placement, Sequence, Timeline (+4 more)
 
-### Community 648 - "0104_local_catalog_identity.sql"
-Cohesion: 0.33
-Nodes (6): catalog_isrc_after_insert, catalog_isrc_after_update, catalog_isrc_evidence, catalog_isrc_evidence_owner_idx, catalog_isrc_observations, local_catalog_artist_ids
+### Community 648 - "storage_coordination/inventory.rs"
+Cohesion: 0.23
+Nodes (6): enqueue_repair(), Input, Object, Observation, reconcile(), valid_digest()
 
 ### Community 649 - "performLookahead"
 Cohesion: 0.67
@@ -3466,9 +3516,9 @@ Nodes (9): Author from evidence, Check the reader's answer, Choose an example by
 Cohesion: 0.22
 Nodes (8): Canonical exports, Embedded reading addresses, Exploration, Motion and presentation, Reach Share Card, Route Share Card, Truth boundary, Viewer Runtime reference
 
-### Community 661 - "0166_storage_online_cache.sql"
-Cohesion: 0.43
-Nodes (6): storage_cache_entries, storage_cache_entries_node_digest, storage_cache_entries_recording, storage_cache_policy, storage_online_requests, storage_online_requests_recording
+### Community 661 - "concentration.mjs"
+Cohesion: 0.23
+Nodes (14): code, compareText(), confidence, DEFAULTS, dimension, fileFindings(), invalid(), moduleFindings() (+6 more)
 
 ### Community 662 - "Kotlin source analysis"
 Cohesion: 0.25
@@ -3487,8 +3537,8 @@ Cohesion: 0.36
 Nodes (7): createPollingIntervalBasedLevels(), setCustomPollingValues(), getCustomLevels(), setCustomLevel(), getCustomPollingBasedLevels(), getLevel(), setCustomLevels()
 
 ### Community 667 - "Entity-Relationship Renderer"
-Cohesion: 0.22
-Nodes (8): Cardinality ink, Domain bands, Entity-Relationship Renderer, Input, Layout and routing, Reading a schema, The legend band, Typography
+Cohesion: 0.25
+Nodes (7): Cardinality ink, Domain bands, Entity-Relationship Renderer, Input, Reading a schema, The legend band, Typography
 
 ### Community 670 - "Python source analyzer"
 Cohesion: 0.29
@@ -3502,9 +3552,9 @@ Nodes (6): "node_modules/ajv/dist/vocabularies/discriminator/index.js"(), applyT
 Cohesion: 0.29
 Nodes (9): audio_assets, recording_sources, recording_sources_recording_idx, saved_audio_assets, saved_audio_links, saved_source_observations, saved_sources, storage_audio_objects (+1 more)
 
-### Community 674 - "BootstrapError"
-Cohesion: 0.29
-Nodes (7): BootstrapError, AlreadyInitialized, Clock, InvalidPassword, InvalidUsername, PasswordHash, Storage
+### Community 674 - "rules"
+Cohesion: 0.17
+Nodes (11): apis, meowwave@v1, extends, root, x-openapi-ts, rules, no-unresolved-refs, operation-operationId-unique (+3 more)
 
 ### Community 676 - "prepare"
 Cohesion: 0.39
@@ -3534,9 +3584,9 @@ Nodes (22): _consumeTokenIfKeyword(), _createBinaryOperationNode(), _createUnary
 Cohesion: 0.33
 Nodes (6): PR #1435 评审修正后的复跑, 尚未对齐的覆盖, 真实 TypeScript 项目验收：ts-pattern, 输入与对照, 重跑与证据, 验收结果
 
-### Community 683 - "Write"
-Cohesion: 0.03
-Nodes (56): ambient_background_clear(), ambient_background_read(), ambient_background_save(), clear(), data_url(), FILE, INVALID, MAX_INPUT (+48 more)
+### Community 683 - "url_safe_no_pad"
+Cohesion: 0.02
+Nodes (68): Session, SessionReply, restart_finalizes_only_complete_digest_verified_authorized_stage(), wav(), catalog_artist_deduplicate(), catalog_release_equivalence(), LIMIT, pair_valid() (+60 more)
 
 ### Community 684 - ""node_modules/@xmldom/xmldom/lib/errors.js""
 Cohesion: 0.47
@@ -3558,9 +3608,9 @@ Nodes (5): Data Flow Renderer, Design Rules, Input, Layout budget, Legend
 Cohesion: 0.25
 Nodes (8): Android v1 (ADR-32, план), Дополнительные доказательства для PR #42–43, Дополнительные доказательства для среза PR #26, Каталог, Storage и анализ (ADR-23…29), Матрица требований MeowWave, Межпровайдерная идентичность исполнителя, Фоновые обложки Ambient Glass, Экспериментальный коннектор Яндекс Музыки
 
-### Community 692 - "commands.rs"
-Cohesion: 0.53
-Nodes (4): lyrics_offline_cache(), lyrics_resolve(), NativeLyricsResponse, resolve()
+### Community 692 - "boundaryDiagram"
+Cohesion: 0.20
+Nodes (13): allFindings(), arrow(), boundaryDiagram(), complexityDiagram(), cycleDiagram(), diagram(), hubDiagram(), hubSources() (+5 more)
 
 ### Community 693 - "Hierarchy and Tree Renderer"
 Cohesion: 0.33
@@ -3586,13 +3636,17 @@ Nodes (5): "node_modules/ajv/dist/vocabularies/validation/required.js"(), allErr
 Cohesion: 0.50
 Nodes (3): "node_modules/ajv/dist/vocabularies/validation/uniqueItems.js"(), canOptimize(), validateUniqueItems()
 
+### Community 702 - "getLineStartPositionForPosition"
+Cohesion: 0.21
+Nodes (14): findImmediatelyPrecedingTokenOfKind(), findOutermostNodeWithinListLevel(), formatDocument(), formatNodeLines(), formatOnClosingCurly(), formatOnOpeningCurly(), formatOnSemicolon(), formatSelection() (+6 more)
+
 ### Community 703 - "catalog_external_ids"
 Cohesion: 0.43
 Nodes (7): catalog_external_artist_idx, catalog_external_group_idx, catalog_external_ids, catalog_external_recording_idx, catalog_external_release_idx, metadata_provider_cache, metadata_provider_cache_expiry_idx
 
-### Community 704 - "scheduler/radio.rs"
-Cohesion: 0.11
-Nodes (22): admit(), BATCH, calendar_kind(), COOLDOWN, details(), failed(), instruction(), KIND (+14 more)
+### Community 704 - "Claimed"
+Cohesion: 0.10
+Nodes (33): backup_file(), digest_snapshot(), fail(), process(), Claimed, complete(), continue_at(), owns_lease() (+25 more)
 
 ### Community 705 - "story-audio.js"
 Cohesion: 0.60
@@ -3638,10 +3692,6 @@ Nodes (6): Handoff META-01, META-00 — аудит каталога, загру�
 Cohesion: 0.33
 Nodes (3): deadlineTimer, [waitArgument, refreshArgument = waitArgument], waitDeadline
 
-### Community 718 - "server"
-Cohesion: 0.29
-Nodes (7): server, os, runs-on, strategy, timeout-minutes, fail-fast, matrix
-
 ### Community 719 - "DATABASE_CLIENT.md"
 Cohesion: 0.07
 Nodes (20): Нативный клиент MeowWave, local_embedding_analysis, local_playlist_creations, lyrics_checks, embedding_analysis_timings, embedding_analysis_timings_scope, embedding_analysis_batch_scope, embedding_analysis_batch_timings (+12 more)
@@ -3670,17 +3720,17 @@ Nodes (3): "node_modules/ajv/dist/vocabularies/dynamic/dynamicAnchor.js"(), dyna
 Cohesion: 1.00
 Nodes (3): "node_modules/json-schema-traverse/index.js"(), escapeJsonPtr(), _traverse()
 
-### Community 732 - "emitJSDocComment"
-Cohesion: 0.24
-Nodes (15): emitJSDocCallbackTag(), emitJSDocComment(), emitJSDocHeritageTag(), emitJSDocOverloadTag(), emitJSDocPropertyLikeTag(), emitJSDocSeeTag(), emitJSDocSignature(), emitJSDocSimpleTag() (+7 more)
+### Community 732 - "createPrinter"
+Cohesion: 0.06
+Nodes (78): createPrinter(), emitAccessorDeclaration(), emitArrayBindingPattern(), emitArrowFunction(), emitArrowFunctionBody(), emitArrowFunctionHead(), emitCallSignature(), emitCaseBlock() (+70 more)
 
 ### Community 733 - "useAndroidCustomBackground.ts"
 Cohesion: 0.36
 Nodes (8): dataUrl(), decodeAndroidBackground(), openDatabase(), transaction(), useAndroidCustomBackground(), load(), reset(), upload()
 
 ### Community 734 - "createBindBinaryExpressionFlow"
-Cohesion: 0.36
-Nodes (8): bindExpressionStatement(), createBindBinaryExpressionFlow(), maybeBind2(), onLeft(), onOperator(), onRight(), maybeBindExpressionFlowIfCall(), isDottedName()
+Cohesion: 0.27
+Nodes (9): createBinaryExpressionTrampoline(), createBindBinaryExpressionFlow(), maybeBind2(), onLeft(), onOperator(), onRight(), createFlowCall(), maybeBindExpressionFlowIfCall() (+1 more)
 
 ### Community 735 - "MeowWave Server"
 Cohesion: 0.33
@@ -3690,21 +3740,21 @@ Nodes (6): MeowWave Server, Диагностика метаданных, Зап�
 Cohesion: 0.08
 Nodes (26): localized_artist(), localized_artist_extends_a_saved_group_without_absorbing_its_exact_namesake(), localized_release(), localized_routes(), bilingual_releases_confirm_one_stable_profile_across_three_enabled_sources(), english(), localized(), release_deezer() (+18 more)
 
-### Community 737 - "monochrome_auth.rs"
-Cohesion: 0.24
-Nodes (8): Interaction, monochrome_authorize_storage(), monochrome_challenge_done(), only_the_current_interactive_request_can_consume_a_token(), Pending, PENDING, SCRIPT, take_pending()
+### Community 737 - "ambient_background.rs"
+Cohesion: 0.07
+Nodes (33): ambient_background_clear(), ambient_background_read(), ambient_background_save(), clear(), data_url(), FILE, INVALID, MAX_INPUT (+25 more)
 
-### Community 738 - "lyrics/library.rs"
-Cohesion: 0.44
-Nodes (5): LibraryStatus, LibraryTrack, lyrics_library_status(), lyrics_mark_missing(), lyrics_retry_missing()
+### Community 738 - "username_change.rs"
+Cohesion: 0.38
+Nodes (7): call(), call_from(), login(), PASSWORD, rename_preserves_account_and_legacy_device_identity(), setup(), username_change_requires_active_account_and_password()
 
 ### Community 739 - "Подключение Android по QR (новое устройство)"
 Cohesion: 0.33
 Nodes (6): Android: нативный вход и pairing, Server-issued desktop capability, Подключение Android по QR (новое устройство), Пользователи и авторизация MeowWave, Серверный фундамент ANDROID-02, Смена имени пользователя
 
-### Community 740 - "createCallBinding"
-Cohesion: 0.06
-Nodes (47): asExpression(), createArrayConcatCall(), createArraySliceCall(), createAssignmentTargetWrapper(), createBaseCallExpression(), createBaseElementAccessExpression(), createBlock(), createCallBinding() (+39 more)
+### Community 740 - "createLiteralLikeNode"
+Cohesion: 0.09
+Nodes (31): checkTemplateLiteralLikeNode(), createBaseStringLiteral(), createBaseToken(), createBigIntLiteral(), createExpressionStatement(), createIsNotTypeCheck(), createJsxText(), createLiteralLikeNode() (+23 more)
 
 ### Community 742 - "План реализации каталога, обложек и общего Storage"
 Cohesion: 0.33
@@ -3723,8 +3773,8 @@ Cohesion: 0.27
 Nodes (8): declaration_parameters(), inherent_parameters(), InherentPending, Parameters, Lifetimes, None, Types, Unsupported
 
 ### Community 746 - "AudioError"
-Cohesion: 0.02
-Nodes (176): AudioError, AudioFormatUnsupported, AudioLinkStorageUnavailable, AudioPlaybackFailed, AudioProfileUnavailable, AudioUnavailable, CrawloraAuthFailed, CrawloraKeyRequired (+168 more)
+Cohesion: 0.01
+Nodes (235): AudioError, AudioFormatUnsupported, AudioLinkStorageUnavailable, AudioPlaybackFailed, AudioProfileUnavailable, AudioUnavailable, CrawloraAuthFailed, CrawloraKeyRequired (+227 more)
 
 ### Community 932 - "read_node"
 Cohesion: 0.47
@@ -3754,21 +3804,21 @@ Nodes (5): local_audio_import_files, local_audio_import_jobs, local_audio_import
 Cohesion: 0.50
 Nodes (3): playback_journal, playback_journal_pending, playback_journal_enqueue
 
-### Community 945 - "_parseExpression"
-Cohesion: 0.47
-Nodes (6): _parseExpression(), _parseExpressionList(), _parseExpressionListGeneric(), _parseTestListWithComprehension(), _parseTestOrStarExpression(), _parseTestOrStarExpressionList()
+### Community 945 - "getReferencedFiles"
+Cohesion: 0.17
+Nodes (13): addToMultimap(), canReuseOldState(), create(), createManyToManyPathMap(), create2(), createReferencedMap(), deleteFromMultimap(), getReferencedFileFromFileName() (+5 more)
 
 ### Community 946 - "Архитектурные решения MeowWave"
 Cohesion: 0.50
 Nodes (4): Архитектурные решения MeowWave, Дополнение к ADR-10: Flacora, Решения владельца от 9 декабря 2026 года, Уточнения владельца 2026-12-09
 
 ### Community 947 - "createBaseDeclaration"
-Cohesion: 0.05
-Nodes (91): asInitializer(), asName(), asNodeArray(), createArrowFunction(), createBaseDeclaration(), createBindingElement(), createCallSignature(), createClassDeclaration() (+83 more)
+Cohesion: 0.04
+Nodes (77): createImportDeclaration(), finishUpdateBaseSignatureDeclaration(), finishUpdateConstructorDeclaration(), finishUpdateExportDeclaration(), finishUpdateFunctionDeclaration(), finishUpdateFunctionTypeNode(), finishUpdateGetAccessorDeclaration(), finishUpdateMethodDeclaration() (+69 more)
 
-### Community 948 - "cache/managed.rs"
-Cohesion: 0.57
-Nodes (4): Manifest, original_text(), restore(), save()
+### Community 948 - "target.rs"
+Cohesion: 0.22
+Nodes (5): Kind, Artist, Recording, Release, Target
 
 ### Community 949 - "0074_verified_discovery_recording_pairs.sql"
 Cohesion: 0.83
@@ -3786,9 +3836,9 @@ Nodes (4): ADR-28: reconcile загрузок по лайкам, ANDROID-02: н�
 Cohesion: 0.50
 Nodes (4): Android v1, Коллекции Windows, Первый и повторный запрос (ADR-23/24), Пользовательские сценарии MeowWave
 
-### Community 961 - "populateSymbols"
-Cohesion: 0.67
-Nodes (6): getSymbolsInScope(), copyLocallyVisibleExportSymbols(), copySymbol(), copySymbols(), populateSymbols(), introducesArgumentsExoticObject()
+### Community 961 - "album_admin.rs"
+Cohesion: 0.26
+Nodes (8): AlbumAdminRequest, Read, Save, AlbumKind, Release, ReleaseGroup, catalog_album_admin(), LIMIT
 
 ### Community 962 - "Статистика прослушиваний MeowWave"
 Cohesion: 0.67
@@ -3802,73 +3852,197 @@ Nodes (3): Радиостанции MeowWave, Станции и навигаци
 Cohesion: 0.67
 Nodes (3): Ближайшие шаги, План реализации MeowWave, Этапы и критерии
 
-### Community 1027 - "test-graphify-refresh.sh"
-Cohesion: 0.53
-Nodes (5): run_refresh(), script, setup(), test-graphify-refresh.sh script, tip()
+### Community 1027 - "decide"
+Cohesion: 0.38
+Nodes (8): album(), album_page(), album_page_focused(), album_page_with_focus(), AlbumReview, artist(), decide(), a_disabled_ai_returns_no_decision_and_the_caller_keeps_its_algorithm()
 
-### Community 1030 - "verified_catalog_sources"
-Cohesion: 0.40
-Nodes (3): verified_catalog_sources, outbox_availability_entity, verified_catalog_sources_by_recording
+### Community 1030 - "function.mjs"
+Cohesion: 0.25
+Nodes (10): code, compareText(), confidence, DEFAULTS, dimension, enabled(), run(), severity (+2 more)
 
-### Community 1033 - "on"
-Cohesion: 0.40
-Nodes (5): on, pull_request, push, workflow_dispatch, branches
+### Community 1032 - "createCheckBinaryExpression"
+Cohesion: 0.38
+Nodes (11): createCheckBinaryExpression(), foldState(), getLastResult(), getLeftType(), maybeCheckExpression(), onExit(), onLeft(), onOperator() (+3 more)
 
-### Community 1034 - "netease_artwork.rs"
-Cohesion: 0.80
-Nodes (3): cover_url(), only_allows_raster_paths_and_upgrades_net_ease_http_links(), thumbnail_url()
+### Community 1033 - "compilerOptions"
+Cohesion: 0.18
+Nodes (10): compilerOptions, lib, module, moduleResolution, noEmit, skipLibCheck, strict, target (+2 more)
+
+### Community 1034 - "Kind"
+Cohesion: 0.18
+Nodes (10): Kind, Checkpoint, Error, Finish, Interrupted, Pause, Resume, Seek (+2 more)
+
+### Community 1035 - "with"
+Cohesion: 0.18
+Nodes (11): with, cache, cache-dependency-path, distribution, if-no-files-found, java-version, name, node-version (+3 more)
+
+### Community 1036 - "internal-leak.mjs"
+Cohesion: 0.27
+Nodes (9): code, compareText(), confidence, dimension, enabled(), parentOf(), run(), severity (+1 more)
+
+### Community 1037 - "ai_admin.rs"
+Cohesion: 0.36
+Nodes (6): ai_admin_check(), ai_admin_read(), ai_admin_save(), CHECK, LIMIT, PATH
 
 ### Community 1038 - "getCurrentLocation"
-Cohesion: 0.33
-Nodes (7): _appendCharToCurrentCharacterToken(), _createAttr(), _createCharacterToken(), _createStartTagToken(), _emitCurrentCharacterToken(), getCurrentLocation(), prepareToken()
+Cohesion: 0.24
+Nodes (10): _advanceBy(), _appendCharToCurrentCharacterToken(), _consumeSequenceIfMatch(), _createCharacterToken(), _createCommentToken(), _createStartTagToken(), _emitCurrentCharacterToken(), getCurrentLocation() (+2 more)
 
-### Community 1039 - "audit_log"
-Cohesion: 0.83
-Nodes (3): audit_log, audit_log_actor, audit_log_chronology
+### Community 1039 - "recording_admin.rs"
+Cohesion: 0.31
+Nodes (6): catalog_recording_admin(), LIMIT, RecordingAdminRequest, Preview, Read, Save
 
-### Community 1041 - "android-prepare-release-upgrade.sh script"
-Cohesion: 0.83
-Nodes (3): cert(), android-prepare-release-upgrade.sh script, sign()
+### Community 1040 - "projection_keys/release_projection.rs"
+Cohesion: 0.36
+Nodes (6): Artist, Placement, Projection, ReleaseIdentity, validate(), validates_release_identity_and_distinct_positions_not_recording_ids()
+
+### Community 1041 - "listening_events"
+Cohesion: 0.24
+Nodes (7): listening_events, listening_events_owner_wall, listening_daily, listening_intervals, listening_intervals_owner_end, listening_stats_event, listening_stats_revisions
 
 ### Community 1042 - "Archify JSON IR Schemas"
 Cohesion: 0.33
 Nodes (6): Archify JSON IR Schemas, Error format, Runtime validation, schema_version policy, Shared definitions (common.schema.json), Visual quality and engineering truth
 
-### Community 1043 - "history_tests.rs"
-Cohesion: 0.60
-Nodes (4): bounded_batch_continuation_is_not_reported_as_success_or_left_running(), bounded_history_drops_oldest_only_for_its_owner_and_follows_account_deletion(), fixture(), retries_preserve_original_fence_revision_and_timing()
+### Community 1043 - "scheduler/aggregate.rs"
+Cohesion: 0.27
+Nodes (6): AGGREGATE_ERROR, AGGREGATE_JOB_KIND, BATCH, enqueue(), process(), recompute_day()
+
+### Community 1044 - "tests/radio.rs"
+Cohesion: 0.36
+Nodes (7): automatic_admission_limits_to_due_recent_and_deduplicates(), cancellation_keeps_budget_reserved_until_the_claim_stops(), DAY, fixture(), manual_force_all_persists_cursor_and_bounds_pending_children_after_restart(), NOW, station()
+
+### Community 1045 - "listening.rs"
+Cohesion: 0.36
+Nodes (5): apply(), CLOCK_TOLERANCE_MS, Context, Event, Range
+
+### Community 1046 - "import_choice.rs"
+Cohesion: 0.31
+Nodes (4): Choice, choose(), FILE_SYSTEM, SYSTEM
+
+### Community 1048 - "performance.rs"
+Cohesion: 0.17
+Nodes (17): api_samples(), benchmark_recommendation_pipeline(), call(), DIM, FIRST, generate(), ms(), NAME (+9 more)
+
+### Community 1049 - "isNarrowableReference"
+Cohesion: 0.39
+Nodes (8): containsNarrowableReference(), hasNarrowableArgument(), isNarrowableOperand(), isNarrowableReference(), isNarrowingBinaryExpression(), isNarrowingExpression(), isNarrowingTypeofOperands(), isBooleanLiteral()
+
+### Community 1050 - "handleDtsMayChangeOfReferencingExportOfAffectedFile"
+Cohesion: 0.46
+Nodes (8): handleDtsMayChangeOf(), handleDtsMayChangeOfAffectedFile(), handleDtsMayChangeOfFileAndExportsOfFile(), handleDtsMayChangeOfGlobalScope(), handleDtsMayChangeOfReferencingExportOfAffectedFile(), isChangedSignature(), removeDiagnosticsOfLibraryFiles(), removeSemanticDiagnosticsOf()
+
+### Community 1051 - "Edit"
+Cohesion: 0.25
+Nodes (8): Edit, Accept, BatchOrigin, Choose, Confirm, Exclude, Reopen, RowOrigin
 
 ### Community 1052 - "Execution Waterfall Renderer"
 Cohesion: 0.40
 Nodes (4): Execution Waterfall Renderer, Input, Layout, Tested size
 
+### Community 1053 - "pipelineEmit"
+Cohesion: 0.29
+Nodes (7): emitIdentifierName(), emitJsxAttribute(), emitJsxAttributeValue(), emitJsxNamespacedName(), emitNodeWithPrefix(), pipelineEmit(), print()
+
 ### Community 1054 - "artwork_upload_cycle"
 Cohesion: 0.83
 Nodes (3): admin_upload_requires_live_storage_and_reset_preserves_the_verified_bytes(), artwork_upload_cycle(), recording_artwork_can_be_uploaded_and_replaced()
+
+### Community 1055 - "0104_local_catalog_identity.sql"
+Cohesion: 0.33
+Nodes (6): catalog_isrc_after_insert, catalog_isrc_after_update, catalog_isrc_evidence, catalog_isrc_evidence_owner_idx, catalog_isrc_observations, local_catalog_artist_ids
 
 ### Community 1056 - "Аудит готовности рекомендаций (20)"
 Cohesion: 0.50
 Nodes (4): Аудит готовности рекомендаций (20), Команды для повторной проверки, Повтор контрольной выборки, Проверенные границы
 
+### Community 1058 - "0166_storage_online_cache.sql"
+Cohesion: 0.43
+Nodes (6): storage_cache_entries, storage_cache_entries_node_digest, storage_cache_entries_recording, storage_cache_policy, storage_online_requests, storage_online_requests_recording
+
+### Community 1059 - "calendars.rs"
+Cohesion: 0.52
+Nodes (6): at(), automatic_recording_radio_does_not_remove_off_schedule_artist_stations(), disable_and_change_one_calendar_without_reopening_published_slots(), edited_calendar_waits_for_next_window_through_dst(), long_outage_admits_only_one_slot_per_kind_in_bounded_profile_batches(), preparation_waits_for_live_claim_and_restart_keeps_one_latest_job()
+
+### Community 1060 - "server"
+Cohesion: 0.29
+Nodes (7): server, os, runs-on, strategy, timeout-minutes, fail-fast, matrix
+
+### Community 1061 - "_parseExpression"
+Cohesion: 0.47
+Nodes (6): _parseExpression(), _parseExpressionList(), _parseExpressionListGeneric(), _parseTestListWithComprehension(), _parseTestOrStarExpression(), _parseTestOrStarExpressionList()
+
+### Community 1062 - "parseComparator"
+Cohesion: 0.60
+Nodes (6): createComparator(), isWildcard(), parseComparator(), parseHyphen(), parsePartial(), parseRange()
+
+### Community 1063 - "parenthesizeExpressionForNoAsi"
+Cohesion: 0.53
+Nodes (6): emitExpressionWithLeadingSpace(), emitReturnStatement(), emitThrowStatement(), emitYieldExpression(), parenthesizeExpressionForNoAsi(), parenthesizeExpressionForNoAsiAndDisallowedComma()
+
+### Community 1064 - "planUnderpasses"
+Cohesion: 0.60
+Nodes (5): interleaves(), interval(), planUnderpasses(), assign(), cover()
+
+### Community 1065 - "test-graphify-refresh.sh"
+Cohesion: 0.53
+Nodes (5): run_refresh(), script, setup(), test-graphify-refresh.sh script, tip()
+
+### Community 1066 - "mergeLexicalEnvironment"
+Cohesion: 0.50
+Nodes (5): findSpanEnd(), mergeLexicalEnvironment(), isCustomPrologue(), isHoistedFunction(), isNodeArray()
+
+### Community 1068 - "verified_catalog_sources"
+Cohesion: 0.40
+Nodes (3): verified_catalog_sources, outbox_availability_entity, verified_catalog_sources_by_recording
+
+### Community 1069 - "Origin"
+Cohesion: 0.40
+Nodes (5): Decision, Origin, Batch, Custom, Local
+
+### Community 1072 - "on"
+Cohesion: 0.40
+Nodes (5): on, pull_request, push, workflow_dispatch, branches
+
+### Community 1073 - "captureReading"
+Cohesion: 0.50
+Nodes (4): captureReading(), sourceIdentity(), visibleReaderPage(), wireRefresh()
+
+### Community 1074 - "createQueue"
+Cohesion: 0.67
+Nodes (3): createQueue(), dequeue(), isEmpty()
+
+### Community 1077 - "RowFlag"
+Cohesion: 0.50
+Nodes (4): RowFlag, Duplicate, Error, Ready
+
+### Community 1078 - "audit_log"
+Cohesion: 0.83
+Nodes (3): audit_log, audit_log_actor, audit_log_chronology
+
+### Community 1079 - "android-prepare-release-upgrade.sh script"
+Cohesion: 0.83
+Nodes (3): cert(), android-prepare-release-upgrade.sh script, sign()
+
 ## Knowledge Gaps
-- **1610 isolated node(s):** `Null`, `StartOfHeading`, `StartOfText`, `EndOfText`, `EndOfTransmission` (+1605 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 10444 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **343 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **1607 isolated node(s):** `Null`, `StartOfHeading`, `StartOfText`, `EndOfText`, `EndOfTransmission` (+1602 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 10439 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **338 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `"node_modules/typescript/lib/typescript.js"()` connect `"node_modules/typescript/lib/typescript.js"` to `getSymbolOfDeclaration`, `isIdentifier`, `contains`, `find`, `createWatchFactoryHostUsingWatchEvents`, `visitNodes2`, `toPath`, `error2`, `createSourceMapGenerator`, `visitNodes2`, `nodeIsSynthesized`, `Token`, `createCompletionEntry`, `getTypeOfSymbol`, `getUnionType`, `visitEachChild`, `createDynamicPriorityPollingWatchFile`, `createProgram`, `getSymbolDisplayPartsDocumentationAndSymbolKindWorker`, `length`, `createWriter`, `createNodeFactory`, `transformGenerators`, `formatControlFlowGraph`, `getNodeLinks`, `getDirectoryPath`, `finishNode`, `isClassLike`, `some`, `setTextRange`, `getNodePos`, `containsNarrowableReference`, `createTypeChecker`, `isTupleType`, `visitEachChild`, `arrayFrom`, `parseOptional`, `getSymbolWalker`, `checkExpression`, `update`, `parsePrimaryExpression`, `preProcessFile`, `createLanguageService`, `skipTrivia`, `createWatchProgram`, `setCustomPollingValues`, `createBaseNodeFactory`, `visitNode`, `transformES2017`, `createModuleSpecifierCache`, `collectExternalModuleInfo`, `emitJSDocComment`, `createBindBinaryExpressionFlow`, `createCallBinding`, `getSymbolOfNameOrPropertyAccessExpression`, `createScanner`, `contains`, `bindWorker`, `getNodeSystem`, `createNodeArray`, `bind`, `chainBundle`, `analyzeFile`, `isInJSFile`, `getEmitFlags`, `parseJsxElementOrSelfClosingElementOrFragment`, `isParenthesizedExpression`, `overlay.js`, `typescript.cjs`, `createParenthesizerRules`, `transformLegacyDecorators`, `transformJsx`, `pipelineEmitWithHintWorker`, `transformNodes`, `createEmitHelperFactory`, `createBaseDeclaration`, `transformESNext`, `populateSymbols`, `parseFunctionExpression`, `transformECMAScriptModule`, `createPrinter`, `createSyntacticTypeNodeBuilder`, `getSynthesizedDeepClone`, `createIdentifier`, `flattenDestructuringBinding`, `parseJsonText2`, `inferTypeFromReferences`, `writeLine`, `createBinder`, `addAntecedent`?**
+- **Why does `"node_modules/typescript/lib/typescript.js"()` connect `"node_modules/typescript/lib/typescript.js"` to `handleDirectImports`, `isBinaryExpression`, `contains`, `createSourceMapGenerator`, `isIdentifier`, `createWatchFactoryHostUsingWatchEvents`, `visitNodes2`, `toPath`, `getSymbolOfNameOrPropertyAccessExpression`, `createSourceMapGenerator`, `visitNodes2`, `isLineBreak`, `nodeIsSynthesized`, `Token`, `handleDtsMayChangeOfReferencingExportOfAffectedFile`, `isVariableDeclaration`, `isNarrowableReference`, `getEncodedSyntacticClassifications`, `createDynamicPriorityPollingWatchFile`, `visitEachChild`, `parseComparator`, `createProgram`, `getSymbolDisplayPartsDocumentationAndSymbolKindWorker`, `mergeLexicalEnvironment`, `isArray`, `createWriter`, `createQueue`, `createCallBinding`, `transformGenerators`, `formatControlFlowGraph`, `createDiagnosticForNodeInSourceFile`, `asEmbeddedStatement`, `getDirectoryPath`, `tryGetModuleNameFromExportsOrImports`, `startsWith`, `setTextRange`, `createTypeChecker`, `createWatchProgram`, `fail`, `visitEachChild`, `fileIncludeReasonToRelatedInformation`, `getBuildInfo2`, `transformECMAScriptModule`, `getSymbolWalker`, `getCompletionData`, `createNodeFactory`, `preProcessFile`, `createLanguageService`, `spanInNode`, `createWatchProgram`, `createResolutionCache`, `setCustomPollingValues`, `getFormattingScanner`, `createBaseNodeFactory`, `transformES2017`, `visitNode`, `state`, `getLineStartPositionForPosition`, `createModuleSpecifierCache`, `createPrinter`, `createBindBinaryExpressionFlow`, `getPerProjectReferences`, `createScanner`, `createCompilerDiagnostic`, `charCodeUnchecked`, `createBinder`, `getNodeSystem`, `createBinder`, `delayedBindJSDocTypedefTag`, `formatSpanWorker`, `propagateChildFlags`, `getEmitFlags`, `createRuntimeTypeSerializer`, `typescript.cjs`, `discoverTypings`, `createParenthesizerRules`, `transformLegacyDecorators`, `esc`, `transformJsx`, `pipelineEmitWithHintWorker`, `getTextOfNode2`, `createEmitHelperFactory`, `getReferencedFiles`, `createBaseDeclaration`, `transformESNext`, `visitNode3`, `writeCommentRange`, `createSyntacticTypeNodeBuilder`, `transformCallbackArgument`, `createIdentifier`, `flattenDestructuringBinding`, `createEmitBinaryExpression`, `inferTypeFromReferences`, `writeLine`, `bind`, `addAntecedent`, `analyzeFile`?**
   _High betweenness centrality (0.395) - this node is a cross-community bridge._
 - **Are the 131 inferred relationships involving `"node_modules/typescript/lib/typescript.js"()` (e.g. with `forEachChildInBlock()` and `forEachChildInCallOrConstructSignature()`) actually correct?**
   _`"node_modules/typescript/lib/typescript.js"()` has 131 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `Null`, `StartOfHeading`, `StartOfText` to the rest of the system?**
-  _1610 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _1607 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `user_id` be split into smaller, more focused modules?**
-  _Cohesion score 0.06489773355444997 - nodes in this community are weakly interconnected._
-- **Why does `AuthFailure` connect `AuthFailure` to `auth/login.rs`, `artist_release_visibility.rs`, `pipeline.rs`, `release_decisions.rs`, `Catalog`, `catalog/search.rs`, `now_ms`, `src/metadata.rs`, `src/imports.rs`, `collection.rs`, `seal`, `storage_coordination/statistics.rs`, `SourceId`, `json`, `manual_release_identity.rs`, `artist_identity_groups.rs`, `now_ms`, `src/preferences.rs`, `scheduler/radio.rs`, `Claimed`, `ActiveAccount`, `StorageState`, `embedding_analysis.rs`, `Json`, `artist_groups.rs`, `ambient_background.rs`, `src/playlists.rs`, `serialize`, `calendar.rs`, `discover.rs`, `DiscoveryQuery`, `listening.rs`, `src/sync.rs`, `yandex_import.rs`?**
-  _High betweenness centrality (0.059) - this node is a cross-community bridge._
+  _Cohesion score 0.051148355058969586 - nodes in this community are weakly interconnected._
+- **Why does `invalidate()` connect `getDirectoryPath` to `AndroidMobileShell.vue`?**
+  _High betweenness centrality (0.056) - this node is a cross-community bridge._
 - **Are the 124 inferred relationships involving `createTypeChecker()` (e.g. with `canHaveConstantValue()` and `checkAndReportErrorForInvalidInitializer()`) actually correct?**
   _`createTypeChecker()` has 124 INFERRED edges - model-reasoned connections that need verification._
 - **Should `"node_modules/typescript/lib/typescript.js"` be split into smaller, more focused modules?**
-  _Cohesion score 0.0034900937742367625 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.002380774613238991 - nodes in this community are weakly interconnected._

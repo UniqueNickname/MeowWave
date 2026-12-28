@@ -309,7 +309,7 @@ describe('catalog and playback', () => {
     expect(invoke).not.toHaveBeenCalledWith('audio_open_catalog_source', expect.anything())
   })
 
-  it('shows cached reports for other devices on a recording without putting them in the queue', async () => {
+  it('keeps cached device reports out of track rows and the queue', async () => {
     const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
     const reports = [
       { device_id: android.id, state: 'available', updated_at: '2026-12-03T00:00:00Z' },
@@ -321,13 +321,9 @@ describe('catalog and playback', () => {
     })
     await signIn()
     await openCatalogSearch()
-    await vi.waitFor(() => expect(mount.querySelector('main details summary')?.textContent).toContain('File reports from other devices'))
-    const details = mount.querySelector<HTMLDetailsElement>('main details')!
-    expect(details.open).toBe(false)
-    expect(details.textContent).toContain(android.id)
-    expect(details.textContent).toContain('File available')
-    expect(details.textContent).toContain('File removed')
-    expect(Array.from(details.querySelectorAll('time'), (time) => time.dateTime)).toEqual(reports.map((report) => report.updated_at))
+    await vi.waitFor(() => expect(mount.querySelector('main [data-track-row]')?.textContent).toContain('Moonlit Signal'))
+    expect(mount.querySelector('main [data-track-row] details')).toBeNull()
+    for (const report of reports) expect(mount.querySelector('main')?.textContent).not.toContain(report.device_id)
     await openTrackMenu('Moonlit Signal')
     mount.querySelector<HTMLButtonElement>('[aria-label="Add Moonlit Signal to queue"]')!.click()
     await nextTick()
