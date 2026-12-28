@@ -15,6 +15,8 @@ for (const variant of [
       const file = { recording_id: id, asset_id: 'verified-asset', title: 'Recovery fixture', artist: 'Fixture Artist', size_bytes: 4096, duration_ms: 1000 }
       const old = { recording_id: id, operation_id: 'storage:obsolete', title: file.title, phase: 'retry', error: 'EXTERNAL_SOURCE_MISSING', source_key: 'storage' }
       const manual = { ...old, operation_id: 'local-file:independent', title: 'Independent manual fixture', error: 'DOWNLOAD_IDENTITY_MISMATCH', source_key: 'local-file' }
+      const original = { operation_id: 'external:original', discovery_id: 'fixture-track', title: 'Manual VK fixture', phase: 'retry', error: old.error }
+      const vk = { ...original, operation_id: 'local-file:vk', source_key: 'local-file:vk', error: 'VK_TRACK_MISSING' }
       let failed = true
       Reflect.set(window, '__TAURI_INTERNALS__', {
         async invoke(command: string, args?: Record<string, unknown>) {
@@ -22,7 +24,7 @@ for (const variant of [
           if (command === 'auth_connect') return { id: 'fixture-user', username: 'Listener', role: 'user', status: 'active', version: 1 }
           if (command === 'download_queue') {
             if (await Reflect.get(window, 'recoveryVerified')()) failed = false
-            return failed ? [old, manual] : [manual]
+            return failed ? [old, manual, original, vk] : [manual]
           }
           if (command === 'download_status') return failed ? { recording_id: id, phase: 'failed', bytes: 0, error: old.error } : null
           if (command === 'download_inventory_snapshot') {
@@ -53,6 +55,8 @@ for (const variant of [
     await expect(saved.getByText(variant.ready, { exact: true })).toHaveCount(0)
     await expect(queue.getByText(variant.mismatch, { exact: true })).toBeVisible()
     await expect(queue.getByText(variant.noSource, { exact: true })).toBeVisible()
+    await expect(queue.getByText('Manual VK fixture', { exact: true })).toHaveCount(1)
+    await expect(queue.getByText(/Crawlora/)).toBeVisible()
     await page.screenshot({ path: info.outputPath('before-reconcile.png') })
 
     verified = true

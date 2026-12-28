@@ -390,7 +390,7 @@ it('queues an explicit VK source on the failed-download page without starting pr
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'download_list') return []
     if (command === 'download_queue') return accepted
-      ? [{ ...failed, operation_id: 'local-file:vk-task', phase: 'queued', error: null, source_key: 'local-file:vk' }]
+      ? [failed, { ...failed, operation_id: 'local-file:vk-task', source_key: 'local-file:vk' }]
       : [failed]
     if (command === 'download_import_file') return importFile()
     return fallback(command, args)
@@ -413,6 +413,9 @@ it('queues an explicit VK source on the failed-download page without starting pr
     request: { recording_id: 'failed-recording', discovery_id: null, title: 'Missing source', artist: null, album: null, duration_ms: 254000 },
   })
   expect(mount.querySelector('#downloads-panel')?.textContent).toContain('VK Music')
+  const queue = mount.querySelector('#download-queue-list')!
+  await vi.waitFor(() => expect(queue.textContent).toContain('VK Music link'))
+  expect(queue.querySelectorAll('li')).toHaveLength(1)
   expect(invoke).not.toHaveBeenCalledWith('download_start', expect.anything())
   expect(invoke).not.toHaveBeenCalledWith('search_music', expect.anything())
 })

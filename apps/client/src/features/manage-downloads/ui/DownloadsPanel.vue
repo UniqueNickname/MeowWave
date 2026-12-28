@@ -46,16 +46,18 @@ function trackKeys(row: QueuedDownload) {
 const jobs = computed(() => {
   const files = queue.value.filter(row => row.source_key?.startsWith('local-file'))
   const fileKeys = new Set(files.filter(isPendingDownload).flatMap(trackKeys))
+  const failedVkKeys = new Set(files.filter(row => row.source_key === 'local-file:vk' && row.phase === 'retry').flatMap(trackKeys))
+  const replacedFailure = (row: QueuedDownload) => row.phase === 'retry' && trackKeys(row).some(key => failedVkKeys.has(key))
   const nativePendingKeys = new Set(queue.value.filter(isPendingDownload).flatMap(trackKeys))
   const queuedKeys = new Set(queue.value.flatMap(row => trackKeys(row).map(key => JSON.stringify([key, row.source_key]))))
   const album = (props.albumQueue ?? []).filter(row => {
     const keys = trackKeys(row)
-    return !keys.some(key => fileKeys.has(key) || nativePendingKeys.has(key)) && (row.phase !== 'syncing'
+    return !replacedFailure(row) && !keys.some(key => fileKeys.has(key) || nativePendingKeys.has(key)) && (row.phase !== 'syncing'
       || !keys.some(key => queuedKeys.has(JSON.stringify([key, row.source_key]))))
   })
   const suppressed = new Set([...fileKeys, ...album.flatMap(trackKeys)])
   return [...files, ...album, ...queue.value.filter(row => !row.source_key?.startsWith('local-file')
-    && !trackKeys(row).some(key => suppressed.has(key)))]
+    && !replacedFailure(row) && !trackKeys(row).some(key => suppressed.has(key)))]
 })
 const history = useDownloadHistory(() => props.historyProfile)
 const visibleItems = computed(() => history.visibleSaved(items.value))
@@ -273,7 +275,8 @@ const activeSummary = computed(() => {
 })
 const nextRetry = computed(() => pending.value.find(row => row.phase === 'retry'))
 const canRetry = computed(() => !!nextRetry.value || visibleStatus.value?.phase === 'failed')
-function reason(code: string) {
+function reason(code: string, sourceKey?: string | null) {
+  if (code === 'EXTERNAL_SOURCE_MISSING' && sourceKey === 'local-file:vk') return t('vkLinkUnavailable')
   return reasons[code] ? t(reasons[code]) : t('downloadErrorCode', { code })
 }
 onScopeDispose(() => { disposed = true })
@@ -371,7 +374,7 @@ onScopeDispose(() => { disposed = true })
             >
               <span v-if="item.progress_bytes && item.progress_bytes > 0">{{ t('downloadBytes', { size: size(item.progress_bytes) }) }}</span>
               <template v-if="item.error" #feedback>
-                <span :class="$style.problem" :title="item.error">{{ reason(item.error) }}</span>
+                <span :class="$style.problem" :title="item.error">{{ reason(item.error, item.source_key) }}</span>
               </template>
               <template #actions>
                 <UiIconButton v-if="item.phase === 'retry'" compact :label="t('downloadRetry')" :disabled="cancelingAll || Boolean(retrying)" @click="retry(item)">
