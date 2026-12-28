@@ -134,6 +134,26 @@ async fn lookup(database: &SqlitePool, key: &Key) -> Option<(DiscoveryResult, i6
     Some((serde_json::from_str(&payload).ok()?, refresh_at))
 }
 
+/// Read only the exact card in the current policy-scoped snapshot. A thumbnail
+/// request must never launch a discography refresh or import the album.
+pub(in crate::catalog) async fn album_cover(
+    catalog: &Catalog,
+    artist: Uuid,
+    album: &str,
+) -> Result<Option<String>, MetadataError> {
+    let Some(key) = key(catalog, &artist.to_string()).await? else {
+        return Ok(None);
+    };
+    let Some((view, _)) = lookup(&catalog.database, &key).await else {
+        return Ok(None);
+    };
+    Ok(view
+        .albums
+        .into_iter()
+        .find(|row| row.id == album)
+        .and_then(|row| row.artwork))
+}
+
 async fn persist(
     database: &SqlitePool,
     key: &Key,

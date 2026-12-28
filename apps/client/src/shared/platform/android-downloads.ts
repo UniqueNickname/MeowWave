@@ -38,6 +38,7 @@ export interface AndroidUpgrade {
 
 export interface AndroidDownloadRow {
   recording_id: string
+  release_id?: string | null
   title: string
   artist: string
   state: 'queued' | 'downloading' | 'waiting_storage' | 'waiting_wifi' | 'retry' | 'ready' | 'failed' | 'canceled' | 'paused' | 'removing' | 'removing_auto'
@@ -64,7 +65,7 @@ export type AndroidDownloadControl =
   | { action: 'read', offset: number, limit: number }
   | { action: 'enqueue' | 'retry' | 'upgrade', recording_id: string, allow_metered: boolean }
   | { action: 'enqueue_playlist', playlist_id: string, allow_metered: boolean }
-  | { action: 'enqueue_release', release_id: string, allow_metered: boolean }
+  | { action: 'enqueue_release', release_id: string, recording_ids?: string[], allow_metered: boolean }
   | { action: 'cancel' | 'remove' | 'cancel_upgrade', recording_id: string }
   | ({ action: 'configure' } & AndroidDownloadSettings)
   | ({ action: 'configure_sources' } & AndroidAudioSourceSettings)

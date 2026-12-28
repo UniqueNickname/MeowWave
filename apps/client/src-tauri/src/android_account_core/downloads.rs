@@ -23,6 +23,8 @@ pub(crate) enum DownloadControl {
     },
     EnqueueRelease {
         release_id: Uuid,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        recording_ids: Option<Vec<Uuid>>,
         allow_metered: bool,
     },
     Cancel {
@@ -58,6 +60,20 @@ pub(crate) enum DownloadControl {
 
 impl DownloadControl {
     pub(crate) fn validate(&self) -> Result<()> {
+        if let Self::EnqueueRelease {
+            release_id,
+            recording_ids: Some(ids),
+            ..
+        } = self
+        {
+            if release_id.is_nil()
+                || ids.is_empty()
+                || ids.len() > 1000
+                || ids.iter().any(Uuid::is_nil)
+            {
+                return Err(AccountError("VALIDATION_FAILED"));
+            }
+        }
         if let Self::ConfigureSources { order, enabled, .. } = self {
             AudioSource::validate(order)?;
             AudioSource::validate(enabled)?;

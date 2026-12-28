@@ -54,6 +54,8 @@ pub(super) enum QueueSource {
     },
     Release {
         release_id: Uuid,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        recording_ids: Option<Vec<Uuid>>,
     },
     Artist {
         artist_id: Uuid,
@@ -101,6 +103,16 @@ pub(super) async fn android_playback_queue(
     shuffle: bool,
     start_recording_id: Option<Uuid>,
 ) -> Result<Value> {
+    if let QueueSource::Release {
+        recording_ids: Some(ids),
+        release_id,
+    } = &source
+    {
+        if ids.is_empty() || ids.len() > 1000 || release_id.is_nil() || ids.iter().any(Uuid::is_nil)
+        {
+            return Err("VALIDATION_FAILED".into());
+        }
+    }
     if let QueueSource::Personal {
         recording_ids,
         collection_id,

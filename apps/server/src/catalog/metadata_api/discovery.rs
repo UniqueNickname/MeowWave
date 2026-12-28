@@ -6,7 +6,7 @@ use meowwave_native_music::provider_registry::central::SourceId;
 use tokio::time::timeout;
 
 mod artist_groups;
-pub(super) mod artist_page_cache;
+pub(in crate::catalog) mod artist_page_cache;
 mod group_page;
 pub(super) mod import_artist;
 mod release_presentation;

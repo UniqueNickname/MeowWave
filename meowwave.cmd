@@ -40,18 +40,14 @@ goto finish
 
 :build
 cargo build --locked -p meowwave-server --bin meowwave-server || goto failed
-cd apps\client || goto failed
-call npm.cmd ci || goto failed
-call npm.cmd run tauri -- build --debug --no-bundle -- --locked
-goto finish
+set "client_mode=debug"
+goto client_build
 
 rem Client-only builds intentionally bypass :load_env and all server/Storage labels.
 :build_exe
 if not defined RUSTUP_TOOLCHAIN set "RUSTUP_TOOLCHAIN=1.100.1"
-cd apps\client || goto failed
-call npm.cmd ci || goto failed
-call npm.cmd run tauri -- build --no-bundle -- --locked
-goto finish
+set "client_mode=exe"
+goto client_build
 
 :build_apk
 if not "%~2"=="" if /i not "%~2"=="release" (
@@ -75,16 +71,45 @@ if not exist "%NDK_HOME%\" (
     goto failed
 )
 if not defined RUSTUP_TOOLCHAIN set "RUSTUP_TOOLCHAIN=1.100.1"
+set "client_mode=apk"
+if /i "%~2"=="release" set "client_mode=apk_release"
+goto client_build
+
+:client_build
 cd apps\client || goto failed
-call npm.cmd ci || goto failed
-call cargo metadata --locked --format-version 1 --manifest-path src-tauri/Cargo.toml >nul || goto failed
-if /i "%~2"=="release" goto build_apk_release
+rem npm ci removes node_modules. Keep the handle open until Tauri exits.
+set "client_started="
+call :client_locked 9>>".meowwave-build.tmp"
+if defined client_started goto finish
+echo Cannot lock apps\client. Wait for the other build to finish and retry. 1>&2
+goto failed
+
+:client_locked
+set "client_started=1"
+call npm.cmd ci --include=dev || exit /b 1
+if "%client_mode%"=="exe" goto client_exe
+if "%client_mode%"=="debug" goto client_debug
+if "%client_mode%"=="package" goto client_package
+call cargo metadata --locked --format-version 1 --manifest-path src-tauri/Cargo.toml >nul || exit /b 1
+if "%client_mode%"=="apk_release" goto build_apk_release
 call npm.cmd run tauri -- android build --ci --debug --apk --target aarch64 --split-per-abi
-goto finish
+exit /b %ERRORLEVEL%
 
 :build_apk_release
 call npm.cmd run tauri -- android build --ci --apk --target aarch64 --split-per-abi
-goto finish
+exit /b %ERRORLEVEL%
+
+:client_exe
+call npm.cmd run tauri -- build --no-bundle -- --locked
+exit /b %ERRORLEVEL%
+
+:client_debug
+call npm.cmd run tauri -- build --debug --no-bundle -- --locked
+exit /b %ERRORLEVEL%
+
+:client_package
+call npm.cmd run tauri -- build -- --locked
+exit /b %ERRORLEVEL%
 
 :local_apk_trust
 set "local_apk_trust_dir=%LOCALAPPDATA%\MeowWave\deploy\m51-debug"
@@ -105,10 +130,8 @@ echo Restore the AndroidManifest.xml and res directory from your saved deploymen
 exit /b 1
 
 :package
-cd apps\client || goto failed
-call npm.cmd ci || goto failed
-call npm.cmd run tauri -- build -- --locked
-goto finish
+set "client_mode=package"
+goto client_build
 
 :server
 call :database || goto failed

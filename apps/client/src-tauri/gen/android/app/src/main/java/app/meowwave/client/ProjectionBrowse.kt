@@ -136,9 +136,15 @@ internal object ProjectionBrowse {
         else -> error("invalid browse action")
     }
 
+    fun recordingReleaseId(db: SQLiteDatabase, id: String): String? {
+        val track = ProjectionReader.recording(db, id).optJSONObject("recording") ?: PersonalCache.recording(db, id)
+        val release = track?.optJSONObject("metadata")?.optString("release_id") ?: return null
+        return runCatching { canonicalUuid(release) }.getOrNull()
+    }
+
     fun coverRelease(db: SQLiteDatabase, kind: String, id: String): String? = when(kind) {
         "release" -> id
-        "recording" -> ProjectionReader.recording(db,id).optJSONObject("recording")?.optJSONObject("metadata")?.optString("release_id")?.takeIf { it.isNotBlank() }
+        "recording" -> recordingReleaseId(db, id)
         else -> null
     }
 

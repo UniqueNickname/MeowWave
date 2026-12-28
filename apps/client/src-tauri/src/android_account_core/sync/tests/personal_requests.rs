@@ -1,6 +1,53 @@
 use super::*;
 
 #[test]
+fn android_album_artwork_resolves_the_catalog_id_without_importing() {
+    let io = StoreTest::new();
+    io.login(Uuid::new_v4(), Uuid::new_v4());
+    let id = Uuid::new_v4();
+    let artist_id = Uuid::new_v4();
+    io.auth.reply(200, json!({"id": id}));
+    io.auth
+        .reply(200, json!({"artwork":"data:image/jpeg;base64,abc"}));
+    let core = AccountCore(&io);
+    let response = core
+        .browse(browse::Browse::AlbumArtwork {
+            artist_id,
+            id: "12".into(),
+        })
+        .unwrap();
+    assert_eq!(response["artwork"], "data:image/jpeg;base64,abc");
+    assert_eq!(io.actions.borrow().last().unwrap(), "remember_artwork");
+    assert_eq!(io.args.borrow()["id"], id.to_string());
+    assert!(io.calls.borrow()[0]
+        .0
+        .ends_with("/v1/catalog/artwork-target/release/12"));
+    assert!(io.calls.borrow()[1]
+        .0
+        .ends_with(&format!("/v1/catalog/releases/{id}/artwork")));
+    assert!(core
+        .browse(browse::Browse::AlbumArtwork {
+            artist_id,
+            id: "../invalid".into()
+        })
+        .is_err());
+    assert_eq!(io.calls.borrow().len(), 2);
+    io.auth.reply(200, json!({"id":null}));
+    io.auth.reply(200, json!({"artwork":"thumbnail"}));
+    let image = core
+        .browse(browse::Browse::AlbumArtwork {
+            artist_id,
+            id: "15".into(),
+        })
+        .unwrap();
+    assert_eq!(image["artwork"], "thumbnail");
+    assert!(io.calls.borrow()[3].0.ends_with(&format!(
+        "/v1/catalog/artists/{artist_id}/albums/15/artwork"
+    )));
+    assert!(io.pending.borrow().is_empty());
+}
+
+#[test]
 fn android_personal_radio_is_fixed_and_cached_reads_do_not_contact_server() {
     let io = StoreTest::new();
     io.login(Uuid::new_v4(), Uuid::new_v4());
