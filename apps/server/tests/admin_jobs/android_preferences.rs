@@ -152,6 +152,46 @@ async fn android_request_keeps_first_job_preferences_and_is_scoped() {
     let rules = live_policy["rules"].as_array().unwrap();
     assert!(!rules.is_empty());
     assert!(rules.iter().all(|rule| rule["operation"] == "download"));
+
+    let job: String = sqlx::query_scalar("SELECT id FROM storage_jobs WHERE recording_id=?")
+        .bind(track.to_string())
+        .fetch_one(&database)
+        .await
+        .unwrap();
+    let (status, _) = call_key(
+        &router,
+        Method::POST,
+        "/v1/admin/storage/jobs/cancel",
+        Some(&owner),
+        Some(Uuid::new_v4()),
+        Some(&json!({"job_id":job})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    for (operation, expected) in [
+        (independent["operation_id"].clone(), 0),
+        (json!(Uuid::new_v4()), 1),
+    ] {
+        let (status, _) = call_key(
+            &router,
+            Method::POST,
+            &path,
+            Some(&second),
+            None,
+            Some(&json!({"operation_id":operation,"source_preferences":["youtube"]})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let queued: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM storage_jobs WHERE recording_id=? AND status='queued'
+             AND source_preferences='[\"youtube\"]'",
+        )
+        .bind(track.to_string())
+        .fetch_one(&database)
+        .await
+        .unwrap();
+        assert_eq!(queued, expected);
+    }
 }
 
 #[tokio::test]

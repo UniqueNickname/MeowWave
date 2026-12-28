@@ -88,12 +88,25 @@ pub(super) async fn request_preferred(
             .await?
             .rows_affected()
     };
+    // Sync and Android deduplicate operation IDs before admission. Only a fresh
+    // download request supersedes cancellation, never background fill or import.
+    let resumed = if liked_generation.is_none() && priority == super::PRIORITY_MANUAL_DOWNLOAD {
+        sqlx::query(
+            "UPDATE storage_jobs SET error_code=NULL
+             WHERE recording_id=? AND kind IN ('resolve','audio') AND quality_profile<>'playback'
+               AND status='cancelled' AND error_code='OWNER_CANCELLED'",
+        )
+        .bind(&canonical)
+        .execute(&mut *db)
+        .await?
+        .rows_affected()
+    } else {
+        0
+    };
     if changed != 0 || liked_generation.is_none() {
         if liked_generation.is_none() {
             supersede_unserviceable(db, &canonical, source_preferences).await?;
         }
-        // A deliberate manual request can retry a failed job, but still
-        // respects owner cancellation, pending deletions and ready copies.
         plan::enqueue_audio(
             db,
             now,
@@ -105,7 +118,7 @@ pub(super) async fn request_preferred(
         )
         .await?;
     }
-    Ok(changed != 0)
+    Ok(changed != 0 || resumed != 0)
 }
 
 /// An unleased job with no globally permitted provider cannot veto another

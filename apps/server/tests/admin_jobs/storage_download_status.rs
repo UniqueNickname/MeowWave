@@ -1,6 +1,53 @@
 use super::*;
 
 #[tokio::test]
+async fn a_new_download_from_another_user_resumes_cancelled_audio() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let owner = owner_token(&router).await;
+    let recording = Uuid::new_v4().to_string();
+    queue_audio_job(&database, "paused", &recording, "youtube").await;
+    create_user(&router, &owner, "OtherListener").await;
+    let user = login(&router, "OtherListener", "a replacement synthetic password").await;
+    let other = user["access_token"].as_str().unwrap();
+    let first = Uuid::new_v4();
+    for (token, op, seq, expected) in [
+        (owner.as_str(), first, 1, "queued"),
+        (owner.as_str(), first, 1, "cancelled"),
+        (other, Uuid::new_v4(), 1, "queued"),
+    ] {
+        let (status, _) = call_key(
+            &router,
+            Method::POST,
+            "/v1/sync/push",
+            Some(token),
+            None,
+            Some(
+                &json!({"operations":[{"local_seq":seq,"op_id":op,"kind":"storage_audio",
+                "entity_id":recording,"base_version":0,"payload":{"action":"explicit"}}]}),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let path = format!("/v1/storage/downloads/{first}");
+        let (_, reply) = call_key(&router, Method::GET, &path, Some(&owner), None, None).await;
+        assert_eq!(reply["job"]["status"], expected);
+        if op == first && expected == "queued" {
+            let (status, _) = call_key(
+                &router,
+                Method::POST,
+                "/v1/admin/storage/jobs/cancel",
+                Some(&owner),
+                Some(Uuid::new_v4()),
+                Some(&json!({"job_id":"paused"})),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK);
+        }
+    }
+}
+
+#[tokio::test]
 async fn explicit_download_status_is_scoped_to_its_durable_device_operation() {
     let directory = tempfile::tempdir().unwrap();
     let (database, router) = setup(directory.path()).await;

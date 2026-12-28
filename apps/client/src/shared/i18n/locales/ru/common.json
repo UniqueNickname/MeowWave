@@ -1314,7 +1314,7 @@
   "monochromeSessionShared": "Сессия Monochrome передана в Storage.",
   "musicProviderAuthenticationRequired": "Источник требует авторизации. Попробуйте другой источник или укажите ссылку.",
   "downloadBusy": "Другая загрузка ещё выполняется.",
-  "downloadOwnerCanceled": "Владелец отменил загрузку. Возобновить её можно в истории заданий Storage.",
+  "downloadOwnerCanceled": "Предыдущая загрузка отменена. Нажмите «Повторить», чтобы начать заново.",
   "downloadStorageCanceled": "Storage отменил задание. Повторите загрузку.",
   "downloadSourceSuperseded": "После смены источников прежнее задание отменено. Повторите загрузку.",
   "downloadIntentInactive": "Запрос на загрузку больше не активен. Повторите загрузку.",

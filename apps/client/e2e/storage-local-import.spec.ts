@@ -18,12 +18,14 @@ for (const variant of [
           if (name === 'storage_admin_overview') return {
             policy: { auto_fill_enabled: true, revision: 1, disk_budget_bytes: 100000000000, max_concurrent_jobs: 2 },
             nodes: { items: [] },
-            queue: { counts: { queued: 1, running: 0, retry: 1, failed: 2, completed: 0, cancelled: 0 },
+            queue: { counts: { queued: 1, running: 0, retry: 1, failed: 2, completed: 1, cancelled: 1 },
               items: [{ ...pending, id: 'local', title: '9Lana — BALALAIKA Acoustic Version', local_import: true },
                 { ...pending, id: 'external', title: 'Other artist — Song', status: 'failed', attempt: 6, error_code: 'SOURCE_UNAVAILABLE',
                   diagnostics: { local_state: 'client_deferred', local_reason: 'network_connect', known_sources: ['flacora', 'youtube'],
                     source_attempts: [{ provider: 'youtube', outcome: 'timeout', elapsed_ms: 80 }] } },
                 { ...pending, id: 'parked', title: 'Waiting fixture', kind: 'audio', status: 'retry', error_code: 'WAITING_FOR_SOURCE' },
+                { ...pending, id: 'done', title: 'Completed fixture', status: 'completed' },
+                { ...pending, id: 'paused', title: 'Cancelled fixture', status: 'cancelled', error_code: 'OWNER_CANCELLED' },
                 { ...pending, id: 'cover', title: 'Album cover', recording_id: null, release_id: 'release', kind: 'artwork', status: 'failed', error_code: 'SOURCE_UNAVAILABLE' }],
               batches: [], inventory: [], deletion_candidates: [] },
           }
@@ -44,6 +46,8 @@ for (const variant of [
     const history = page.getByRole('button', { name: variant.history, exact: true })
     await expect(history).toBeVisible()
     await history.click()
+    await expect(page.getByText('Completed fixture', { exact: true })).toBeVisible()
+    await expect(page.getByText('Cancelled fixture', { exact: true })).toBeVisible()
     const local = page.getByRole('listitem').filter({ hasText: '9Lana — BALALAIKA Acoustic Version' })
     const external = page.getByRole('listitem').filter({ hasText: 'Other artist — Song' })
     await expect(local.getByText(variant.label, { exact: false })).toBeVisible()

@@ -1314,7 +1314,7 @@
   "monochromeSessionShared": "Monochrome session shared with Storage.",
   "musicProviderAuthenticationRequired": "The provider requires authentication. Try another source or select a link.",
   "downloadBusy": "Another download is still running.",
-  "downloadOwnerCanceled": "The owner canceled this download. Resume it from the Storage job history.",
+  "downloadOwnerCanceled": "The previous download was canceled. Select Retry to start again.",
   "downloadStorageCanceled": "Storage canceled the job. Retry the download.",
   "downloadSourceSuperseded": "The previous job was canceled after a source change. Retry the download.",
   "downloadIntentInactive": "The download request is no longer active. Retry the download.",
