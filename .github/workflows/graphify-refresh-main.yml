@@ -26,7 +26,7 @@ jobs:
       - name: Install pinned Graphify
         run: |
           python3 -m venv "$RUNNER_TEMP/graphify"
-          "$RUNNER_TEMP/graphify/bin/python" -m pip install graphifyy==0.9.128
+          "$RUNNER_TEMP/graphify/bin/python" -m pip install 'graphifyy[sql]==0.9.128'
           echo "$RUNNER_TEMP/graphify/bin" >> "$GITHUB_PATH"
       - name: Refresh and publish tracked graph artifacts
         env:
