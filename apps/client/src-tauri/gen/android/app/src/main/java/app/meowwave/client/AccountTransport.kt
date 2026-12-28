@@ -4,7 +4,6 @@ import app.tauri.plugin.JSObject
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.net.URI
-import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLException
 
 internal fun readBounded(input: InputStream, limit: Int): ByteArray {
@@ -30,10 +29,9 @@ internal object AccountTransport {
         // Rust validates all IPv4/IPv6 loopback and unspecified forms too.
         val method = args.getString("method")
         require(method in setOf("GET", "POST", "DELETE"))
-        val connection = uri.toURL().openConnection() as HttpsURLConnection
+        val connection = LanDiscovery.open(uri)
         try {
-            // Platform hostname verification and trust store, never a custom trust
-            // manager. A redirect cannot forward a password or bearer token.
+            // A redirect cannot forward a password or bearer token.
             connection.instanceFollowRedirects = false
             connection.useCaches = false
             val artwork = CatalogArtworkTransport.accepts(method,uri)

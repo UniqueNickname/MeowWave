@@ -122,7 +122,7 @@ internal class StorageAudioRead(
 internal object StorageAudioTransport {
     fun open(grant: StorageAudioGrant, range: AudioRange): StorageAudioRead {
         require(range.length > 0)
-        val connection = grant.url.toURL().openConnection(Proxy.NO_PROXY) as HttpsURLConnection
+        val connection = LanDiscovery.open(grant.url, Proxy.NO_PROXY)
         try {
             connection.instanceFollowRedirects = false
             connection.useCaches = false
