@@ -127,12 +127,33 @@ async fn discography_snapshot_is_canonical_authenticated_and_policy_scoped() {
         khinsider: None,
         artwork: None,
     });
-    let app = recording_routes().with_state(catalog);
+    let app = recording_routes().with_state(catalog.clone());
     let (status, cold) = get_artist(&app, "123", Some(&token)).await;
     assert_eq!(status, StatusCode::OK, "{cold}");
     assert_eq!(cold["artists"][0]["id"], id);
     assert_eq!(cold["albums"][0]["title"], "Fixture release");
     assert!(cold["albums"][0]["artwork"].is_string());
+    let artist = Uuid::parse_str(&id).unwrap();
+    let cover = discovery::artist_page_cache::album_cover(&catalog, artist, "456")
+        .await
+        .unwrap();
+    assert_eq!(cover.as_deref(), cold["albums"][0]["artwork"].as_str());
+    for (auth, expected) in [
+        (None, StatusCode::UNAUTHORIZED),
+        (Some(&listener_token), StatusCode::NO_CONTENT),
+    ] {
+        let mut req = Request::get(format!("/v1/catalog/artists/{artist}/albums/999/artwork"))
+            .extension(ConnectInfo("127.0.0.1:1234".parse::<SocketAddr>().unwrap()));
+        if let Some(token) = auth {
+            req = req.header(header::AUTHORIZATION, format!("Bearer {token}"));
+        }
+        let reply = app
+            .clone()
+            .oneshot(req.body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(reply.status(), expected);
+    }
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     let stored: (String, String) = sqlx::query_as(
         "SELECT context, payload FROM artist_discography_snapshots WHERE artist_id=?",

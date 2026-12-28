@@ -7,7 +7,7 @@ import { useI18n } from 'vue-i18n'
 import { UiIconButton } from '../../../shared/ui'
 import { readyTrackFormats } from '../model/androidTrackPresentation'
 import AndroidMobileCover from './AndroidMobileCover.vue'
-const props = defineProps<{ rows: AndroidTrack[], busy: boolean, currentRecordingId?: string, downloadRows?: AndroidDownloadRow[], likedIds?: ReadonlySet<string> }>()
+const props = defineProps<{ rows: AndroidTrack[], releaseId?: string, busy: boolean, currentRecordingId?: string, downloadRows?: AndroidDownloadRow[], likedIds?: ReadonlySet<string> }>()
 defineEmits<{ play: [track: AndroidTrack], actions: [track: AndroidTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const ready = computed(() => readyTrackFormats(props.downloadRows))
@@ -22,7 +22,7 @@ function time(ms?: number) {
   <div :class="$style.list">
     <article v-for="row in rows" :key="`${row.id}:${row.disc ?? 0}:${row.position ?? 0}`" :class="[$style.row, { [$style.current]: row.id === currentRecordingId }]">
       <button type="button" :class="$style.track" :disabled="busy" @click="$emit('play',row)">
-        <span :class="$style.cover"><AndroidMobileCover :id="row.id" kind="recording" /></span>
+        <span :class="$style.cover"><AndroidMobileCover :id="row.providerId ? undefined : row.id" :release-id="releaseId ?? row.metadata?.release_id" kind="recording" /></span>
         <span :class="$style.text"><strong>{{ row.title }}</strong><span>{{ row.artists?.map(artist => artist.name).join(', ') }}</span></span>
       </button>
       <span v-if="ready.get(row.id)" :class="$style.format">{{ ready.get(row.id) }}</span>

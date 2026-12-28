@@ -29,6 +29,7 @@ use crate::{
 pub(crate) struct DownloadService {
     active: Mutex<Option<Arc<Job>>>,
     maintenance: tokio::sync::Mutex<()>,
+    recovery_retry: Mutex<std::collections::HashMap<std::path::PathBuf, std::time::Instant>>,
 }
 
 struct Job {

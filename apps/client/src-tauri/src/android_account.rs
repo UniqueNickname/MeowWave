@@ -450,7 +450,22 @@ pub(super) async fn android_browse(
     state: State<'_, AndroidAccount>,
     browse: crate::android_account_core::sync::Browse,
 ) -> Result<Value> {
-    state.run(move |io| AccountCore(io).browse(browse)).await
+    use crate::android_account_core::sync::Browse;
+    state
+        .run(move |io| {
+            let artwork = matches!(browse, Browse::Artwork { .. } | Browse::AlbumArtwork { .. });
+            if artwork {
+                io.1.store(0, Ordering::Relaxed);
+            }
+            match AccountCore(io).browse(browse) {
+                Err(AccountError("RATE_LIMIT_EXCEEDED")) if artwork => {
+                    let seconds = io.1.swap(0, Ordering::Relaxed).clamp(1, 3600);
+                    Ok(json!({"artwork":null,"retry_after":seconds}))
+                }
+                result => result,
+            }
+        })
+        .await
 }
 
 #[tauri::command]

@@ -261,7 +261,7 @@ impl LocalAudioProfile<'_> {
             .and_then(|value| value.to_str())
             .ok_or(AudioError::AudioFormatUnsupported)?
             .to_owned();
-        let mut relative = layout::relative_path(metadata, &title, &extension, None);
+        let mut relative = layout::relative_path(&directory, metadata, &title, &extension, None);
         let candidate = asset_path(&directory, &extension, &relative)?;
         let registered: bool = sqlx::query_scalar(
             "SELECT EXISTS(SELECT 1 FROM managed_audio WHERE relative_path=? COLLATE NOCASE AND recording_id<>?)",
@@ -272,7 +272,8 @@ impl LocalAudioProfile<'_> {
         .await
         .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
         if registered || layout::occupied(&candidate)? {
-            relative = layout::relative_path(metadata, &title, &extension, Some(asset_id));
+            relative =
+                layout::relative_path(&directory, metadata, &title, &extension, Some(asset_id));
         }
         let destination = asset_path(&directory, &extension, &relative)?;
         let input_path = source.to_owned();

@@ -33,7 +33,7 @@ export type AndroidPlaybackSource =
   | { source: 'liked' }
   | { source: 'downloaded' }
   | { source: 'playlist', playlist_id: string }
-  | { source: 'release', release_id: string }
+  | { source: 'release', release_id: string, recording_ids?: string[] }
   | { source: 'artist', artist_id: string }
   | { source: 'personal', recording_ids: string[], collection_id: string, context_kind: 'radio' | 'mix' | 'weekly' | 'thematic' | 'acoustic' | 'discovery' | 'forgotten' }
 
