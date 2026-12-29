@@ -1,4 +1,9 @@
-ORDER BY CASE WHEN a.codec IN ('flac','alac') OR a.codec LIKE 'pcm_%' THEN 1 ELSE 0 END DESC,
+-- Promote the format, retaining normal quality ordering among all ready FLACs.
+ORDER BY CASE WHEN a.container='flac' THEN
+             max(CASE WHEN json_valid(a.provenance) THEN coalesce(json_extract(a.provenance,'$.local_file'),0)
+                      ELSE 0 END) OVER (PARTITION BY a.container)
+             ELSE 0 END DESC,
+         CASE WHEN a.codec IN ('flac','alac') OR a.codec LIKE 'pcm_%' THEN 1 ELSE 0 END DESC,
          CASE WHEN a.codec IN ('flac','alac') OR a.codec LIKE 'pcm_%' THEN a.sample_rate ELSE 0 END DESC,
          CASE WHEN (a.codec IN ('flac','alac') OR a.codec LIKE 'pcm_%') AND json_valid(a.provenance)
               THEN coalesce(json_extract(a.provenance,'$.measured_audio.bit_depth'),0) ELSE 0 END DESC,

@@ -91,17 +91,34 @@ impl LocalAudioProfile<'_> {
         recording: Uuid,
         copies: u64,
     ) -> Result<u64, AudioError> {
+        self.capacity(recording, copies, false).await
+    }
+
+    pub(crate) async fn replacement_capacity(
+        &mut self,
+        recording: Uuid,
+    ) -> Result<u64, AudioError> {
+        self.capacity(recording, 2, true).await
+    }
+
+    async fn capacity(
+        &mut self,
+        recording: Uuid,
+        copies: u64,
+        replacement: bool,
+    ) -> Result<u64, AudioError> {
         let policy: Option<(i64, i64, i64)> = sqlx::query_as(
             "SELECT max_managed_bytes, reserve_free_bytes,
-                    (SELECT coalesce(sum(size_bytes), 0) FROM (SELECT max(size_bytes) AS size_bytes FROM managed_audio GROUP BY sha256))
+                    (SELECT coalesce(sum(size_bytes), 0) FROM (SELECT max(size_bytes) AS size_bytes FROM managed_audio WHERE NOT (?3 AND recording_id=?2) GROUP BY sha256))
              FROM auto_download_policy WHERE device_id = ?1
-             AND ((enabled = 1 AND EXISTS (SELECT 1 FROM auto_download_likes WHERE recording_id = ?2))
+             AND (?3 OR (enabled = 1 AND EXISTS (SELECT 1 FROM auto_download_likes WHERE recording_id = ?2))
                   OR EXISTS (SELECT 1 FROM playlist_download_tracks WHERE device_id = ?1 AND recording_id = ?2))
              AND NOT EXISTS (SELECT 1 FROM auto_download_intents
                 WHERE device_id = ?1 AND recording_id = ?2 AND suppressed = 1)",
         )
         .bind(self.device.to_string())
         .bind(recording.to_string())
+        .bind(replacement)
         .fetch_optional(&mut self.database)
         .await
         .map_err(storage_error)?;

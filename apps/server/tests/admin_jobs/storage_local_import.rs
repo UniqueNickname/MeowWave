@@ -2,6 +2,20 @@ use super::*;
 
 #[tokio::test]
 async fn local_import_fences_external_work_and_accepts_only_original_digest() {
+    check_upgrade(false, ("flac", "flac", 44100)).await;
+}
+
+#[tokio::test]
+async fn imported_flac_supersedes_even_higher_rate_wav_for_another_device() {
+    check_upgrade(true, ("wav", "pcm_s16le", 192000)).await;
+}
+
+#[tokio::test]
+async fn imported_flac_does_not_displace_a_better_flac() {
+    check_upgrade(true, ("flac", "flac", 192000)).await;
+}
+
+async fn check_upgrade(imported: bool, (container, codec, rate): (&str, &str, i64)) {
     let directory = tempfile::tempdir().unwrap();
     let (database, router) = setup(directory.path()).await;
     let owner = owner_token(&router).await;
@@ -182,7 +196,7 @@ async fn local_import_fences_external_work_and_accepts_only_original_digest() {
     let (status,_) = call_key(&router,Method::POST,"/v1/storage/jobs/complete",Some(credential),None,
         Some(&json!({"lease":{"generation":1,"policy_revision":lease["policy_revision"],"job_id":lease["job_id"],"fence":lease["fence"]},
         "digest":digest,"size_bytes":3,"provenance":"configured authorized library; verified managed client copy",
-        "media":{"kind":"audio","source_id":null,"container":"flac","codec":"flac","bitrate":1000000,"sample_rate":44100,"duration_ms":1000}}))).await;
+        "media":{"kind":"audio","source_id":null,"container":container,"codec":codec,"bitrate":1000000,"sample_rate":rate,"duration_ms":1000}}))).await;
     assert_eq!(status, StatusCode::OK);
     let saved: String = sqlx::query_scalar("SELECT sha256 FROM audio_assets WHERE recording_id=?")
         .bind(&recording)
@@ -248,13 +262,17 @@ async fn local_import_fences_external_work_and_accepts_only_original_digest() {
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT);
-    let (status, lease) = call_key(
+    let (status, lease) = call_with_header(
         &router,
         Method::POST,
         "/v1/storage/jobs/fallback-claim",
         Some(credential),
         None,
         Some(&claim(upgraded.clone())),
+        imported.then_some((
+            meowwave_native_music::audio_provenance::LOCAL_FILE_HEADER,
+            "1",
+        )),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -267,13 +285,19 @@ async fn local_import_fences_external_work_and_accepts_only_original_digest() {
         &router,
         Method::POST,
         "/v1/storage/read-ticket",
-        Some(&owner),
+        Some(if imported { &other } else { &owner }),
         None,
         Some(&json!({"recording_id":recording})),
     )
     .await;
-    assert_eq!(after["grant"]["object_key"], upgraded);
-    assert_eq!(after["grant"]["measured_audio"]["bit_depth"], 24);
+    assert_eq!(after["grant"]["mime_type"], "audio/flac");
+    if container == "flac" && rate > 96000 {
+        assert_eq!(after["grant"]["object_key"], digest);
+    } else {
+        assert_eq!(after["grant"]["object_key"], upgraded);
+        assert_eq!(after["grant"]["local_file"], imported);
+        assert_eq!(after["grant"]["measured_audio"]["bit_depth"], 24);
+    }
     let ready: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM storage_objects WHERE status='ready' AND object_key IN (?,?)",
     )

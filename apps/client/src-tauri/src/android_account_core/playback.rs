@@ -27,6 +27,8 @@ struct TicketReply {
 
 #[derive(Deserialize)]
 struct RawGrant {
+    #[serde(default)]
+    local_file: bool,
     ticket: Zeroizing<String>,
     endpoint: String,
     object_key: String,
@@ -40,6 +42,7 @@ struct RawGrant {
 
 #[derive(Serialize)]
 pub(crate) struct StorageGrant {
+    local_file: bool,
     ticket: Zeroizing<String>,
     url: Url,
     object_key: String,
@@ -122,6 +125,7 @@ impl StorageGrant {
             .join(&format!("v1/objects/{}/{}", kind, raw.object_key))
             .map_err(|_| AccountError::UNEXPECTED)?;
         Ok(Self {
+            local_file: raw.local_file,
             ticket: raw.ticket,
             url,
             object_key: raw.object_key,

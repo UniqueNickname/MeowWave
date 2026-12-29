@@ -171,7 +171,7 @@ internal class DownloadFiles(private val context: Context, private val profile: 
     /** Stage candidate separately and hold the old object lease until the
      * verified strictly better replacement is published. A crash between
      * manifest and DB commit leaves both objects for recovery. */
-    fun publishUpgrade(old:JSONObject, candidate:JSONObject):Boolean {
+    fun publishUpgrade(old:JSONObject, candidate:JSONObject, imported:Boolean=false):Boolean {
         val oldFile=objectFile(old.getString("digest"))
         val candidateFile=objectFile(candidate.getString("digest"))
         val staging=part(candidate.getString("attempt"))
@@ -188,7 +188,10 @@ internal class DownloadFiles(private val context: Context, private val profile: 
             throw PlaybackFailure("DOWNLOAD_HASH_OR_FORMAT")
         val before=DownloadQuality.measure(oldFile) ?:return false
         val after=DownloadQuality.measure(current) ?:return false
-        if(!after.improves(before))return false
+        if(imported){
+            if(after.codec!="flac" || before.codec=="flac")return false
+            if(before.durationMs!=null && after.durationMs!=null && kotlin.math.abs(before.durationMs-after.durationMs)>5000)return false
+        }else if(!after.improves(before))return false
         PlaybackOwnership.whileOwned(profile){
             if(!AudioFileLeases.withoutLease(oldFile){
                 publish(candidate)

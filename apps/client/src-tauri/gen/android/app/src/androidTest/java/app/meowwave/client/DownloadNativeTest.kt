@@ -259,6 +259,27 @@ class DownloadNativeTest {
         assertTrue(mp3.improves(mp3.copy(bitrate=128000)))
     }
 
+    @Test fun importedFlacRefreshRequiresTheExactTargetAndKeepsReadyAudio(){
+        activate()
+        try{
+            val id=UUID.randomUUID().toString()
+            seed(id)
+            val original=wav(22050)
+            enqueue(id)
+            finish(prepare(checkNotNull(claim()),original),original)
+            val check=work(command("flac_check"))
+            assertEquals(id,check.getString("recording_id"))
+            assertEquals(sha(original),check.getString("baseline"))
+            work(check.put("action","flac_checked").put("target","a".repeat(64)))
+            val job=checkNotNull(claim())
+            val result=work(jobCommand("prepare",job).put("digest","b".repeat(64))
+                .put("mime","audio/flac").put("size",1000))
+            assertTrue(result.getBoolean("done"))
+            assertEquals("ready",row(id).getString("state"))
+            assertFalse(work(command("flac_check")).has("recording_id"))
+        }finally{cleanup()}
+    }
+
     @Test fun upgradeKeepsOldUntilVerifiedBetterAndNeverDowngrades(){
         activate()
         try{

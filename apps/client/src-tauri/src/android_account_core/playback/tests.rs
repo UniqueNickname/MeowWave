@@ -48,7 +48,9 @@ fn ticket_is_profile_scoped_and_only_points_to_storage_object() {
         Some(AccountError("AUTH_FORBIDDEN"))
     );
     verify_online(&io, p);
-    io.reply(200, response());
+    let mut imported = response();
+    imported["grant"]["local_file"] = json!(true);
+    io.reply(200, imported);
     let grant = core.storage_grant(p, Uuid::new_v4()).unwrap().unwrap();
     let rendered = serde_json::to_value(grant).unwrap();
     assert_eq!(
@@ -59,6 +61,7 @@ fn ticket_is_profile_scoped_and_only_points_to_storage_object() {
         )
     );
     assert!(rendered.get("access_token").is_none());
+    assert_eq!(rendered["local_file"], true);
     verify_online(&io, p);
     io.reply(200, json!({"grant":null}));
     assert!(core.storage_grant(p, Uuid::new_v4()).unwrap().is_none());

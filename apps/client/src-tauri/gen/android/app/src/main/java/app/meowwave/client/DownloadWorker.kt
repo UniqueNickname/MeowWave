@@ -65,6 +65,7 @@ internal class DownloadWorker(context: Context, params: WorkerParameters): Worke
             work(JSONObject().put("action","reconcile").put("metered",network.isActiveNetworkMetered))
             val deadline=SystemClock.elapsedRealtime()+45_000
             var worked=false
+            var checks=0
             repeat(16){
                 if(isStopped || PlaybackOwnership.current()!=profile)return Result.success()
                 if(SystemClock.elapsedRealtime()>=deadline){
@@ -74,6 +75,23 @@ internal class DownloadWorker(context: Context, params: WorkerParameters): Worke
                 val claim=work(JSONObject().put("action","claim").put("metered",network.isActiveNetworkMetered))
                 val job=claim.optJSONObject("job")
                 if(job==null){
+                    if(checks>=8){
+                        DownloadScheduler.kick(applicationContext,profile,true,15)
+                        return Result.success()
+                    }
+                    val check=work(JSONObject().put("action","flac_check"))
+                    if(check.has("recording_id")){
+                        val reply=request("storage_grant",JSONObject().put("recording_id",check.getString("recording_id")))
+                        val value=reply.optJSONObject("value")
+                        if(value!=null && value.optBoolean("local_file")){
+                            val asset=StorageAudioGrant.parse(value).asset
+                            if(asset.mime=="audio/flac")check.put("target",asset.digest)
+                        }
+                        work(check.put("action","flac_checked"))
+                        checks++
+                        worked=true
+                        return@repeat
+                    }
                     if(!network.isActiveNetworkMetered)runCatching{cacheArtwork(deadline)}
                     if(claim.optInt("pending")>0 && claim.optInt("waiting_wifi")==claim.optInt("pending")){
                         DownloadScheduler.waitForWifi(applicationContext,profile)

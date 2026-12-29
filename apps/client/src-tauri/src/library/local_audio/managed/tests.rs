@@ -40,13 +40,11 @@ fn detects_changed_and_empty_files() {
     assert!(digest(&path).is_err());
 }
 
-#[tokio::test]
-async fn publishes_new_download_quality_from_real_file_without_preseeded_metadata() {
+async fn audio_fixture() -> (tempfile::TempDir, crate::auth::AuthClient, PathBuf, PathBuf) {
     use crate::auth::{
         offline::tests::signed_grant, AuthClient, OfflineAccess, Role, Session, Status, User,
     };
     use base64::{engine::general_purpose::STANDARD, Engine};
-    use meowwave_native_music::audio_provenance::MeasuredAudio;
     use zeroize::Zeroizing;
 
     let directory = tempfile::tempdir().unwrap();
@@ -77,6 +75,124 @@ async fn publishes_new_download_quality_from_real_file_without_preseeded_metadat
     ));
     fs::write(&source, STANDARD.decode(fixture.trim()).unwrap()).unwrap();
 
+    let flac = directory.path().join("fixture.flac");
+    fs::write(
+        &flac,
+        STANDARD
+            .decode(
+                include_str!(concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/../../../packages/native-music/tests/fixtures/audio-quality/silence.flac.b64"
+                ))
+                .trim(),
+            )
+            .unwrap(),
+    )
+    .unwrap();
+    (directory, auth, source, flac)
+}
+
+#[tokio::test]
+async fn imported_flac_replaces_only_the_original_asset_and_sync_does_not_echo() {
+    use meowwave_native_music::audio_provenance::Delivery;
+    let (directory, auth, source, flac) = audio_fixture().await;
+    let mut profile = LocalAudioProfile::open(&auth, None).await.unwrap();
+    let metadata = layout::Metadata::default();
+    for shared in [false, true] {
+        let id = Uuid::new_v4();
+        let old = profile
+            .commit_managed(
+                id,
+                "Song".into(),
+                &source,
+                280,
+                &metadata,
+                CommitOrigin::default(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            profile.next_non_flac("").await.unwrap(),
+            Some((id.to_string(), old.asset_id.clone()))
+        );
+        let origin = || CommitOrigin {
+            upgrade: Some(QualityUpgrade::imported_flac(id, old.asset_id.clone())),
+            ..if shared {
+                CommitOrigin::new(
+                    AudioProvenance::new(Delivery::Storage, None).with_local_file(true, None),
+                )
+            } else {
+                CommitOrigin::default()
+            }
+        };
+        let fake = directory.path().join("fake.flac");
+        fs::copy(&source, &fake).unwrap();
+        assert!(profile
+            .commit_managed(id, "Song".into(), &fake, 280, &metadata, origin())
+            .await
+            .is_err());
+        assert_eq!(
+            profile
+                .verified_managed(id)
+                .await
+                .unwrap()
+                .unwrap()
+                .0
+                .asset_id,
+            old.asset_id
+        );
+        let saved = profile
+            .commit_managed(id, "Song".into(), &flac, 280, &metadata, origin())
+            .await
+            .unwrap();
+        assert_eq!(saved.sha256, digest(&flac).unwrap().1);
+        assert!(profile.next_non_flac("").await.unwrap().is_none());
+        assert!(matches!(
+            profile
+                .commit_managed(id, "Song".into(), &flac, 280, &metadata, origin())
+                .await,
+            Err(AudioError::DownloadCanceled)
+        ));
+        assert_eq!(
+            profile
+                .verified_managed(id)
+                .await
+                .unwrap()
+                .unwrap()
+                .0
+                .asset_id,
+            saved.asset_id
+        );
+    }
+    let id = Uuid::new_v4();
+    let remote = || CommitOrigin {
+        replace_shared: true,
+        ..CommitOrigin::default()
+    };
+    profile
+        .commit_managed(id, "Remote".into(), &flac, 280, &metadata, remote())
+        .await
+        .unwrap();
+    assert!(profile
+        .commit_managed(id, "Remote".into(), &flac, 280, &metadata, remote())
+        .await
+        .is_err());
+    let offers: Vec<String> = sqlx::query_scalar(
+        "SELECT entity_id FROM outbox WHERE kind='storage_audio'
+         AND json_extract(payload,'$.action')='quality_upgrade' ORDER BY local_seq",
+    )
+    .fetch_all(&mut profile.database)
+    .await
+    .unwrap();
+    assert_eq!(offers.len(), 2);
+    assert_eq!(offers[1], format!("{}/{id}", profile.device));
+    assert!(source.exists() && flac.exists());
+}
+
+#[tokio::test]
+async fn publishes_new_download_quality_from_real_file_without_preseeded_metadata() {
+    use meowwave_native_music::audio_provenance::MeasuredAudio;
+    let (directory, auth, source, flac) = audio_fixture().await;
     let mut profile = LocalAudioProfile::open(&auth, None).await.unwrap();
     let recording = Uuid::new_v4();
     let saved = profile
@@ -181,7 +297,7 @@ async fn publishes_new_download_quality_from_real_file_without_preseeded_metadat
     let baseline = QualityUpgrade {
         recording,
         asset_id: repaired.asset_id.clone(),
-        quality: audio,
+        quality: Some(audio),
     };
     let make_origin = || CommitOrigin {
         upgrade: Some(baseline.clone()),
@@ -212,20 +328,6 @@ async fn publishes_new_download_quality_from_real_file_without_preseeded_metadat
     let offers: i64 = sqlx::query_scalar("SELECT count(*) FROM outbox WHERE kind='storage_audio' AND json_extract(payload,'$.action')='quality_upgrade'")
         .fetch_one(&mut profile.database).await.unwrap();
     assert_eq!(offers, 0);
-    let flac = directory.path().join("fixture.flac");
-    fs::write(
-        &flac,
-        STANDARD
-            .decode(
-                include_str!(concat!(
-                    env!("CARGO_MANIFEST_DIR"),
-                    "/../../../packages/native-music/tests/fixtures/audio-quality/silence.flac.b64"
-                ))
-                .trim(),
-            )
-            .unwrap(),
-    )
-    .unwrap();
     let replaced = profile
         .commit_managed(
             recording,

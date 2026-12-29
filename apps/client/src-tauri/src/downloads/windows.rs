@@ -1,5 +1,6 @@
 mod bulk_import;
 mod cancel_all;
+mod flac_refresh;
 mod interrupted;
 pub(super) mod inventory;
 mod job_run;
@@ -34,6 +35,7 @@ pub(crate) struct DownloadService {
     active: Mutex<Option<Arc<Job>>>,
     maintenance: tokio::sync::Mutex<()>,
     cancel_generation: AtomicU64,
+    flac_scan: Mutex<flac_refresh::Scan>,
     recovery_retry: Mutex<std::collections::HashMap<std::path::PathBuf, std::time::Instant>>,
 }
 
@@ -130,7 +132,7 @@ impl DownloadService {
             return Ok(false);
         }
         let Some(candidate) = auto_download::next(auth).await? else {
-            return Ok(false);
+            return self.refresh_flac(auth).await;
         };
         if generation != self.cancel_generation.load(Ordering::Acquire) {
             return Ok(false);

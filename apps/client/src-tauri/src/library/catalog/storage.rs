@@ -105,38 +105,10 @@ pub(crate) async fn has_available(state: &AuthClient, recording: Uuid) -> bool {
     reply.is_ok_and(|reply| reply.grant.is_some())
 }
 
-/// Distinguish an unavailable shared copy from a failed server request. An
-/// explicit quality upgrade must not silently switch to client acquisition on
-/// a transport error or after changing accounts.
 #[cfg(windows)]
-pub(crate) async fn ready_digest(
-    state: &AuthClient,
-    expected: &ProfileScope,
-    recording: Uuid,
-) -> Result<Option<String>, AudioError> {
-    let mut current = state.lock_session().await;
-    let session = current
-        .as_mut()
-        .filter(|session| {
-            session.can_read_offline()
-                && session.device == expected.device
-                && profile_path(&state.data_root, &session.origin, session.user.id)
-                    .ok()
-                    .as_ref()
-                    == Some(&expected.path)
-        })
-        .ok_or(AudioError::AudioProfileUnavailable)?;
-    let reply: Reply = session
-        .request_json(state, "v1/storage/read-ticket", 8192, |url| {
-            state
-                .http
-                .post(url)
-                .json(&serde_json::json!({"recording_id": recording}))
-        })
-        .await
-        .map_err(|_| AudioError::ExternalAudioUnavailable)?;
-    Ok(reply.grant.map(|grant| grant.object_key))
-}
+mod ready;
+#[cfg(windows)]
+pub(crate) use ready::{has_non_flac, imported_flac, ready_digest};
 
 #[derive(Deserialize)]
 struct ImprovementReply {

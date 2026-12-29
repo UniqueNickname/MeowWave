@@ -51,7 +51,7 @@ impl DownloadService {
             Some(QualityUpgrade {
                 recording,
                 asset_id: asset.asset_id,
-                quality,
+                quality: Some(quality),
             }),
         )?;
         let result = async {
@@ -206,7 +206,7 @@ pub(super) async fn compare(job: &Job, path: &Path) -> Result<Option<MeasuredAud
         .await
         .map_err(|_| AudioError::DownloadNoBetterQuality)?
         .ok_or(AudioError::DownloadNoBetterQuality)?;
-    if meowwave_native_music::audio_quality::strictly_better(&baseline.quality, &measured) {
+    if baseline.accepts(&measured) {
         Ok(Some(measured))
     } else {
         Err(AudioError::DownloadNoBetterQuality)

@@ -42,6 +42,21 @@ pub(crate) enum Demand {
 }
 
 impl LocalAudioProfile<'_> {
+    pub(crate) async fn next_non_flac(
+        &mut self,
+        after: &str,
+    ) -> Result<Option<(String, String)>, AudioError> {
+        sqlx::query_as(
+            "SELECT recording_id,asset_id FROM managed_audio
+            WHERE recording_id>? AND extension <> 'flac' COLLATE NOCASE
+            ORDER BY recording_id LIMIT 1",
+        )
+        .bind(after)
+        .fetch_optional(&mut self.database)
+        .await
+        .map_err(|_| ERROR)
+    }
+
     pub(crate) async fn storage_recovery_demand(
         &mut self,
         recording: Uuid,
