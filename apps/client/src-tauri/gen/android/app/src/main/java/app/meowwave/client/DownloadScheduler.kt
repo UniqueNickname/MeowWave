@@ -19,7 +19,8 @@ internal object DownloadScheduler {
         "meowwave-download-${canonicalUuid(profile.server)}-${canonicalUuid(profile.account)}"
     private val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED)
         .setRequiresStorageNotLow(true).build()
-    private fun input(profile: PlaybackProfile)=Data.Builder().putString("server",profile.server).putString("account",profile.account).build()
+    private fun input(profile: PlaybackProfile, pending: Boolean = false)=Data.Builder()
+        .putString("server",profile.server).putString("account",profile.account).putBoolean("pending",pending).build()
     fun activate(context: Context, profile: PlaybackProfile) {
         val manager=WorkManager.getInstance(context.applicationContext)
         manager.enqueueUniquePeriodicWork(name(profile)+"-periodic",ExistingPeriodicWorkPolicy.UPDATE,
@@ -37,6 +38,13 @@ internal object DownloadScheduler {
         WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(name(profile),
             if(follow)ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP,request)
     }
+    // SQLite defers unavailable files for up to a minute. Keep the immediate queue free.
+    fun waitForStorage(context:Context,profile:PlaybackProfile,follow:Boolean){
+        val request=OneTimeWorkRequest.Builder(DownloadWorker::class.java).setInputData(input(profile,true))
+            .setConstraints(constraints).setInitialDelay(60,TimeUnit.SECONDS).build()
+        WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(name(profile)+"-pending",
+            if(follow)ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP,request)
+    }
     fun waitForWifi(context:Context,profile:PlaybackProfile){
         val wifi=Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).setRequiresStorageNotLow(true).build()
         val request=OneTimeWorkRequest.Builder(DownloadWorker::class.java).setInputData(input(profile)).setConstraints(wifi).build()
@@ -44,6 +52,7 @@ internal object DownloadScheduler {
     }
     fun cancel(context:Context,profile:PlaybackProfile){
         WorkManager.getInstance(context.applicationContext).apply{
+            cancelUniqueWork(name(profile)+"-pending")
             cancelUniqueWork(name(profile));cancelUniqueWork(name(profile)+"-periodic");cancelUniqueWork(name(profile)+"-maintenance");cancelUniqueWork(name(profile)+"-wifi")
         }
     }

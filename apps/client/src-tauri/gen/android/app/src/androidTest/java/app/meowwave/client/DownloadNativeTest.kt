@@ -359,12 +359,18 @@ class DownloadNativeTest {
             DownloadScheduler.activate(context,profile)
             val second=manager.getWorkInfosForUniqueWork("$name-periodic").get(10,seconds)
             assertEquals(first.single().id,second.single().id)
+            repeat(2) { DownloadScheduler.waitForStorage(context,profile,false) }
+            val pending=manager.getWorkInfosForUniqueWork("$name-pending").get(10,seconds).single()
+            assertEquals(60_000L,pending.initialDelayMillis)
+            DownloadScheduler.waitForStorage(context,profile,true)
+            assertEquals(2,manager.getWorkInfosForUniqueWork("$name-pending").get(10,seconds).size)
         }finally{
             DownloadScheduler.cancel(context,profile)
         }
         // Query through the real WorkManager database/operation ordering.
         assertTrue(manager.getWorkInfosForUniqueWork("$name-periodic").get(10,seconds).all{it.state.isFinished})
         assertTrue(manager.getWorkInfosForUniqueWork("$name-maintenance").get(10,seconds).all{it.state.isFinished})
+        assertTrue(manager.getWorkInfosForUniqueWork("$name-pending").get(10,seconds).all{it.state.isFinished})
     }
 
     @Test fun httpsRangeTruncationAndBadEtagResumeVerifiedOffline(){

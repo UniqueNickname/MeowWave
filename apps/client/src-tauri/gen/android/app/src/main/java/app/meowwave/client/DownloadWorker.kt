@@ -37,6 +37,7 @@ internal class DownloadWorker(context: Context, params: WorkerParameters): Worke
     override fun doWork(): Result {
         if(!gate.tryLock())return Result.retry()
         try {
+            val started=SystemClock.elapsedRealtime()
             profile=PlaybackProfile(canonicalUuid(inputData.getString("server")?:return Result.failure()),
                 canonicalUuid(inputData.getString("account")?:return Result.failure()))
             files=DownloadFiles(applicationContext,profile)
@@ -63,15 +64,10 @@ internal class DownloadWorker(context: Context, params: WorkerParameters): Worke
                 if(status!="syncing")break
             }
             work(JSONObject().put("action","reconcile").put("metered",network.isActiveNetworkMetered))
-            val deadline=SystemClock.elapsedRealtime()+45_000
-            var worked=false
+            val batch=DownloadBatch(started,SystemClock.elapsedRealtime())
             var checks=0
-            repeat(16){
+            while(batch.beginStep(SystemClock.elapsedRealtime())){
                 if(isStopped || PlaybackOwnership.current()!=profile)return Result.success()
-                if(SystemClock.elapsedRealtime()>=deadline){
-                    if(worked)DownloadScheduler.kick(applicationContext,profile,true)
-                    return Result.success()
-                }
                 val claim=work(JSONObject().put("action","claim").put("metered",network.isActiveNetworkMetered))
                 val job=claim.optJSONObject("job")
                 if(job==null){
@@ -89,26 +85,26 @@ internal class DownloadWorker(context: Context, params: WorkerParameters): Worke
                         }
                         work(check.put("action","flac_checked"))
                         checks++
-                        worked=true
-                        return@repeat
+                        continue
                     }
-                    if(!network.isActiveNetworkMetered)runCatching{cacheArtwork(deadline)}
+                    if(!network.isActiveNetworkMetered)runCatching{cacheArtwork(batch.deadline)}
                     if(claim.optInt("pending")>0 && claim.optInt("waiting_wifi")==claim.optInt("pending")){
                         DownloadScheduler.waitForWifi(applicationContext,profile)
                         return Result.success()
                     }
-                    return if(claim.optInt("pending")>0)Result.retry() else Result.success()
+                    if(claim.optInt("pending")>0)
+                        DownloadScheduler.waitForStorage(applicationContext,profile,inputData.getBoolean("pending",false))
+                    return Result.success()
                 }
-                worked=true
                 try{
                     if(job.getString("state").startsWith("removing"))work(command("removed",job))
-                    else copy(job,deadline)
+                    else copy(job,batch)
                 }catch(error:PlaybackFailure){
                     if(error.code in terminal)return Result.success()
-                    if(error.code=="DOWNLOAD_STALE")return@repeat
+                    if(error.code=="DOWNLOAD_STALE")continue
                     if(error.code=="DOWNLOAD_WAITING_WIFI"){
                         runCatching{work(command("waiting_wifi",job))}
-                        return@repeat
+                        continue
                     }
                     if(error.code=="DOWNLOAD_PART_MISSING" || error.code=="DOWNLOAD_HASH_OR_FORMAT"){
                         runCatching {files.resetPart(job.getString("attempt"));work(command("reset",job))}
@@ -121,7 +117,7 @@ internal class DownloadWorker(context: Context, params: WorkerParameters): Worke
                     return Result.retry()
                 }
             }
-            if(worked)DownloadScheduler.kick(applicationContext,profile,true)
+            DownloadScheduler.kick(applicationContext,profile,true)
             return Result.success()
         }catch(error:PlaybackFailure){
             return if(error.code in terminal)Result.success()else Result.retry()
@@ -175,7 +171,8 @@ internal class DownloadWorker(context: Context, params: WorkerParameters): Worke
         }
         return null
     }
-    private fun copy(job:JSONObject,deadline:Long){
+    private fun copy(job:JSONObject,batch:DownloadBatch){
+        val deadline=batch.deadline
         if(network.isActiveNetworkMetered && !job.getBoolean("metered_ok"))throw PlaybackFailure("DOWNLOAD_WAITING_WIFI")
         var ticket=grant(job) ?: acquireIfMissing(job) ?: run { work(command("waiting",job));return }
         val result=work(command("prepare",job).put("digest",ticket.asset.digest)
@@ -200,7 +197,7 @@ internal class DownloadWorker(context: Context, params: WorkerParameters): Worke
                     while(read<buffer.size){
                         if(isStopped || PlaybackOwnership.current()!=profile)throw PlaybackFailure("AUTH_SESSION_EXPIRED")
                         if(network.isActiveNetworkMetered && !job.getBoolean("metered_ok"))throw PlaybackFailure("DOWNLOAD_WAITING_WIFI")
-                        if(SystemClock.elapsedRealtime()>deadline)throw IOException("DOWNLOAD_CHUNK_TIMEOUT")
+                        if(SystemClock.elapsedRealtime()>=batch.transferDeadline)return
                         val count=input.read(buffer,read,minOf(64*1024,buffer.size-read))
                         if(count<=0)throw IOException("STORAGE_AUDIO_TRUNCATED")
                         read+=count
@@ -211,6 +208,7 @@ internal class DownloadWorker(context: Context, params: WorkerParameters): Worke
                 files.append(prepared.getString("attempt"),offset,buffer,offset==0L)
                 offset+=range.length
                 work(command("progress",prepared).put("bytes",offset))
+                batch.committedChunk()
                 if(offset==ticket.asset.size){work(command("complete",prepared));runCatching{cacheArtwork(deadline)}}
                 return
             }catch(error:PlaybackFailure){
