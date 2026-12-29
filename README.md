@@ -1,182 +1,47 @@
 # MeowWave
 
-MeowWave — частный музыкальный сервис с локальной медиатекой. Центральный сервер хранит каталог, аккаунты, коллекции и рекомендации. Windows-клиент воспроизводит и скачивает музыку, синхронизирует библиотеку и может анализировать скачанные треки. Общие аудиофайлы обслуживает отдельный Storage, а не центральный сервер.
+Частный музыкальный сервис для Windows и Android: общий каталог, личные коллекции, рекомендации, радио и синхронизированные локальные загрузки. Server (Rust/Axum/SQLite), отдельный Storage, Vue/Tauri-клиенты.
 
-Для первого запуска каталога и уже сохранённой локальной медиатеки достаточно Server и Windows-клиента. Для получения новых аудиофайлов и онлайн-воспроизведения нужен Storage; анализатор опционален.
+## Быстрый старт (Windows)
 
-## Локальный деплой Server и Storage на старый Android
+Требуются Node.js 24 LTS, Rust (CI — 1.100.1), MSVC Build Tools C++/Windows SDK, WebView2. Из корня репозитория:
 
-Для подготовленного Galaxy M51 используйте `.\meowwave.cmd deploy status`
-и `.\meowwave.cmd deploy` из корня проекта. Для сборки актуального
-`origin/main` укажите `.\meowwave.cmd deploy --branch main`. Повторять `init` и
-`migrate` при обновлении не нужно. [Сеть, данные и восстановление на M51](docs/server-migration.md#galaxy-m51).
+    if (!(Test-Path .env)) { Copy-Item .env.example .env }
+    .\meowwave.cmd build
+    .\meowwave.cmd bootstrap
+    .\meowwave.cmd server
 
-Сборка ARM64 выполняется на ПК в WSL 2, а телефон запускает Linux-бинарники
-через Debian в Termux. GitHub Releases и облачная сборка не нужны.
-Подключение по SSH через локальную сеть, отдельные версии, проверка SHA-256,
-согласованный снимок БД и автоматический откат при неудачном старте.
+Bootstrap нужен только для новой базы; пароль owner 12–128 символов. В другом терминале: .\meowwave.cmd client. Подключение на том же ПК: http://127.0.0.1:8787; проверка /health/ready. Не перезаписывайте существующий .env и не коммитьте его. Для MusicBrainz требуется MEOWWAVE_MUSICBRAINZ_CONTACT. База по умолчанию .tmp/local-dev.sqlite; при настройке собственного пути используйте его во всех командах.
 
-```powershell
-.\meowwave.cmd deploy setup
-.\meowwave.cmd deploy build
-.\meowwave.cmd deploy build --branch main --server
-# После подключения телефона и настройки SSH:
-.\meowwave.cmd deploy init
-.\meowwave.cmd deploy
-.\meowwave.cmd deploy --branch main --storage
-.\meowwave.cmd deploy status
-.\meowwave.cmd deploy logs
-.\meowwave.cmd deploy restart
-.\meowwave.cmd deploy rollback
-```
+### Только клиент
 
-Полная инструкция по WSL, SSH, первоначальному окружению, безопасному
-переносу существующей БД, медиа и конфигурации, обновлениям, подключению
-Windows/Android клиентов и восстановлению после замены телефона:
-[docs/server-migration.md](docs/server-migration.md).
-На этапе подготовки сборка не требует телефона и не меняет локальные данные.
-
-## Первый запуск на Windows
-
-**Требования:** Windows x64, Node.js 24 LTS с npm, Rust для `x86_64-pc-windows-msvc`, Visual Studio Build Tools с C++ и Windows SDK, WebView2 Runtime. CI использует Rust 1.100.1. Для первой сборки нужен доступ к реестрам Cargo и npm либо заполненный локальный кеш.
-
-Все команды PowerShell ниже запускаются из корня репозитория.
-
-1. Если файла `.env` ещё нет, скопируйте [пример](.env.example):
-
-   ```powershell
-   Copy-Item .env.example .env
-   notepad .env
-   ```
-
-   Чтобы включить MusicBrainz, укажите реальный email или контактный URL в `MEOWWAVE_MUSICBRAINZ_CONTACT`. Без контакта базовый запуск работает, но функции, зависящие от MusicBrainz, недоступны. В `.env` используйте строки `NAME=value` без кавычек, подстановок и комментариев в конце строки. Переменные процесса имеют приоритет. Не коммитьте `.env`.
-
-2. Соберите сервер и клиент. Для **новой** базы один раз создайте администратора `owner`. Команда запросит пароль из 12–128 символов и подтверждение.
-
-   ```powershell
-   .\meowwave.cmd build
-   .\meowwave.cmd bootstrap
-   ```
-
-3. Запустите сервер и клиент в отдельных терминалах.
-
-   ```powershell
-   .\meowwave.cmd server
-   ```
-
-   ```powershell
-   .\meowwave.cmd client
-   ```
-
-4. В клиенте подключитесь к `http://127.0.0.1:8787` и войдите под созданным аккаунтом. Готовность сервера можно проверить отдельно:
-
-   ```powershell
-   Invoke-RestMethod http://127.0.0.1:8787/health/ready
-   ```
-
-По умолчанию серверная база находится в `.tmp/local-dev.sqlite`. Если задаёте свой `MEOWWAVE_DB_PATH`, используйте одну и ту же базу для `bootstrap`, `server` и настройки эмбеддингов. Для прямого запуска, резервного копирования и удалённого подключения см. [руководство по серверу](apps/server/README.md).
-
-**Storage и загрузки:** запустите основной Storage по [инструкции](docs/DEPLOYMENT.md#запуск-текущего-storage-на-windows-и-termux). Внешний Download Worker (опционально) берёт задачи Server, сам ищет аудио и передаёт проверенный файл основному Storage. Установите FFmpeg/FFprobe и yt-dlp в окружении именно выполняющего загрузки узла; проверка `meowwave-storage doctor`. Клиенты берут готовые байты либо временный онлайн-кеш; отсутствие Storage не запускает клиентский extractor. Исключение — явно выбранная ручная ссылка VK. Подробнее: [настройки источников](docs/MUSIC_PROVIDERS.md) и [загрузка](docs/DOWNLOADS.md).
-
-## Генерация аудиоэмбеддингов
-
-Эмбеддинги вычисляет Windows-клиент на допущенном ПК. Анализируются только полностью скачанные постоянные локальные файлы активного профиля. Достаточно уже имеющихся загрузок: перескачивать их, сбрасывать базу или подключать Embeat не нужно. Сервер принимает готовые векторы, но не запускает анализ; Storage тоже не вычисляет эмбеддинги.
-
-### Сервер и клиент на одном ПК
-
-1. Запустите сервер и войдите в Windows-клиент, чтобы устройство появилось в серверной базе.
-2. Остановите локальный сервер перед установкой, чтобы Cargo мог пересобрать его исполняемый файл. На Windows x64 понадобится PowerShell 7 (`pwsh`); если готового пакета анализатора ещё нет, также нужны CMake, MSVC с Windows SDK и доступ к артефактам модели.
-3. Запустите настройку и выберите UUID своего ПК из показанного списка. Команда установит проверенный пакет анализатора и разрешит этому устройству публиковать векторы:
-
-   ```powershell
-   .\meowwave.cmd embeddings-setup
-   ```
-
-   Если UUID уже известен, передайте его первым аргументом. Проверить допуск устройства можно отдельно: в списке ожидается `trusted=true`. Поле `available` показывает число доступных записей на устройстве, а не число вычисленных векторов.
-
-   ```powershell
-   .\meowwave.cmd embeddings-devices
-   ```
-
-4. Снова запустите сервер и клиент. При активной сессии клиент сам поставит подходящие локальные файлы в очередь анализа. Ход работы, ошибки и параллелизм видны в **Загрузки → Эмбеддинги**.
-
-Если сервер находится на другой машине, установите анализатор на Windows-ПК, а модель и UUID устройства зарегистрируйте на хосте сервера в его базе. Команды для раздельной установки, проверка пакета и диагностика описаны в [руководстве по эмбеддингам](docs/EMBEDDINGS.md#локальная-установка-и-активация).
-
-## Общее хранилище (Storage)
-
-Storage запускается отдельно. Параметры `MEOWWAVE_STORAGE_*` перечислены в [`.env.example`](.env.example). По умолчанию используется приватный каталог `%LOCALAPPDATA%/MeowWaveStorage`: бюджет 80 ГБ, резерв 5 ГБ. Сервер слушает `127.0.0.1:8787`, Storage — `127.0.0.1:8788`.
-
-1. При работающем сервере проверьте Storage. Команда при необходимости соберёт бинарник и выведет UUID и адрес для привязки.
-
-   ```powershell
-   .\meowwave.cmd storage-check
-   ```
-
-2. Под администратором откройте **Настройки → Настройки хранилища**, введите UUID и адрес, затем создайте одноразовый код.
-3. Выполните привязку и запустите Storage. Код вводится интерактивно и не хранится в `.env`.
-
-   ```powershell
-   .\meowwave.cmd storage-pair
-   .\meowwave.cmd storage
-   ```
-
-Оставьте Storage запущенным для раздачи файлов и обработки очереди. Для других устройств нужен доступный HTTPS-адрес Storage: `MEOWWAVE_STORAGE_ENDPOINT` только задаёт адрес для привязки, а не открывает доступ извне. Подробности, команды для Termux и автозапуск приведены в [руководстве по развёртыванию](docs/DEPLOYMENT.md#запуск-текущего-storage-на-windows-и-termux).
-
-### Внешний Download Worker (этап внедрения)
-
-Отдельный Worker может выполнять аудиозадания, не сохраняя медиатеку у себя. Для узла с ролью `external` используйте `meowwave-storage worker ROOT BUDGET_BYTES RESERVE_BYTES`; основное хранилище должно быть запущено в режиме `serve`. Проверка зависимостей: `meowwave-storage doctor`. [Регистрация и команды](docs/DEPLOYMENT.md#внешний-download-worker).
-
-## Сборка и тесты
-
-| Задача | Команда из корня |
+| Команда | Результат |
 | --- | --- |
-| Отладочная сборка сервера и клиента | `.\meowwave.cmd build` |
-| Только Windows-клиент, release EXE без установщика | `.\meowwave.cmd build-exe` |
-| Только Android-клиент, ARM64 debug APK | `.\meowwave.cmd build-apk` |
-| Только Android-клиент, ARM64 release APK для подписи | `.\meowwave.cmd build-apk release` |
-| Установщики клиента NSIS и MSI | `.\meowwave.cmd package` |
-| Release-сборка Storage | `.\meowwave.cmd storage-build` |
-| Разложить ранее сохранённые файлы из Unknown album (остановить Storage) | `.\meowwave.cmd storage-repair-layout` |
-| Нативный клиент с горячей перезагрузкой | `npm.cmd --prefix apps/client ci`, затем `npm.cmd --prefix apps/client run tauri -- dev` |
-| Тесты Rust workspace | `cargo test --locked --workspace` |
-| Тесты интерфейса | `npm.cmd --prefix apps/client test` |
+| .\meowwave.cmd build-exe | Windows release EXE, apps/client/src-tauri/target/release/ |
+| .\meowwave.cmd build-apk | ARM64 debug APK, apps/client/src-tauri/gen/android/app/build/outputs/apk/ |
+| .\meowwave.cmd build-apk release | APK для release-подписи |
+| .\meowwave.cmd package | Windows NSIS/MSI |
 
-Собирайте APK и EXE по очереди в одной рабочей копии. Команды `build`, `build-exe`, `build-apk` и `package` используют общую папку `apps/client/node_modules`. На время `npm ci --include=dev` и сборки Tauri скрипт блокирует параллельный запуск. Если папка занята, дождитесь завершения первой сборки и повторите команду. Блокировка снимается автоматически при закрытии процесса.
+Собирайте EXE и APK последовательно в одной рабочей копии. Эти клиентские команды не перезапускают Server/Storage. Для Android нужны SDK/NDK/JDK; debug может использовать сохранённое локальное HTTPS-доверие M51, release — нет. Обновляйте APK с прежней подписью. См. [Android](docs/MOBILE.md).
 
-Команды `build-exe` и `build-apk` собирают только клиент из текущей ветки; сервер, Storage, их данные и запущенные процессы не затрагиваются. EXE находится в `apps/client/src-tauri/target/release/`, APK — в `apps/client/src-tauri/gen/android/app/build/outputs/apk/`. Для APK потребуется установленное Android-окружение. Debug-сборка автоматически использует сохранённое локальное HTTPS-доверие из `%LOCALAPPDATA%\MeowWave\deploy\m51-debug`, если папка существует; сертификаты не копируются в Git. Release-сборка не использует этот overlay. При обновлении телефона сохраняйте прежний ключ подписи APK (см. [MOBILE.md](docs/MOBILE.md#android-01-сборка-и-проверка-основания)).
+### Storage
 
-Установщики по умолчанию появляются в `apps/client/src-tauri/target/release/bundle`. При прямом запуске Tauri передавайте настройки клиенту через окружение процесса. Подробнее в [руководстве по клиенту](apps/client/README.md).
+.\meowwave.cmd storage-check выведет UUID/адрес. В desktop админке создайте одноразовый код привязки, затем .\meowwave.cmd storage-pair и .\meowwave.cmd storage. Для обновления — .\meowwave.cmd storage-build. Установите FFmpeg/FFprobe и необходимые зависимости на выполняющем работу узле; meowwave-storage doctor. [Команды и настройка](docs/DEPLOYMENT.md).
 
-## Android
+### Server и Storage на телефоне M51
 
-Android 10+ (ARM64): отдельный нативный плеер, QR-вход из Windows, личная медиатека, загрузки и офлайн, радио, подборки и тексты. Аудио поступает только из готового Storage или локального файла; явные загрузки могут передавать предпочтения источников Worker, прямого поиска аудио и администрирования на Android нет. «Моя волна» не входит в v1. [Установка и обновление с сохранением профиля](docs/MOBILE.md#android-07-установка-обновление-и-приёмка). Физическая приёмка Galaxy A51 ведётся отдельно от CI.
+    .\meowwave.cmd deploy status
+    .\meowwave.cmd deploy --branch main
+    .\meowwave.cmd deploy logs
 
-## Документация
+Сборка ARM64 на ПК через WSL, доставка SSH в Debian/Termux. Для уже подготовленного телефона повторять init/migrate не нужно. Если изменился API fingerprint, обновляйте обе службы с одного коммита. [Полная инструкция M51](docs/server-migration.md).
 
-- [Оглавление проекта](docs/README.md)
-- [Развёртывание и обновление](docs/DEPLOYMENT.md)
-- [Дорожная карта](docs/ROADMAP.md)
+### Дополнительные компоненты
 
-### Необязательный апскейл фона
+- .\meowwave.cmd embeddings-setup — допуск выбранного Windows-устройства и установка анализатора; [подробности](docs/EMBEDDINGS.md).
+- .\meowwave.cmd artwork-upscale-setup — необязательный Windows-апскейлер; [обложки](docs/ARTWORK.md).
+- [Источники и диагностика](docs/MUSIC_PROVIDERS.md). [Загрузки](docs/DOWNLOADS.md).
 
-На Windows-устройстве администратора: `meowwave.cmd artwork-upscale-setup`, затем перезапустить клиент. Нужно обновить Server, Storage и Client. Улучшенные обложки генерируются только по запросу динамического фона и размещаются в Storage. Обычные обложки и пользовательский статический фон не меняются. Подробнее: [обложки](docs/ARTWORK.md#общая-улучшенная-обложка-фона-ambient-glass).
+## Разработка
 
-## Monochrome (Windows, скачивание FLAC)
-
-Включён по умолчанию и стоит первым в порядке загрузок; настройка и диагностика — в «Настройки → Источники». Ничего устанавливать не нужно: клиент работает с публичным conductor API `conductor.monochrome.st` и скачивает проверенный FLAC. Единственное действие пользователя — проверка Cloudflare Turnstile: при первом запросе аудио поверх главного окна открывается оверлей с виджетом, после успешной проверки загрузка продолжается. Сессия хранится в памяти процесса; если она истекла или пропала, проверка повторится. Воспроизведение через Monochrome не подключено. Подробнее: [MUSIC_PROVIDERS](docs/MUSIC_PROVIDERS.md#monochrome-windows).
-
-## Flacora (Windows, скачивание FLAC)
-
-[Flacora](https://github.com/spotbye/Flacora) версии 1.0.9 использует отдельно установленные расширения, а не HTTP API приложения. MeowWave запускает их документированный CLI напрямую (формат расширений >= 3); сам Flacora при этом открывать не нужно. Используйте только доверенные расширения для материалов, которые вправе скачивать. MeowWave не скачивает и не обновляет расширения, не обходит защиту и не запускает расширения, требующие браузерного рантайма.
-
-1. Установите Flacora и совместимые расширения в нём. Нужны минимум расширение каталога (`catalog: true`) и загрузчик (`kind: downloader`), а если каталог не сообщает длительность (для Deezer и Tidal она уточняется через публичные метаданные по точному ID) или нужно сопоставление ссылок других сервисов — также resolver. Проверьте их работу отдельно в Flacora.
-2. В локальном корневом `.env` укажите путь к каталогу данных Flacora (`%LOCALAPPDATA%/Flacora`, не папка скачивания музыки) и точные ID разрешённых расширений через запятую (имя папки в `extensions`, указанное в `extension.json`):
-
-   Узнать установленные ID в PowerShell: `Get-ChildItem "$env:LOCALAPPDATA\Flacora\extensions" -Directory | Select-Object -ExpandProperty Name`.
-
-   ```dotenv
-   MEOWWAVE_FLACORA_HOME=C:/Users/YourName/AppData/Local/Flacora
-   MEOWWAVE_FLACORA_EXTENSIONS=your-catalog-id,your-resolver-id,your-downloader-id
-   ```
-
-3. Перезапустите клиент через `meowwave.cmd`. Flacora включён по умолчанию только для скачивания, выбирает Best/Hi-Res/CD согласно заявленным вариантам расширений (Nereus может перейти на CD FLAC, если Hi-Res недоступен) и принимает только проверенный FLAC с совпадающими тегами и длительностью. Если расширения не настроены, не отвечают или совпадение не подтверждено, работают следующие разрешённые источники. Storage получает обычную проверенную копию; на сервере и Android запуск расширений не предусмотрен.
+[Документация по областям](docs/README.md) · [Правила для агентов](AGENTS.md) · [Проверки](docs/TESTING.md) · [OpenAPI](docs/openapi.yaml).
