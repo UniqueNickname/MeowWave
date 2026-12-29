@@ -80,7 +80,7 @@ pub(super) const THEMATIC_FAMILIAR_PCT: usize = 10;
 pub(super) const PER_ARTIST: usize = 2;
 pub(super) const DAILY_PER_ARTIST: usize = 3;
 pub(super) const DAILY_PER_RELEASE: usize = 2;
-// Недобор дневного микса ослабляет лимит артиста до 4 (DAILY_MIX.md).
+// Недобор дневного микса ослабляет лимит артиста до 4 (docs/RECOMMENDATIONS.md).
 pub(super) const PER_ARTIST_RELAX: usize = 4;
 pub(super) const PER_RELEASE: usize = 1;
 pub(super) const PER_WORK: usize = 2;

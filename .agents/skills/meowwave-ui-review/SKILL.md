@@ -1,16 +1,22 @@
 ---
 name: meowwave-ui-review
-description: Проектирование, доработка и аудит видимых интерфейсов MeowWave. Используй для изменения экранов, состояний, контролов и визуальной приёмки; не загружай для серверных задач без изменений UI.
+description: Use only for visible UI/UX work in MeowWave: design, interaction, accessibility, responsive layouts, visual audit, and motion.
 ---
 
-# Проектирование и ревью UI MeowWave
+# MeowWave UI
 
-1. Назови поверхность, задачу пользователя и границу изменений. Прочти [UI Guidelines](../../../docs/UI_GUIDELINES.md), нужный раздел [UI Kit](../../../docs/UI_KIT.md) и профильную спецификацию. Для существующей поверхности сначала посмотри текущий рендер на подходящем размере окна.
-2. Найди ближайший рабочий аналог в проекте. Переиспользуй публичные API слоёв FSD, общие компоненты, семантические токены и миксины типографики. Не добавляй второй способ отобразить то же состояние. Сохраняй ритм, плотность и правила темы; не переноси оформление демонстрационных сайтов в музыкальный клиент.
-3. Пройди экран как пользователь: понятно ли, что происходит, видно ли главное действие, можно ли закончить задачу и восстановиться после ошибки? Вынеси редкие или технические сведения во вторичный слой. Устраняй шум, а не меняй палитру ради новизны.
-4. Техническая проверка отдельно от оценки дизайна: семантика, контраст и видимый фокус, клавиатура, перенос RU/EN, Light/Dark, окно минимальной целевой ширины. Проверь применимые пустые, промежуточные, ошибочные и недоступные состояния; не скрывай ошибки и не имитируй работающие действия.
-5. Исправь проблемы, которые мешают выполнить сценарий или создают регрессии, затем доработай детали в границах задачи. Для нового паттерна или motion открывай дополнительные скилы из [AGENTS.md](../../../AGENTS.md) только при их триггере.
+Read [Ambient Glass](../../../docs/UI_GUIDELINES.md) and the target component, nearby shared components/tokens and supplied Penpot reference. Preserve behavior/platform and visual language. Fix the requested surface; do not redesign unrelated screens.
 
-Перед завершением выполни [визуальную приёмку](../../../docs/TESTING.md#визуальная-приёмка-ui) на реальном рендере и раздели в отчёте браузер, нативное приложение и непроверенное. Не заменяй просмотр страницы только тестом DOM или сборкой.
+1. Audit the actual screen: information hierarchy, spacing, contrast, truncation, duplicate boxes/controls, meaningful content vs decoration. Identify the concrete usability problem before editing. For major redesign, propose a bounded direction first; for small fixes proceed.
+2. Use existing semantic palette, typography mixins, Lucide, controls and responsive layout. Match product context rather than inventing generic template cards, arbitrary gradients, pills or excessive borders. Prioritize album artwork and real music states.
+3. Make UI states honest and legible: actual loading/empty/error/progress, feedback, retry, keyboard/touch, accessible name/focus/contrast. Long artist/album titles and localizations must not clip required information. Test non-happy paths, dense lists, no-data.
+4. Motion only where it explains continuity or acknowledges action. Fast reversible transitions, ease-out on enter, immediate repeated clicks; prefer opacity/transform, no layout thrashing, honor reduced motion. No long animation on routine navigation. Respect native Android controls, safe areas, Back and WebView limits.
+5. Compare screenshots at relevant desktop/mobile sizes (RU/EN); test actual behavior using Playwright/native when feasible. Separate actual failures from visual polish; prioritize broken workflows/accessibility before aesthetics. Reuse existing library; no dependency, new palette or large global redesign for a tiny change.
 
-Для Dot это Markdown-процедура: используй штатный GitHub и доступный локальный preview, не вызывай внешние команды установки, не создавай новый набор дизайн-документов. [Источники и лицензии](../../../docs/UI_GUIDELINES.md#источники-uiux-практик).
+## Optional references (do not load unless specific need)
+- [Unslop — Damir Sokolovsky](https://github.com/heydamir/unslop), CC BY 4.0: targeted visual audit, remove generic design without changing product character.
+- [Emil Kowalski's skills](https://github.com/emilkowalski/skills), MIT: interaction timing, interruptibility, native-feeling gestures, layout shift, motion review.
+- [Impeccable — Paul Bakaus](https://github.com/pbakaus/impeccable), Apache-2.0: critique, harden, adapt and polish a scoped UI against the established system.
+- [UI/UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill): responsive accessibility, resilient text, appropriate industry patterns. MeowWave tokens and Penpot override generic style suggestions.
+
+These are references, not installed executable dependencies or mandatory context. Prefer the compact guidance here; investigate upstream only when relevant.
