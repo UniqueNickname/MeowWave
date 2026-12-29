@@ -187,17 +187,28 @@ async fn run_file(
     directory: &Path,
     path: PathBuf,
 ) -> Result<(), AudioError> {
+    let mut acquisition = CommitOrigin::default();
     {
         let mut profile = LocalAudioProfile::open(auth, Some(&job.scope.path)).await?;
         if profile.device != job.scope.device {
             return Err(AudioError::AudioProfileUnavailable);
         }
         if let Some((asset, _)) = profile.verified_managed(target.id).await? {
-            if !job.progress(asset.size_bytes as u64) {
-                return Err(AudioError::DownloadCanceled);
+            if extension(&path)?.as_str() == "flac" && !asset.extension.eq_ignore_ascii_case("flac")
+            {
+                acquisition.upgrade = Some(
+                    crate::library::local_audio::managed::QualityUpgrade::imported_flac(
+                        target.id,
+                        asset.asset_id,
+                    ),
+                );
+            } else {
+                if !job.progress(asset.size_bytes as u64) {
+                    return Err(AudioError::DownloadCanceled);
+                }
+                job.advance(Phase::Committing)?;
+                return Ok(());
             }
-            job.advance(Phase::Committing)?;
-            return Ok(());
         }
     }
     let expected =
@@ -209,7 +220,11 @@ async fn run_file(
         tauri::async_runtime::spawn_blocking(move || stage(&path, &directory, &worker))
             .await
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)??;
-    verify_and_commit(auth, job, target, &audio, expected, CommitOrigin::default()).await?;
+    if acquisition.upgrade.is_none() && extension(&audio)? == "flac" && !auth.wake.offline() {
+        acquisition.replace_shared =
+            crate::library::catalog::storage::has_non_flac(auth, &job.scope, target.id).await;
+    }
+    verify_and_commit(auth, job, target, &audio, expected, acquisition).await?;
     drop(staging);
     Ok(())
 }

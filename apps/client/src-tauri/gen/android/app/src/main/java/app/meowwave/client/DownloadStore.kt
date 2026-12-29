@@ -326,6 +326,7 @@ internal object DownloadStore {
         val action=command.getString("action")
         if(action=="reconcile"){reconcile(db,files,device,command.getBoolean("metered"));DownloadSources.prune(db);return JSObject()}
         if(action=="claim")return claim(db,command.getBoolean("metered"))
+        if(action=="flac_check")return DownloadUpgrades.nextCheck(db)
         if(action=="cleanup_claim"){
             val job=db.rawQuery("SELECT * FROM android_downloads WHERE state IN ('removing','removing_auto') AND not_before<=? ORDER BY updated LIMIT 1",arrayOf(now().toString())).use{if(it.moveToFirst())rowJson(it)else null}
             return JSObject().apply{put("job",job?:JSONObject.NULL)}
@@ -337,6 +338,10 @@ internal object DownloadStore {
         }
         val id=canonicalUuid(command.getString("recording_id"))
         val row=loadRow(db,id) ?: return JSObject().apply {put("stale",true)}
+        if(action=="flac_checked"){
+            DownloadUpgrades.checked(db,files,id,command)
+            return JSObject()
+        }
         if(action=="corrupt") {
             if(row.getString("state")=="ready"){
                 DownloadUpgrades.cancel(db,id)

@@ -132,20 +132,33 @@ async fn run(
 ) -> Result<Option<String>, AudioError> {
     let recording = Uuid::parse_str(&work.recording_id).map_err(storage_error)?;
     let wanted_size = u64::try_from(work.size_bytes).map_err(storage_error)?;
+    let source = native_path(&work.source_path)?;
+    let mut upgrade = None;
     let (directory, budget) = {
         let mut profile = LocalAudioProfile::open(auth, Some(&scope.path)).await?;
         if profile.device != scope.device {
             return Err(AudioError::AudioProfileUnavailable);
         }
         if let Some((existing, _)) = profile.verified_managed(recording).await? {
-            return if existing.sha256 == work.sha256 && existing.size_bytes == work.size_bytes {
+            if existing.sha256 == work.sha256 && existing.size_bytes == work.size_bytes {
                 if work.offer_to_storage {
                     profile.offer_existing_import(&existing).await?;
                 }
-                Ok(Some(existing.asset_id))
-            } else {
-                Err(AudioError::DownloadIdentityMismatch)
-            };
+                return Ok(Some(existing.asset_id));
+            }
+            if existing.extension.eq_ignore_ascii_case("flac")
+                || !source
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("flac"))
+            {
+                return Err(AudioError::DownloadIdentityMismatch);
+            }
+            upgrade = Some(
+                crate::library::local_audio::managed::QualityUpgrade::imported_flac(
+                    recording,
+                    existing.asset_id,
+                ),
+            );
         }
         let directory = profile.managed_directory()?;
         layout::ensure_directory(&directory)?;
@@ -162,10 +175,7 @@ async fn run(
         .filter(|n| *n > 0)
         .ok_or(AudioError::DownloadIdentityMismatch)?;
     let job = local_file::begin_job(service, scope.clone(), recording, budget, false, None)?;
-    let (source, root) = (
-        native_path(&work.source_path)?,
-        native_path(&work.selection_root)?,
-    );
+    let root = native_path(&work.selection_root)?;
     if !queue::advance(db, work, "copying")
         .await
         .map_err(storage_error)?
@@ -220,6 +230,7 @@ async fn run(
     job.check_commit_budget(&mut profile, &audio).await?;
     job.advance(Phase::Committing)?;
     let origin = CommitOrigin {
+        upgrade,
         local_import: Some(LocalImportOrigin {
             job_id: work.job_id.clone(),
             file_key: work.file_key.clone(),

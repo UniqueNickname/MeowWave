@@ -62,6 +62,7 @@ pub(crate) async fn offer_bulk_import(
     device: Uuid,
     recording: Uuid,
     digest: &[u8],
+    flac: bool,
 ) -> Result<(), sqlx::Error> {
     let introduced = sqlx::query(
         "INSERT INTO bulk_import_storage_offers(device_id,recording_id,sha256)
@@ -73,6 +74,11 @@ pub(crate) async fn offer_bulk_import(
     .execute(&mut *db)
     .await?;
     if introduced.rows_affected() != 0 {
+        if flac {
+            return offer_quality_upgrade(db, device, recording, digest)
+                .await
+                .map(|_| ());
+        }
         let digest = digest
             .iter()
             .map(|byte| format!("{byte:02x}"))
@@ -461,11 +467,24 @@ mod tests {
         let recording = Uuid::new_v4();
         let mut tx = db.begin_with("BEGIN IMMEDIATE").await.unwrap();
         for digest in [&[1; 32], &[1; 32], &[2; 32]] {
-            offer_bulk_import(&mut tx, device, recording, digest)
+            offer_bulk_import(&mut tx, device, recording, digest, false)
+                .await
+                .unwrap();
+        }
+        for _ in 0..2 {
+            offer_bulk_import(&mut tx, device, recording, &[3; 32], true)
                 .await
                 .unwrap();
         }
         tx.commit().await.unwrap();
+        let upgraded: Vec<String> = sqlx::query_scalar(
+            "SELECT json_extract(payload,'$.digest') FROM outbox WHERE kind='storage_audio'
+             AND json_extract(payload,'$.action')='quality_upgrade'",
+        )
+        .fetch_all(&mut db)
+        .await
+        .unwrap();
+        assert_eq!(upgraded, ["03".repeat(32)]);
         let digests: Vec<String> = sqlx::query_scalar(
             "SELECT json_extract(payload,'$.digest') FROM outbox WHERE kind='storage_audio'
              AND entity_id=? AND json_extract(payload,'$.action')='local_import' ORDER BY local_seq",

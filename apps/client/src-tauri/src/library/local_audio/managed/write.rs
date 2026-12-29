@@ -49,6 +49,7 @@ impl LocalAudioProfile<'_> {
             self.device,
             recording,
             &asset.sha256,
+            asset.extension.eq_ignore_ascii_case("flac"),
         )
         .await
         .map_err(|_| ERROR)?;
@@ -64,6 +65,7 @@ impl LocalAudioProfile<'_> {
         metadata: &layout::Metadata,
         local_import: Option<&LocalImportOrigin>,
         upgrade: Option<&QualityUpgrade>,
+        replace_shared: bool,
     ) -> Result<(), AudioError> {
         let mut transaction = self
             .database
@@ -111,7 +113,7 @@ impl LocalAudioProfile<'_> {
         .bind(&asset.provenance)
         .bind(&asset.audio_quality)
         .bind(asset.declared_import_origin.as_deref())
-        .bind(local_import.is_some())
+        .bind((local_import.is_some() || replace_shared) && upgrade.is_none())
         .execute(&mut *transaction)
         .await
         .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
@@ -137,6 +139,7 @@ impl LocalAudioProfile<'_> {
                     self.device,
                     Uuid::parse_str(&asset.recording_id).map_err(|_| ERROR)?,
                     &asset.sha256,
+                    asset.extension.eq_ignore_ascii_case("flac"),
                 )
                 .await
                 .map_err(|_| ERROR)?;
@@ -149,7 +152,7 @@ impl LocalAudioProfile<'_> {
             .is_some_and(|origin| {
                 origin.downloaded_via == meowwave_native_music::audio_provenance::Delivery::Storage
             });
-        if upgrade.is_some() && !from_storage {
+        if (upgrade.is_some() || replace_shared) && local_import.is_none() && !from_storage {
             crate::library::storage_audio_sync::offer_quality_upgrade(
                 &mut transaction,
                 self.device,

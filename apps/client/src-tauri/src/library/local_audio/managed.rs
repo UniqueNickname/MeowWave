@@ -26,12 +26,8 @@ pub(crate) mod reconcile;
 use super::{layout, AudioError, LocalAudioProfile};
 use crate::library::{availability::FileState, catalog::external::SourceInput};
 
-#[derive(Clone)]
-pub(crate) struct QualityUpgrade {
-    pub(crate) recording: Uuid,
-    pub(crate) asset_id: String,
-    pub(crate) quality: meowwave_native_music::audio_provenance::MeasuredAudio,
-}
+mod replacement;
+pub(crate) use replacement::QualityUpgrade;
 
 pub(crate) fn measure_quality(
     path: &Path,
@@ -44,6 +40,7 @@ pub(crate) struct CommitOrigin {
     pub(crate) provenance: AudioProvenance,
     pub(crate) local_import: Option<LocalImportOrigin>,
     pub(crate) upgrade: Option<QualityUpgrade>,
+    pub(crate) replace_shared: bool,
     pub(crate) expected_bytes: Option<(i64, Vec<u8>)>,
 }
 
@@ -64,6 +61,7 @@ impl CommitOrigin {
             provenance,
             local_import: None,
             upgrade: None,
+            replace_shared: false,
             expected_bytes: None,
         }
     }
@@ -245,14 +243,16 @@ impl LocalAudioProfile<'_> {
     ) -> Result<ManagedAudio, AudioError> {
         let previous = self.managed(recording).await?;
         if let (Some(import), Some(previous)) = (&acquisition.local_import, &previous) {
-            if previous.sha256 != import.digest || previous.size_bytes != import.size {
-                return Err(AudioError::DownloadIdentityMismatch);
+            if acquisition.upgrade.is_none() {
+                if previous.sha256 != import.digest || previous.size_bytes != import.size {
+                    return Err(AudioError::DownloadIdentityMismatch);
+                }
+                return self
+                    .verified_managed(recording)
+                    .await?
+                    .map(|(existing, _)| existing)
+                    .ok_or(AudioError::DownloadIdentityMismatch);
             }
-            return self
-                .verified_managed(recording)
-                .await?
-                .map(|(existing, _)| existing)
-                .ok_or(AudioError::DownloadIdentityMismatch);
         }
         let directory = self.managed_directory()?;
         let asset_id = Uuid::new_v4();
@@ -421,22 +421,7 @@ impl LocalAudioProfile<'_> {
                 }),
         };
         if let Some(upgrade) = &acquisition.upgrade {
-            if previous
-                .as_ref()
-                .is_none_or(|old| old.asset_id != upgrade.asset_id)
-                || asset
-                    .audio_quality
-                    .as_deref()
-                    .and_then(|raw| serde_json::from_str(raw).ok())
-                    .is_none_or(|new| {
-                        !meowwave_native_music::audio_quality::strictly_better(
-                            &upgrade.quality,
-                            &new,
-                        )
-                    })
-            {
-                return Err(AudioError::DownloadNoBetterQuality);
-            }
+            upgrade.validate(previous.as_ref(), &asset)?;
         }
         if let Some(import) = &acquisition.local_import {
             self.journal_import_placement(&asset, import, part.as_file())
@@ -451,6 +436,7 @@ impl LocalAudioProfile<'_> {
                 metadata,
                 acquisition.local_import.as_ref(),
                 acquisition.upgrade.as_ref(),
+                acquisition.replace_shared,
             )
             .await
         {
@@ -485,6 +471,7 @@ impl LocalAudioProfile<'_> {
         self.managed_committed();
         crate::background_artwork::download_intents::notify();
         if acquisition.upgrade.is_some()
+            || acquisition.replace_shared
             || acquisition
                 .local_import
                 .as_ref()

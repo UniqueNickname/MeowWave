@@ -19,8 +19,38 @@ internal object DownloadUpgrades {
             allow_metered INTEGER NOT NULL, digest TEXT, size INTEGER NOT NULL DEFAULT 0,
             mime TEXT, duration INTEGER, bytes INTEGER NOT NULL DEFAULT 0, error TEXT,
             not_before INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL)""")
+        db.execSQL("""CREATE TABLE IF NOT EXISTS flac_checks(
+            recording_id TEXT PRIMARY KEY, checked INTEGER NOT NULL, attempt TEXT, target TEXT)""")
         db.execSQL("CREATE TABLE IF NOT EXISTS retired_audio(digest TEXT PRIMARY KEY)")
     }
+    fun nextCheck(db:SQLiteDatabase):JSObject {
+        val result=JSObject()
+        db.rawQuery("""SELECT d.recording_id,d.digest FROM android_downloads d
+            LEFT JOIN flac_checks c ON c.recording_id=d.recording_id
+            LEFT JOIN download_upgrades u ON u.recording_id=d.recording_id
+            WHERE d.state='ready' AND d.mime<>'audio/flac' AND coalesce(c.checked,0)<CAST(? AS INTEGER)
+            AND (u.state IS NULL OR u.state NOT IN ($activeSql))
+            ORDER BY coalesce(c.checked,0),d.recording_id LIMIT 1""",arrayOf((now()-900_000).toString())).use {
+            if(it.moveToFirst()){
+                result.put("recording_id",it.getString(0))
+                result.put("baseline",it.getString(1))
+            }
+        }
+        return result
+    }
+
+    fun checked(db:SQLiteDatabase,files:DownloadFiles,id:String,command:JSONObject) {
+        val old=ready(db,id) ?:return
+        if(old.getString("digest")!=command.getString("baseline") || active(db,id))return
+        val target=command.optString("target")
+        if(target.isNotEmpty() && target!=old.getString("digest") && old.getString("mime")!="audio/flac"){
+            start(db,files,id,false)
+        }
+        db.execSQL("""INSERT OR REPLACE INTO flac_checks(recording_id,checked,attempt,target)
+            VALUES(?,?,(SELECT attempt FROM download_upgrades WHERE recording_id=?),?)""",
+            arrayOf<Any?>(id,now(),id,target))
+    }
+
     private fun find(db:SQLiteDatabase,id:String):JSONObject?=
         db.rawQuery("SELECT * FROM download_upgrades WHERE recording_id=?",arrayOf(id)).use{if(it.moveToFirst())DownloadStore.rowJson(it)else null}
     private fun ready(db:SQLiteDatabase,id:String):JSONObject?=
@@ -84,7 +114,9 @@ internal object DownloadUpgrades {
     }
     private fun replace(db:SQLiteDatabase,files:DownloadFiles,old:JSONObject,row:JSONObject){
         val id=row.getString("recording_id")
-        if(!files.publishUpgrade(old,row)){
+        val imported=db.rawQuery("SELECT 1 FROM flac_checks WHERE recording_id=? AND attempt=? AND target=?",
+            arrayOf(id,row.getString("attempt"),row.getString("digest"))).use{it.moveToFirst()}
+        if(!files.publishUpgrade(old,row,imported)){
             files.resetPart(row.getString("attempt"))
             finished(db,id,"not_better")
             return
@@ -136,7 +168,9 @@ internal object DownloadUpgrades {
                 val digest=command.getString("digest")
                 val size=command.getLong("size");val mime=command.getString("mime")
                 require(digest.matches(Regex("[0-9a-f]{64}")) && size>0 && mime in setOf("audio/flac","audio/mpeg","audio/mp4","audio/aac","audio/wav","audio/ogg"))
-                if(digest==old.getString("digest")){
+                val target=db.rawQuery("SELECT target FROM flac_checks WHERE recording_id=? AND attempt=?",
+                    arrayOf(id,attempt)).use{if(it.moveToFirst())it.getString(0) else null}
+                if(digest==old.getString("digest") || (target!=null && (target!=digest || mime!="audio/flac"))){
                     files.resetPart(attempt);finished(db,id,"not_better")
                     return JSObject().apply{put("done",true)}
                 }
