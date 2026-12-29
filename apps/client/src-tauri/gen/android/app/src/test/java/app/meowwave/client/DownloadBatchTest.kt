@@ -4,6 +4,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DownloadBatchTest {
+    @Test fun foregroundTransferKeepsGoingAfterTenMinutesUntilProgressStops() {
+        val batch = DownloadBatch(0, 0)
+        batch.enteredForeground()
+        batch.committedChunk()
+        repeat(16) { assertTrue(batch.beginStep(610_000L + it)) }
+        assertFalse(batch.beginStep(611_000))
+    }
+
     @Test fun activeTransferContinuesAcrossOldBatchLimitsButHasAFixedDeadline() {
         val batch = DownloadBatch(100, 100)
         repeat(100) {

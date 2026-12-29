@@ -15,6 +15,20 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : TauriActivity() {
+    private val notifications = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { /* Downloads also work without notification permission. */ }
+
+    internal fun requestDownloadNotifications() {
+        if (Build.VERSION.SDK_INT < 33 || isFinishing || isDestroyed || !hasWindowFocus()) return
+        val permission = android.Manifest.permission.POST_NOTIFICATIONS
+        val prefs = getPreferences(MODE_PRIVATE)
+        if (checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
+            prefs.getBoolean("asked_download_notifications", false)) return
+        notifications.launch(permission)
+        prefs.edit().putBoolean("asked_download_notifications", true).apply()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(statusBarStyle=SystemBarStyle.dark(Color.TRANSPARENT),navigationBarStyle=SystemBarStyle.dark(Color.TRANSPARENT))
         super.onCreate(savedInstanceState)

@@ -347,6 +347,21 @@ class DownloadNativeTest {
         }finally{cleanup()}
     }
 
+    @Test fun notificationSwitchesFromPreparingToCurrentTrackProgress(){
+        val notification=DownloadNotification(context)
+        val preparing=notification.preparing()
+        assertTrue(preparing.notification.extras.getBoolean(android.app.Notification.EXTRA_PROGRESS_INDETERMINATE))
+        val half=notification.progress(512,1024)
+        assertEquals(preparing.notificationId,half.notificationId)
+        assertEquals(android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,half.foregroundServiceType)
+        assertEquals(50,half.notification.extras.getInt(android.app.Notification.EXTRA_PROGRESS))
+        assertEquals(100,half.notification.extras.getInt(android.app.Notification.EXTRA_PROGRESS_MAX))
+        assertFalse(half.notification.extras.getBoolean(android.app.Notification.EXTRA_PROGRESS_INDETERMINATE))
+        assertNotNull(half.notification.contentIntent)
+        val done=notification.progress(1024,1024)
+        assertEquals(100,done.notification.extras.getInt(android.app.Notification.EXTRA_PROGRESS))
+    }
+
     @Test fun actualWorkManagerProfileRegistrationIsUniqueAndCancelable(){
         val manager=androidx.work.WorkManager.getInstance(context)
         val name="meowwave-download-${profile.server}-${profile.account}"

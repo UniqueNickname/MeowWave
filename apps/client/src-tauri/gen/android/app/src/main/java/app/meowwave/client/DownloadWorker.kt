@@ -16,6 +16,30 @@ internal class DownloadWorker(context: Context, params: WorkerParameters): Worke
     private lateinit var profile: PlaybackProfile
     private lateinit var files: DownloadFiles
     private var retryAfter=0L
+    private val notification=DownloadNotification(applicationContext)
+    private var nextUpdate=0L
+    private var notifiedAttempt:String?=null
+
+    private fun promote(info:androidx.work.ForegroundInfo):Boolean {
+        return try {
+            setForegroundAsync(info).get()
+            true
+        } catch (_:java.util.concurrent.ExecutionException) {
+            // Android can deny foreground promotion when scheduled work starts in the background.
+            nextUpdate=Long.MAX_VALUE
+            false
+        }
+    }
+
+    private fun showProgress(batch:DownloadBatch,attempt:String,bytes:Long,size:Long) {
+        val now=SystemClock.elapsedRealtime()
+        if(isStopped || nextUpdate==Long.MAX_VALUE || (attempt==notifiedAttempt && now<nextUpdate && bytes<size))return
+        if(promote(notification.progress(bytes,size))){
+            batch.enteredForeground()
+            notifiedAttempt=attempt
+            nextUpdate=now+1000
+        }
+    }
     private val network=applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
 
     private fun request(action:String, fields:JSONObject=JSONObject()):JSONObject{
@@ -52,6 +76,7 @@ internal class DownloadWorker(context: Context, params: WorkerParameters): Worke
                 }
                 return Result.success()
             }
+            if(DownloadScheduler.MANUAL in tags && !isStopped)promote(notification.preparing())
             // The identical Rust core and credential gate also drive sync when
             // the Activity is absent. Only bounded pages run per work batch.
             for(i in 0 until 3){
@@ -187,6 +212,8 @@ internal class DownloadWorker(context: Context, params: WorkerParameters): Worke
             return
         }
         if(offset==ticket.asset.size){work(command("complete",prepared));runCatching{cacheArtwork(deadline)};return}
+        val attempt=prepared.getString("attempt")
+        showProgress(batch,attempt,offset,ticket.asset.size)
         for(retry in 0..1){
             if(isStopped || PlaybackOwnership.current()!=profile)throw PlaybackFailure("AUTH_SESSION_EXPIRED")
             try{
@@ -201,15 +228,18 @@ internal class DownloadWorker(context: Context, params: WorkerParameters): Worke
                         val count=input.read(buffer,read,minOf(64*1024,buffer.size-read))
                         if(count<=0)throw IOException("STORAGE_AUDIO_TRUNCATED")
                         read+=count
+                        if(read<buffer.size)showProgress(batch,attempt,offset+read,ticket.asset.size)
                     }
                 }
                 // Crash tail is repaired at next offset. The state commit is
                 // conditional on the same queued attempt and profile.
-                files.append(prepared.getString("attempt"),offset,buffer,offset==0L)
+                files.append(attempt,offset,buffer,offset==0L)
                 offset+=range.length
                 work(command("progress",prepared).put("bytes",offset))
                 batch.committedChunk()
-                if(offset==ticket.asset.size){work(command("complete",prepared));runCatching{cacheArtwork(deadline)}}
+                if(offset==ticket.asset.size)work(command("complete",prepared))
+                showProgress(batch,attempt,offset,ticket.asset.size)
+                if(offset==ticket.asset.size)runCatching{cacheArtwork(deadline)}
                 return
             }catch(error:PlaybackFailure){
                 if(error.code!="STORAGE_TICKET_REJECTED" || retry==1)throw error

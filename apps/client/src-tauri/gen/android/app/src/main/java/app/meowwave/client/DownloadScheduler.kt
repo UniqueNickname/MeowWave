@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit
 /** Native scheduling survives Activity/process death; inputs contain only
  * verified logical profile identifiers, never paths, credentials or URLs. */
 internal object DownloadScheduler {
+    const val MANUAL = "manual-download"
     private fun name(profile: PlaybackProfile) =
         "meowwave-download-${canonicalUuid(profile.server)}-${canonicalUuid(profile.account)}"
     private val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED)
@@ -32,8 +33,9 @@ internal object DownloadScheduler {
                     .putBoolean("maintenance",true).build()).build())
         kick(context,profile)
     }
-    fun kick(context: Context, profile: PlaybackProfile, follow: Boolean = false, delaySeconds: Long = 0) {
+    fun kick(context: Context, profile: PlaybackProfile, follow: Boolean = false, delaySeconds: Long = 0, manual: Boolean = false) {
         val request=OneTimeWorkRequest.Builder(DownloadWorker::class.java).setInputData(input(profile)).setConstraints(constraints)
+            .apply { if(manual) addTag(MANUAL) }
             .setInitialDelay(delaySeconds,TimeUnit.SECONDS).setBackoffCriteria(BackoffPolicy.EXPONENTIAL,30,TimeUnit.SECONDS).build()
         WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(name(profile),
             if(follow)ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP,request)
