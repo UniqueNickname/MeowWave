@@ -7,6 +7,8 @@ mod availability;
 mod collections;
 #[path = "recommendations/embeddings.rs"]
 mod embeddings;
+#[path = "support/empty_database.rs"]
+mod empty_database;
 #[path = "recommendations/fixtures.rs"]
 mod fixtures;
 #[path = "recommendations/helpers.rs"]

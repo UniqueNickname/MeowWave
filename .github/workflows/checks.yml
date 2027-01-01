@@ -76,6 +76,10 @@ jobs:
           bash .github/scripts/audit-native-client.sh "${{ env.RUST_VERSION }}"
 
   server:
+    # Avoid generating debug symbols for every integration test executable.
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
     strategy:
       fail-fast: false
       matrix:
@@ -91,6 +95,11 @@ jobs:
         run: bash .github/scripts/free-linux-runner-disk.sh
       - run: rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal --component rustfmt,clippy
       - run: cargo +${{ env.RUST_VERSION }} fmt --all -- --check
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.os }}-${{ env.RUST_VERSION }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Report Linux build resources
         if: runner.os == 'Linux'
         run: |
@@ -122,7 +131,7 @@ jobs:
           ffprobe -version
           if ($LASTEXITCODE -ne 0) { throw 'FFprobe unavailable' }
       - name: Test Worker to Storage transfer with real media probing
-        run: cargo +${{ env.RUST_VERSION }} test --locked --workspace --lib worker::external::tests::two_node_upload_remeasures_and_persists_only_verified_audio -- --ignored --exact
+        run: cargo +${{ env.RUST_VERSION }} test --locked --workspace --features meowwave-server/offline-fixtures --lib worker::external::tests::two_node_upload_remeasures_and_persists_only_verified_audio -- --ignored --exact
       - name: Smoke test real Server, Worker and Storage processes (Linux)
         if: runner.os == 'Linux'
         timeout-minutes: 20

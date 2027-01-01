@@ -1,3 +1,11 @@
 [workspace]
 members = ["apps/server", "apps/storage", "packages/native-music"]
 resolver = "2"
+
+# Server fixtures repeatedly bootstrap and authenticate real users. Keep
+# the same password parameters and optimize only the hashing dependencies.
+[profile.test.package.argon2]
+opt-level = 3
+
+[profile.test.package.blake2]
+opt-level = 3

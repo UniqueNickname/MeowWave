@@ -1,5 +1,7 @@
 #[path = "support/desktop_fixture.rs"]
 mod desktop_fixture;
+#[path = "support/empty_database.rs"]
+mod empty_database;
 
 use std::{net::SocketAddr, path::Path};
 
@@ -21,7 +23,7 @@ use uuid::Uuid;
 const PASSWORD: &str = "a synthetic owner password";
 
 async fn setup(path: &Path) -> (SqlitePool, Router) {
-    let database = open_database(&path.join("server.sqlite")).await.unwrap();
+    let database = empty_database::create(path).await;
     bootstrap_admin(&database, "Владелец", PASSWORD)
         .await
         .unwrap();
@@ -490,11 +492,9 @@ mod background_artwork;
 #[path = "admin_jobs/recording_metadata.rs"]
 mod recording_metadata;
 
-#[path = "admin_jobs/storage_online_cache.rs"]
-mod storage_online_cache;
-
 #[path = "admin_jobs/storage_download_status.rs"]
 mod storage_download_status;
-
+#[path = "admin_jobs/storage_online_cache.rs"]
+mod storage_online_cache;
 #[path = "admin_jobs/storage_recovery.rs"]
 mod storage_recovery;
