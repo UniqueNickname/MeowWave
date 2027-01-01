@@ -301,8 +301,11 @@ jobs:
           & $test
           exit $LASTEXITCODE
       - if: ${{ !cancelled() }}
+        id: client-tests
         working-directory: apps/client
-        run: cargo +${{ env.RUST_VERSION }} test --locked --manifest-path src-tauri/Cargo.toml --features custom-protocol
+        env:
+          RUSTUP_TOOLCHAIN: ${{ env.RUST_VERSION }}
+        run: ../../.github/scripts/test-windows-client.ps1
       - if: ${{ !cancelled() }}
         working-directory: apps/client
         run: cargo +${{ env.RUST_VERSION }} clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets --features custom-protocol -- -D warnings
@@ -312,7 +315,7 @@ jobs:
         run: ./scripts/windows-analyzer/build-package.ps1
       - name: Verify installation and real embedding inference
         env:
-          RUSTUP_TOOLCHAIN: ${{ env.RUST_VERSION }}
+          CLIENT_TEST_BINARY: ${{ steps.client-tests.outputs.binary }}
         shell: pwsh
         run: |
           if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
@@ -323,7 +326,7 @@ jobs:
           $clientRoot = Join-Path $env:RUNNER_TEMP 'meowwave-analysis-install'
           ./scripts/windows-analyzer/install-package.ps1 -InstallOnly -ClientDataRoot $clientRoot
           ./scripts/windows-analyzer/install-package.ps1 -InstallOnly -ClientDataRoot $clientRoot
-          ./scripts/windows-analyzer/test-package.ps1
+          ./scripts/windows-analyzer/test-package.ps1 -TestBinary $env:CLIENT_TEST_BINARY
 
   client-tauri-build:
     runs-on: windows-2025
