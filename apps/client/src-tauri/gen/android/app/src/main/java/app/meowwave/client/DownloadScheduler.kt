@@ -15,11 +15,13 @@ import java.util.concurrent.TimeUnit
 /** Native scheduling survives Activity/process death; inputs contain only
  * verified logical profile identifiers, never paths, credentials or URLs. */
 internal object DownloadScheduler {
+    const val MANUAL = "manual-download"
     private fun name(profile: PlaybackProfile) =
         "meowwave-download-${canonicalUuid(profile.server)}-${canonicalUuid(profile.account)}"
     private val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED)
         .setRequiresStorageNotLow(true).build()
-    private fun input(profile: PlaybackProfile)=Data.Builder().putString("server",profile.server).putString("account",profile.account).build()
+    private fun input(profile: PlaybackProfile, pending: Boolean = false)=Data.Builder()
+        .putString("server",profile.server).putString("account",profile.account).putBoolean("pending",pending).build()
     fun activate(context: Context, profile: PlaybackProfile) {
         val manager=WorkManager.getInstance(context.applicationContext)
         manager.enqueueUniquePeriodicWork(name(profile)+"-periodic",ExistingPeriodicWorkPolicy.UPDATE,
@@ -31,10 +33,18 @@ internal object DownloadScheduler {
                     .putBoolean("maintenance",true).build()).build())
         kick(context,profile)
     }
-    fun kick(context: Context, profile: PlaybackProfile, follow: Boolean = false, delaySeconds: Long = 0) {
+    fun kick(context: Context, profile: PlaybackProfile, follow: Boolean = false, delaySeconds: Long = 0, manual: Boolean = false) {
         val request=OneTimeWorkRequest.Builder(DownloadWorker::class.java).setInputData(input(profile)).setConstraints(constraints)
+            .apply { if(manual) addTag(MANUAL) }
             .setInitialDelay(delaySeconds,TimeUnit.SECONDS).setBackoffCriteria(BackoffPolicy.EXPONENTIAL,30,TimeUnit.SECONDS).build()
         WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(name(profile),
+            if(follow)ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP,request)
+    }
+    // SQLite defers unavailable files for up to a minute. Keep the immediate queue free.
+    fun waitForStorage(context:Context,profile:PlaybackProfile,follow:Boolean){
+        val request=OneTimeWorkRequest.Builder(DownloadWorker::class.java).setInputData(input(profile,true))
+            .setConstraints(constraints).setInitialDelay(60,TimeUnit.SECONDS).build()
+        WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(name(profile)+"-pending",
             if(follow)ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP,request)
     }
     fun waitForWifi(context:Context,profile:PlaybackProfile){
@@ -44,6 +54,7 @@ internal object DownloadScheduler {
     }
     fun cancel(context:Context,profile:PlaybackProfile){
         WorkManager.getInstance(context.applicationContext).apply{
+            cancelUniqueWork(name(profile)+"-pending")
             cancelUniqueWork(name(profile));cancelUniqueWork(name(profile)+"-periodic");cancelUniqueWork(name(profile)+"-maintenance");cancelUniqueWork(name(profile)+"-wifi")
         }
     }

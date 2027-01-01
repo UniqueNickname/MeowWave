@@ -38,7 +38,9 @@ internal class AccountBackend(context: Context) {
                     if(changed) {
                         val profile=PlaybackOwnership.current()
                         if(profile!=null && profile.server==args.getString("server") && profile.account==args.getString("account")) {
-                            runCatching { DownloadScheduler.kick(appContext,profile) }
+                            val manual = operation=="downloads_control" && it.optInt("pending_count")>0 &&
+                                args.getJSONObject("command").getString("action") in DownloadNotification.manualActions
+                            runCatching { DownloadScheduler.kick(appContext,profile,manual=manual) }
                         }
                     }
                 }

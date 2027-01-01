@@ -14,6 +14,7 @@ import java.util.concurrent.Executors
  * granted endpoints, file paths and background worker actions never cross IPC. */
 @TauriPlugin
 class AndroidDownloadPlugin(activity: Activity): Plugin(activity) {
+    private val mainActivity = activity as? MainActivity
     private val appContext=activity.applicationContext
     private val mediaExecutor=Executors.newSingleThreadExecutor()
     private val executor=Executors.newSingleThreadExecutor()
@@ -26,7 +27,14 @@ class AndroidDownloadPlugin(activity: Activity): Plugin(activity) {
                 val request=JSONObject().put("action","download_control").put("command",invoke.getArgs())
                 val reply=account.request(request)
                 if(reply.has("error"))invoke.resolve(AccountTransport.failure(reply.getString("error")))
-                else invoke.resolve(JSObject(reply.getJSONObject("value").toString()))
+                else {
+                    val result=reply.getJSONObject("value")
+                    val action=request.getJSONObject("command").getString("action")
+                    if(result.optInt("pending_count")>0 && action in DownloadNotification.manualActions){
+                        mainActivity?.runOnUiThread { mainActivity.requestDownloadNotifications() }
+                    }
+                    invoke.resolve(JSObject(result.toString()))
+                }
             } catch(_:Exception){invoke.resolve(AccountTransport.failure("DOWNLOAD_UNAVAILABLE"))}
         }
     }

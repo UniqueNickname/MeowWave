@@ -347,6 +347,21 @@ class DownloadNativeTest {
         }finally{cleanup()}
     }
 
+    @Test fun notificationSwitchesFromPreparingToCurrentTrackProgress(){
+        val notification=DownloadNotification(context)
+        val preparing=notification.preparing()
+        assertTrue(preparing.notification.extras.getBoolean(android.app.Notification.EXTRA_PROGRESS_INDETERMINATE))
+        val half=notification.progress(512,1024)
+        assertEquals(preparing.notificationId,half.notificationId)
+        assertEquals(android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,half.foregroundServiceType)
+        assertEquals(50,half.notification.extras.getInt(android.app.Notification.EXTRA_PROGRESS))
+        assertEquals(100,half.notification.extras.getInt(android.app.Notification.EXTRA_PROGRESS_MAX))
+        assertFalse(half.notification.extras.getBoolean(android.app.Notification.EXTRA_PROGRESS_INDETERMINATE))
+        assertNotNull(half.notification.contentIntent)
+        val done=notification.progress(1024,1024)
+        assertEquals(100,done.notification.extras.getInt(android.app.Notification.EXTRA_PROGRESS))
+    }
+
     @Test fun actualWorkManagerProfileRegistrationIsUniqueAndCancelable(){
         val manager=androidx.work.WorkManager.getInstance(context)
         val name="meowwave-download-${profile.server}-${profile.account}"
@@ -359,12 +374,18 @@ class DownloadNativeTest {
             DownloadScheduler.activate(context,profile)
             val second=manager.getWorkInfosForUniqueWork("$name-periodic").get(10,seconds)
             assertEquals(first.single().id,second.single().id)
+            repeat(2) { DownloadScheduler.waitForStorage(context,profile,false) }
+            val pending=manager.getWorkInfosForUniqueWork("$name-pending").get(10,seconds).single()
+            assertEquals(60_000L,pending.initialDelayMillis)
+            DownloadScheduler.waitForStorage(context,profile,true)
+            assertEquals(2,manager.getWorkInfosForUniqueWork("$name-pending").get(10,seconds).size)
         }finally{
             DownloadScheduler.cancel(context,profile)
         }
         // Query through the real WorkManager database/operation ordering.
         assertTrue(manager.getWorkInfosForUniqueWork("$name-periodic").get(10,seconds).all{it.state.isFinished})
         assertTrue(manager.getWorkInfosForUniqueWork("$name-maintenance").get(10,seconds).all{it.state.isFinished})
+        assertTrue(manager.getWorkInfosForUniqueWork("$name-pending").get(10,seconds).all{it.state.isFinished})
     }
 
     @Test fun httpsRangeTruncationAndBadEtagResumeVerifiedOffline(){

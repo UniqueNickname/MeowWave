@@ -15,6 +15,11 @@ permissions:
 
 env:
   RUST_VERSION: '1.100.1'
+  # Fresh CI runners do not reuse incremental build state. Keep line tables
+  # for backtraces without full DWARF/PDB data in every test binary.
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '1'
+  CARGO_PROFILE_TEST_DEBUG: '1'
 
 jobs:
   file-length:
@@ -76,14 +81,27 @@ jobs:
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ matrix.os == 'windows-2025' && 60 || 40 }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Reclaim unused Linux runner SDKs
+        if: runner.os == 'Linux'
+        run: bash .github/scripts/free-linux-runner-disk.sh
       - run: rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal --component rustfmt,clippy
       - run: cargo +${{ env.RUST_VERSION }} fmt --all -- --check
+      - name: Report Linux build resources
+        if: runner.os == 'Linux'
+        run: |
+          df -h "$GITHUB_WORKSPACE"
+          free -h
       - run: cargo +${{ env.RUST_VERSION }} test --locked --workspace --features meowwave-server/offline-fixtures
+      - name: Report Linux resources after tests
+        if: ${{ always() && runner.os == 'Linux' }}
+        run: |
+          df -h "$GITHUB_WORKSPACE"
+          free -h
       - name: Install FFprobe for the Storage transfer test (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -107,12 +125,21 @@ jobs:
         run: cargo +${{ env.RUST_VERSION }} test --locked --workspace --lib worker::external::tests::two_node_upload_remeasures_and_persists_only_verified_audio -- --ignored --exact
       - name: Smoke test real Server, Worker and Storage processes (Linux)
         if: runner.os == 'Linux'
-        timeout-minutes: 10
+        timeout-minutes: 20
         run: |
           cargo +${{ env.RUST_VERSION }} build --locked -p meowwave-server -p meowwave-storage --features meowwave-server/offline-fixtures
           python3 -B scripts/storage/smoke-external-worker.py
           python3 -B scripts/storage/smoke-external-worker.py --without-search-logs
       - run: cargo +${{ env.RUST_VERSION }} clippy --locked --workspace --all-targets -- -D warnings
+      - name: Reclaim completed server test artifacts if disk space is low
+        if: runner.os == 'Linux'
+        run: |
+          df -h "$GITHUB_WORKSPACE"
+          available=$(df -Pk "$GITHUB_WORKSPACE" | awk 'NR == 2 {print $4}')
+          if (( available < 4 * 1024 * 1024 )); then
+            cargo +${{ env.RUST_VERSION }} clean -p meowwave-server -p meowwave-storage -p meowwave-native-music
+          fi
+          df -h "$GITHUB_WORKSPACE"
       - run: cargo +${{ env.RUST_VERSION }} run --locked --bin sqlite-probe -- target/ci.sqlite
 
   api-contract:
@@ -187,7 +214,8 @@ jobs:
 
   client-tests:
     runs-on: windows-2025
-    timeout-minutes: 20
+    # Unit and both Chromium suites exceed 20 minutes on private runners.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -297,7 +325,8 @@ jobs:
 
   client-android-apk:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    # Both ABIs are built in debug and release on a two-core private runner.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -311,6 +340,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Reclaim unused Linux runner SDKs
+        run: bash .github/scripts/free-linux-runner-disk.sh
       - name: Install Android SDK and pinned Rust targets
         run: |
           # Some ubuntu runner images no longer include the Android SDK or sdkmanager.
@@ -360,16 +391,32 @@ jobs:
         env:
           RUSTUP_TOOLCHAIN: ${{ env.RUST_VERSION }}
         run: |
+          df -h "$GITHUB_WORKSPACE"
+          free -h
           # The real APK build already produced x86_64 native libraries.
           # AGP exposes assembleUniversalDebugAndroidTest (the unqualified
           # assembleDebugAndroidTest is ambiguous with ABI product flavors).
           # Restrict the harness ABI and avoid a redundant native build.
           bash ./gradlew :app:assembleUniversalDebugAndroidTest :app:testUniversalDebugUnitTest -PabiList=x86_64 -ParchList=x86_64 -PtargetList=x86_64 -x :app:rustBuildUniversalDebug
+      - name: Reclaim completed debug Rust build intermediates
+        working-directory: apps/client/src-tauri
+        run: |
+          # Debug and instrumentation APKs are already assembled. The release
+          # build only needs release intermediates; keep every APK output.
+          (cd gen/android && bash ./gradlew --stop)
+          cargo +${{ env.RUST_VERSION }} clean --profile dev --target aarch64-linux-android
+          cargo +${{ env.RUST_VERSION }} clean --profile dev --target x86_64-linux-android
+          df -h "$GITHUB_WORKSPACE"
+          free -h
       - name: Build non-debug release candidates
         working-directory: apps/client
         env:
           RUSTUP_TOOLCHAIN: ${{ env.RUST_VERSION }}
+          # Bound concurrent Rust link/codegen memory beside the Gradle JVM.
+          CARGO_BUILD_JOBS: '1'
         run: |
+          df -h "$GITHUB_WORKSPACE"
+          free -h
           npm run tauri -- android build --ci --apk --target aarch64 x86_64 --split-per-abi
           git diff --exit-code -- src-tauri/Cargo.lock
       - name: Verify release package and prepare same-signer upgrade
@@ -381,6 +428,15 @@ jobs:
           path: ${{ runner.temp }}/meowwave-release/phone-candidate.apk
           if-no-files-found: error
           retention-days: 7
+      - name: Reclaim build resources before starting the emulator
+        working-directory: apps/client/src-tauri
+        run: |
+          # Upgrade preparation copied all three APKs into RUNNER_TEMP, and
+          # the release candidate is published; native build outputs are done.
+          (cd gen/android && bash ./gradlew --stop)
+          cargo +${{ env.RUST_VERSION }} clean
+          df -h "$GITHUB_WORKSPACE"
+          free -h
       - name: Verify API 29 launch and SQLite projection
         run: |
           sdkmanager --install "emulator" "system-images;android-29;google_apis;x86_64"
