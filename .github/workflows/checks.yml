@@ -83,7 +83,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025]
+        include:
+          - { os: ubuntu-24.04 }
+          - { os: ubuntu-24.04-arm }
+          - { os: windows-2025, suite: unit }
+          - { os: windows-2025, suite: admin }
+          - { os: windows-2025, suite: integration }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -104,7 +109,12 @@ jobs:
         run: |
           df -h "$GITHUB_WORKSPACE"
           free -h
-      - run: cargo +${{ env.RUST_VERSION }} test --locked --workspace --features meowwave-server/offline-fixtures
+      - if: runner.os == 'Windows'
+        env:
+          RUSTUP_TOOLCHAIN: ${{ env.RUST_VERSION }}
+        run: ./.github/scripts/test-windows-server.ps1 -Suite ${{ matrix.suite }}
+      - if: runner.os == 'Linux'
+        run: cargo +${{ env.RUST_VERSION }} test --locked --workspace --features meowwave-server/offline-fixtures
       - name: Report Linux resources after tests
         if: ${{ always() && runner.os == 'Linux' }}
         run: |
@@ -118,18 +128,10 @@ jobs:
             sudo apt-get install -y ffmpeg
           fi
           ffprobe -version
-      - name: Install FFprobe for the Storage transfer test (Windows)
-        if: runner.os == 'Windows'
-        run: |
-          if (!(Get-Command ffprobe -ErrorAction SilentlyContinue)) {
-            choco install ffmpeg --yes --no-progress
-            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed' }
-            $env:PATH += ";$env:ChocolateyInstall\bin"
-            "$env:ChocolateyInstall\bin" >> $env:GITHUB_PATH
-          }
-          ffprobe -version
-          if ($LASTEXITCODE -ne 0) { throw 'FFprobe unavailable' }
+      - if: matrix.suite == 'unit'
+        run: ./.github/scripts/install-ffmpeg.ps1
       - name: Test Worker to Storage transfer with real media probing
+        if: runner.os == 'Linux' || matrix.suite == 'unit'
         run: cargo +${{ env.RUST_VERSION }} test --locked --workspace --features meowwave-server/offline-fixtures --lib worker::external::tests::two_node_upload_remeasures_and_persists_only_verified_audio -- --ignored --exact
       - name: Smoke test real Server, Worker and Storage processes (Linux)
         if: runner.os == 'Linux'
@@ -145,7 +147,8 @@ jobs:
           wait "$with_logs" || status=$?
           wait "$without_logs" || status=$?
           exit "$status"
-      - run: cargo +${{ env.RUST_VERSION }} clippy --locked --workspace --all-targets -- -D warnings
+      - if: runner.os == 'Linux' || matrix.suite == 'integration'
+        run: cargo +${{ env.RUST_VERSION }} clippy --locked --workspace --all-targets -- -D warnings
       - name: Reclaim completed server test artifacts if disk space is low
         if: runner.os == 'Linux'
         run: |
@@ -155,7 +158,8 @@ jobs:
             cargo +${{ env.RUST_VERSION }} clean -p meowwave-server -p meowwave-storage -p meowwave-native-music
           fi
           df -h "$GITHUB_WORKSPACE"
-      - run: cargo +${{ env.RUST_VERSION }} run --locked --bin sqlite-probe -- target/ci.sqlite
+      - if: runner.os == 'Linux' || matrix.suite == 'unit'
+        run: cargo +${{ env.RUST_VERSION }} run --locked --bin sqlite-probe -- target/ci.sqlite
 
   api-contract:
     runs-on: windows-2025
@@ -262,6 +266,10 @@ jobs:
         run: npm run test:e2e
 
   client-rust:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [library, core]
     env:
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_PROFILE_TEST_DEBUG: '0'
@@ -293,6 +301,7 @@ jobs:
           workspaces: apps/client/src-tauri
           key: windows-client
       - name: Verify build-time OAuth configuration
+        if: matrix.suite == 'core'
         shell: pwsh
         run: |
           $test = Join-Path $env:RUNNER_TEMP 'meowwave-yandex-build-tests.exe'
@@ -305,24 +314,22 @@ jobs:
         working-directory: apps/client
         env:
           RUSTUP_TOOLCHAIN: ${{ env.RUST_VERSION }}
-        run: ../../.github/scripts/test-windows-client.ps1
-      - if: ${{ !cancelled() }}
+        run: ../../.github/scripts/test-windows-client.ps1 -Suite ${{ matrix.suite }}
+      - if: ${{ !cancelled() && matrix.suite == 'core' }}
         working-directory: apps/client
         run: cargo +${{ env.RUST_VERSION }} clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets --features custom-protocol -- -D warnings
 
       - name: Build verified CLAP package
+        if: matrix.suite == 'library'
         shell: pwsh
         run: ./scripts/windows-analyzer/build-package.ps1
       - name: Verify installation and real embedding inference
+        if: matrix.suite == 'library'
         env:
           CLIENT_TEST_BINARY: ${{ steps.client-tests.outputs.binary }}
         shell: pwsh
         run: |
-          if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
-            choco install ffmpeg --yes --no-progress
-            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed' }
-            $env:PATH += ";$env:ChocolateyInstall\bin"
-          }
+          ./.github/scripts/install-ffmpeg.ps1
           $clientRoot = Join-Path $env:RUNNER_TEMP 'meowwave-analysis-install'
           ./scripts/windows-analyzer/install-package.ps1 -InstallOnly -ClientDataRoot $clientRoot
           ./scripts/windows-analyzer/install-package.ps1 -InstallOnly -ClientDataRoot $clientRoot
