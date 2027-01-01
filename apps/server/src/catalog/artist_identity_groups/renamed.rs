@@ -227,9 +227,7 @@ mod tests {
     #[tokio::test]
     async fn verified_rename_merges_two_groups_preserving_old_routes_and_edition_evidence() {
         let temp = tempfile::tempdir().unwrap();
-        let database = crate::open_database(&temp.path().join("rename.sqlite"))
-            .await
-            .unwrap();
+        let database = crate::empty_database::create_at(&temp.path().join("rename.sqlite")).await;
         let mut db = database.begin_with("BEGIN IMMEDIATE").await.unwrap();
         let mono = fixture("mc-b-10", "Old Name");
         let old = fixture("11", "Old Name");

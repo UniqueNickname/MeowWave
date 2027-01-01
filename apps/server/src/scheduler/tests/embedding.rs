@@ -17,9 +17,7 @@ fn config() -> ServerConfig {
 #[tokio::test]
 async fn production_poller_never_fabricates_vectors() {
     let dir = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&dir.path().join("scheduler.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&dir.path().join("scheduler.sqlite")).await;
     add_embedding_model(&db, "model-1", "1").await;
     add_embedding_recording(&db, "rec-x").await;
     poll(&db, &config()).await.unwrap();
@@ -50,9 +48,7 @@ async fn production_poller_never_fabricates_vectors() {
 #[tokio::test]
 async fn missing_versions_and_rate_budget_are_per_job() {
     let dir = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&dir.path().join("scheduler.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&dir.path().join("scheduler.sqlite")).await;
     add_embedding_model(&db, "model-1", "1").await;
     add_embedding_model(&db, "model-2", "2:next").await;
     add_embedding_recording(&db, "rec-x").await;
@@ -84,9 +80,7 @@ async fn missing_versions_and_rate_budget_are_per_job() {
 #[tokio::test]
 async fn one_live_lease_and_expired_fence_cannot_publish() {
     let dir = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&dir.path().join("scheduler.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&dir.path().join("scheduler.sqlite")).await;
     add_embedding_model(&db, "model-1", "1").await;
     add_embedding_recording(&db, "rec-x").await;
     add_embedding_recording(&db, "rec-y").await;
@@ -124,9 +118,7 @@ async fn one_live_lease_and_expired_fence_cannot_publish() {
 #[tokio::test]
 async fn cache_hit_avoids_audio_and_failure_does_not_publish() {
     let dir = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&dir.path().join("scheduler.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&dir.path().join("scheduler.sqlite")).await;
     add_embedding_model(&db, "model-1", "1").await;
     add_embedding_recording(&db, "rec-x").await;
     let cfg = config();

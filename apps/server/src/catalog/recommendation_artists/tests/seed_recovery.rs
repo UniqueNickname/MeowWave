@@ -3,9 +3,8 @@ use super::*;
 #[tokio::test]
 async fn song_radio_recovers_artist_when_youtube_music_is_unavailable() {
     let directory = tempfile::tempdir().unwrap();
-    let database = crate::open_database(&directory.path().join("seed-recovery.sqlite"))
-        .await
-        .unwrap();
+    let database =
+        crate::empty_database::create_at(&directory.path().join("seed-recovery.sqlite")).await;
     let password = "password-for-seed-recovery";
     crate::auth::bootstrap_admin(&database, "Owner", password)
         .await

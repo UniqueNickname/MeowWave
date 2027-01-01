@@ -94,9 +94,7 @@ async fn shutdown_cancels_and_joins_a_worker_that_does_not_drain() {
 #[tokio::test]
 async fn stalled_recommendation_reader_does_not_consume_api_connection() {
     let dir = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&dir.path().join("isolated.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&dir.path().join("isolated.sqlite")).await;
     let snapshots = crate::scheduler::runtime::snapshot_pool(&db);
     let mut worker = snapshots.begin().await.unwrap();
     let before: i64 = sqlx::query_scalar("SELECT count(*) FROM users")

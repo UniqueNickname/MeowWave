@@ -117,9 +117,8 @@ mod tests {
     #[tokio::test]
     async fn verified_ready_file_repairs_a_newer_missing_snapshot_without_duplicate_reports() {
         let root = tempfile::tempdir().unwrap();
-        let mut db = crate::library::profile_db::open_database(&root.path().join("sync.sqlite"))
-            .await
-            .unwrap();
+        let mut db =
+            crate::library::profile_db::fixture::create(&root.path().join("sync.sqlite")).await;
         let device = uuid::Uuid::new_v4();
         let recording = uuid::Uuid::new_v4();
         let key = format!("{device}/{recording}");

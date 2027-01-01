@@ -130,9 +130,7 @@ async fn fixture_with_tracks(
 
 async fn fixture_database() -> (tempfile::TempDir, sqlx::SqlitePool, String) {
     let folder = tempfile::tempdir().unwrap();
-    let database = crate::open_database(&folder.path().join("vivarium.sqlite"))
-        .await
-        .unwrap();
+    let database = crate::empty_database::create_at(&folder.path().join("vivarium.sqlite")).await;
     let root = {
         let mut tx = database.begin().await.unwrap();
         let root = crate::catalog::artist_identity::import(&mut tx, artist(MONO_ARTIST))

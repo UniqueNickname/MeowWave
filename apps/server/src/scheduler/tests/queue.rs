@@ -10,9 +10,8 @@ use super::fixtures::{add_job, add_user, job_status};
 #[tokio::test]
 async fn failed_publish_backs_off_and_keeps_the_fence() {
     let directory = tempfile::tempdir().unwrap();
-    let database = crate::open_database(&directory.path().join("scheduler.sqlite"))
-        .await
-        .unwrap();
+    let database =
+        crate::empty_database::create_at(&directory.path().join("scheduler.sqlite")).await;
     add_user(&database, "alice").await;
     sqlx::query(
         "CREATE TRIGGER reject_runs BEFORE INSERT ON recommendation_runs
@@ -153,9 +152,7 @@ async fn one_active_lease_manual_priority_and_aged_automatic_work() {
 async fn completion_atomically_requeues_the_pending_generation_without_losing_the_fence() {
     use crate::scheduler::queue;
     let directory = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&directory.path().join("rerun.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&directory.path().join("rerun.sqlite")).await;
     add_user(&db, "alice").await;
     add_job(&db, "daily_mix", "alice", "today").await;
     let job = queue::claim(&db, 100).await.unwrap().unwrap();
@@ -179,9 +176,7 @@ async fn completion_atomically_requeues_the_pending_generation_without_losing_th
 async fn opt_in_two_does_not_duplicate_a_scope_or_allow_a_third_lease() {
     use crate::scheduler::queue;
     let directory = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&directory.path().join("budget2.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&directory.path().join("budget2.sqlite")).await;
     for user in ["a", "b", "c"] {
         add_user(&db, user).await;
         add_job(&db, "daily_mix", user, "today").await;
@@ -205,9 +200,7 @@ async fn opt_in_two_does_not_duplicate_a_scope_or_allow_a_third_lease() {
 async fn weekly_claim_waits_for_matching_manual_generation_preparation() {
     use crate::scheduler::queue;
     let directory = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&directory.path().join("weekly-claim.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&directory.path().join("weekly-claim.sqlite")).await;
     add_user(&db, "alice").await;
     add_job(&db, "weekly_releases", "alice", "2026-12-26").await;
     let id: String = sqlx::query_scalar("SELECT id FROM jobs WHERE kind='weekly_releases'")

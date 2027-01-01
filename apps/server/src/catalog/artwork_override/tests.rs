@@ -3,9 +3,7 @@ use super::*;
 #[tokio::test]
 async fn rejects_cross_entity_assets_and_preserves_lock_on_stale_write() {
     let root = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&root.path().join("artwork.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&root.path().join("artwork.sqlite")).await;
     let mut tx = db.begin_with("BEGIN IMMEDIATE").await.unwrap();
     let id = Uuid::from_u128(1);
     let other = Uuid::from_u128(2);
@@ -65,9 +63,7 @@ async fn artist_options_include_only_confirmed_allowed_profiles_and_can_be_selec
     use serde_json::json;
 
     let root = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&root.path().join("linked-artwork.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&root.path().join("linked-artwork.sqlite")).await;
     let mut tx = db.begin_with("BEGIN IMMEDIATE").await.unwrap();
     let id = Uuid::from_u128(1);
     let fixtures = [

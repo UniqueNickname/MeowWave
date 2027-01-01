@@ -13,6 +13,8 @@ mod catalog_read;
 mod desktop_trust;
 #[path = "login/devices.rs"]
 mod devices;
+#[path = "support/empty_database.rs"]
+mod empty_database;
 #[path = "login/likes.rs"]
 mod likes;
 #[path = "login/listening_events.rs"]

@@ -132,9 +132,7 @@ async fn exact_guest_visibility_is_private_to_account_and_discography() {
     use tower::ServiceExt;
 
     let folder = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&folder.path().join("guest-visibility.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&folder.path().join("guest-visibility.sqlite")).await;
     let password = "test passphrase for local administrators only";
     crate::auth::bootstrap_admin(&db, "Owner", password)
         .await

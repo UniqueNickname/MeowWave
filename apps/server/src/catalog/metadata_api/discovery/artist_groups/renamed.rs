@@ -383,9 +383,8 @@ mod tests {
         let address = listener.local_addr().unwrap();
         let task = tokio::spawn(async move { axum::serve(listener, fixture).await.unwrap() });
         let tmp = tempfile::tempdir().unwrap();
-        let database = crate::open_database(&tmp.path().join("existing-rename.sqlite"))
-            .await
-            .unwrap();
+        let database =
+            crate::empty_database::create_at(&tmp.path().join("existing-rename.sqlite")).await;
         let (router, mut catalog) =
             crate::catalog::router(database.clone(), XChaCha20Poly1305::new(&[8; 32].into()));
         drop(router);

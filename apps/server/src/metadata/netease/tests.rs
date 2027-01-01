@@ -9,9 +9,7 @@ use std::sync::{
 #[tokio::test]
 async fn public_metadata_dispatch_uses_default_policy_after_cache_and_scopes_ids() {
     let temp = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&temp.path().join("net.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&temp.path().join("net.sqlite")).await;
     let requests = Arc::new(AtomicUsize::new(0));
     let fixture = Router::new()
         .route("/api/search/get", get({
@@ -106,9 +104,7 @@ fn album_payload_with_short_fields_preserves_metadata_and_never_projects_media()
 async fn netease_covers_enrich_search_and_exact_lookup_respects_independent_policy() {
     const COVER: &str = "https://p2.music.126.net/abc-X==/123456.jpg";
     let temp = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&temp.path().join("net-art.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&temp.path().join("net-art.sqlite")).await;
     let fixture = Router::new()
         .route("/api/search/get", get(|| async {
             Json(json!({"code":200,"result":{"songs":[
@@ -189,9 +185,8 @@ async fn netease_covers_enrich_search_and_exact_lookup_respects_independent_poli
 #[tokio::test]
 async fn artist_identity_evidence_uses_confirmed_profile_releases_beyond_name_search() {
     let temp = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&temp.path().join("artist-release-evidence.sqlite"))
-        .await
-        .unwrap();
+    let db =
+        crate::empty_database::create_at(&temp.path().join("artist-release-evidence.sqlite")).await;
     let fixture = Router::new()
         .route("/api/search/get", get(|| async {
             Json(json!({"code":200,"result":{"albums":[

@@ -3,9 +3,8 @@ use super::*;
 #[tokio::test]
 async fn stale_errors_are_retired_only_for_the_exact_device_and_recording() {
     let root = tempfile::tempdir().unwrap();
-    let mut db = crate::library::profile_db::open_database(&root.path().join("sync.sqlite"))
-        .await
-        .unwrap();
+    let mut db =
+        crate::library::profile_db::fixture::create(&root.path().join("sync.sqlite")).await;
     let recording = Uuid::new_v4().to_string();
     let device = Uuid::new_v4();
     let other = Uuid::new_v4();
@@ -36,9 +35,8 @@ async fn stale_errors_are_retired_only_for_the_exact_device_and_recording() {
 #[tokio::test]
 async fn stale_availability_and_queue_are_found_in_same_profile_only() {
     let root = tempfile::tempdir().unwrap();
-    let mut db = crate::library::profile_db::open_database(&root.path().join("sync.sqlite"))
-        .await
-        .unwrap();
+    let mut db =
+        crate::library::profile_db::fixture::create(&root.path().join("sync.sqlite")).await;
     let device = Uuid::new_v4();
     let other = Uuid::new_v4();
     let id = Uuid::new_v4().to_string();

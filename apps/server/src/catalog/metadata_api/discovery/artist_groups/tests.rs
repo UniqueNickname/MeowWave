@@ -361,9 +361,8 @@ async fn confirms_one_full_matching_barcode_using_exact_deezer_recording_pages()
             }),
         );
     let root = tempfile::tempdir().unwrap();
-    let database = crate::open_database(&root.path().join("standard-artist.sqlite"))
-        .await
-        .unwrap();
+    let database =
+        crate::empty_database::create_at(&root.path().join("standard-artist.sqlite")).await;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let task = tokio::spawn(async move { axum::serve(listener, server).await.unwrap() });

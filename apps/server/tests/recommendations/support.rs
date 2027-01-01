@@ -11,7 +11,6 @@ use axum::http::StatusCode;
 use axum::Router;
 use meowwave_server::auth::auth_router;
 use meowwave_server::auth::bootstrap_admin;
-use meowwave_server::open_database;
 use serde_json::json;
 use serde_json::Value;
 use sqlx::SqlitePool;
@@ -28,7 +27,7 @@ static RECOMMENDATION_REQUESTS: tokio::sync::Mutex<()> = tokio::sync::Mutex::con
 
 pub(super) const PASSWORD: &str = "a synthetic account password";
 pub(super) async fn setup(path: &Path) -> (SqlitePool, Router) {
-    let database = open_database(&path.join("server.sqlite")).await.unwrap();
+    let database = crate::empty_database::create(path).await;
     bootstrap_admin(&database, "Владелец", PASSWORD)
         .await
         .unwrap();

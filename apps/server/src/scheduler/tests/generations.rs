@@ -134,9 +134,7 @@ async fn manual_mix_rejects_newly_excluded_selected_artist() {
 
 async fn standard_generation(cancel: bool, exclude: bool) {
     let temp = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&temp.path().join("manual-race.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&temp.path().join("manual-race.sqlite")).await;
     let now = clock().unwrap();
     add_user(&db, "alice").await;
     sqlx::raw_sql(
@@ -221,9 +219,7 @@ async fn standard_generation(cancel: bool, exclude: bool) {
 #[tokio::test]
 async fn thematic_history_explains_no_publication_for_empty_library() {
     let directory = tempfile::tempdir().unwrap();
-    let database = crate::open_database(&directory.path().join("themes.sqlite"))
-        .await
-        .unwrap();
+    let database = crate::empty_database::create_at(&directory.path().join("themes.sqlite")).await;
     add_user(&database, "alice").await;
     let mut connection = database.acquire().await.unwrap();
     let slot = current_slots(&mut connection, clock().unwrap())

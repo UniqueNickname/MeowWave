@@ -3,9 +3,8 @@ use super::*;
 #[tokio::test]
 async fn batch_reads_updated_catalog_metadata_without_audio_or_network() {
     let dir = tempfile::tempdir().unwrap();
-    let mut db = crate::library::profile_db::open_database(&dir.path().join("projection.sqlite"))
-        .await
-        .unwrap();
+    let mut db =
+        crate::library::profile_db::fixture::create(&dir.path().join("projection.sqlite")).await;
     let old = Uuid::new_v4();
     let recording = Uuid::new_v4();
     let artist = Uuid::new_v4();

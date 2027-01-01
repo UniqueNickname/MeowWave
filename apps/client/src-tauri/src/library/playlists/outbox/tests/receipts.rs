@@ -4,9 +4,9 @@ use super::*;
 fn invalid_receipt_rolls_back_the_batch() {
     tauri::async_runtime::block_on(async {
         let directory = tempfile::tempdir().unwrap();
-        let mut database = open_database(&directory.path().join("sync.sqlite"))
-            .await
-            .unwrap();
+        let mut database =
+            crate::library::profile_db::fixture::create(&directory.path().join("sync.sqlite"))
+                .await;
         let mut batch = Vec::new();
         let (device, recording) = (Uuid::new_v4(), Uuid::new_v4());
         for (local_seq, kind, id, payload) in [

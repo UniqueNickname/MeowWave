@@ -97,9 +97,8 @@ async fn identical_concurrent_queries_share_one_request_and_503_uses_stale_cache
     };
 
     let directory = tempfile::tempdir().unwrap();
-    let database = crate::open_database(&directory.path().join("metadata.sqlite"))
-        .await
-        .unwrap();
+    let database =
+        crate::empty_database::create_at(&directory.path().join("metadata.sqlite")).await;
     let calls = Arc::new(AtomicUsize::new(0));
     let app = Router::new()
         .route(
@@ -172,9 +171,7 @@ fn discovery_scopes_escape_terms_and_keep_artist_and_release_search_separate() {
 #[tokio::test]
 async fn transport_failure_blocks_other_requests_without_discarding_cache() {
     let dir = tempfile::tempdir().unwrap();
-    let database = crate::open_database(&dir.path().join("metadata.sqlite"))
-        .await
-        .unwrap();
+    let database = crate::empty_database::create_at(&dir.path().join("metadata.sqlite")).await;
     let mut provider = MusicBrainz::new(database, "test@example.invalid").unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     provider.base = format!("http://{}", listener.local_addr().unwrap());
@@ -223,9 +220,7 @@ async fn central_metadata_rule_blocks_upstream_without_removing_saved_cache() {
     };
 
     let directory = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&directory.path().join("metadata.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&directory.path().join("metadata.sqlite")).await;
     let mut provider = MusicBrainz::new(db.clone(), "fixture@example.invalid").unwrap();
     let requests = Arc::new(AtomicUsize::new(0));
     let fixture = Router::new()

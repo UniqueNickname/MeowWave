@@ -50,9 +50,7 @@ async fn post_json(
 #[tokio::test]
 async fn starts_an_artist_station_before_the_provider_artist_exists_locally() {
     let directory = tempfile::tempdir().unwrap();
-    let database = crate::open_database(&directory.path().join("radio.sqlite"))
-        .await
-        .unwrap();
+    let database = crate::empty_database::create_at(&directory.path().join("radio.sqlite")).await;
     let password = "password-for-radio-test";
     crate::auth::bootstrap_admin(&database, "Owner", password)
         .await
@@ -133,9 +131,7 @@ const COVER: &str = "https://cdn-images.dzcdn.net/images/cover/test/250x250.jpg"
 #[tokio::test]
 async fn refreshing_a_provider_recording_adds_missing_display_metadata() {
     let directory = tempfile::tempdir().unwrap();
-    let database = crate::open_database(&directory.path().join("catalog.sqlite"))
-        .await
-        .unwrap();
+    let database = crate::empty_database::create_at(&directory.path().join("catalog.sqlite")).await;
     let mut connection = database.acquire().await.unwrap();
     let album = json!({"id": "500", "title": "Seed album", "artwork": COVER});
     let track = json!({
@@ -227,9 +223,7 @@ fn test_catalog(database: sqlx::SqlitePool, discovery: Deezer) -> Catalog {
 #[tokio::test]
 async fn refresh_discovers_tracks_for_a_followed_artist_without_a_provider_identity() {
     let directory = tempfile::tempdir().unwrap();
-    let database = crate::open_database(&directory.path().join("catalog.sqlite"))
-        .await
-        .unwrap();
+    let database = crate::empty_database::create_at(&directory.path().join("catalog.sqlite")).await;
     crate::auth::bootstrap_admin(&database, "Owner", "password-for-mix-test")
         .await
         .unwrap();
@@ -284,9 +278,7 @@ async fn refresh_discovers_tracks_for_a_followed_artist_without_a_provider_ident
 #[tokio::test]
 async fn local_radio_imports_new_tracks_before_its_first_batch() {
     let directory = tempfile::tempdir().unwrap();
-    let database = crate::open_database(&directory.path().join("radio.sqlite"))
-        .await
-        .unwrap();
+    let database = crate::empty_database::create_at(&directory.path().join("radio.sqlite")).await;
     let password = "password-for-local-radio-test";
     crate::auth::bootstrap_admin(&database, "Owner", password)
         .await

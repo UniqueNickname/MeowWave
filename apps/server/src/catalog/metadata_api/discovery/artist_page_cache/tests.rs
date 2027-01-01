@@ -104,9 +104,7 @@ async fn cold_waits_but_warm_reopens_after_restart_before_revalidation() {
 #[tokio::test]
 async fn partial_refresh_does_not_replace_snapshot_and_another_policy_misses() {
     let folder = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&folder.path().join("partial.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&folder.path().join("partial.sqlite")).await;
     let original = key("warm-partial", 1);
     load(db.clone(), original.clone(), async {
         Ok((art("Complete"), true))
@@ -144,9 +142,7 @@ async fn partial_refresh_does_not_replace_snapshot_and_another_policy_misses() {
 #[tokio::test]
 async fn first_nonempty_partial_is_a_provisional_snapshot_not_an_empty_one() {
     let folder = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&folder.path().join("provisional.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&folder.path().join("provisional.sqlite")).await;
     let key = key("provisional", 1);
     load(db.clone(), key.clone(), async {
         Ok((DiscoveryResult::default(), true))
@@ -189,9 +185,7 @@ fn newly_disabled_direct_artwork_is_not_republished_from_provider_cache() {
 #[tokio::test]
 async fn forced_partial_snapshot_keeps_coverage_but_publishes_confirmed_alias() {
     let folder = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&folder.path().join("force-partial.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&folder.path().join("force-partial.sqlite")).await;
     let key = key("force-partial", 1);
     let mut previous = art("Primary");
     let mut guest = previous.albums[0].clone();

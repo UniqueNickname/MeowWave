@@ -3,9 +3,7 @@ use super::*;
 #[tokio::test]
 async fn repeated_release_import_preserves_shared_recording_and_disc_positions() {
     let directory = tempfile::tempdir().unwrap();
-    let database = crate::open_database(&directory.path().join("release.sqlite"))
-        .await
-        .unwrap();
+    let database = crate::empty_database::create_at(&directory.path().join("release.sqlite")).await;
     let artist = json!([{"name":"Artist","artist":{"id":Uuid::new_v4(),"name":"Artist"}}]);
     let rec = json!({"id":Uuid::new_v4(),"title":"Track","length":123000,"artist-credit":artist});
     let mut release: Release = serde_json::from_value(json!({
@@ -114,9 +112,7 @@ async fn refresh_retains_ids_fills_only_gaps_and_never_overwrites_a_locked_field
 #[tokio::test]
 async fn reused_mbid_cannot_attach_a_conflicting_version_or_same_name_artist() {
     let root = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&root.path().join("catalog.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&root.path().join("catalog.sqlite")).await;
     let artist = Uuid::new_v4();
     let track = Uuid::new_v4();
     let candidate = |artist: Uuid, title: &str, length: u64| -> Recording {

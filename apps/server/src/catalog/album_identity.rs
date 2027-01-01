@@ -117,9 +117,8 @@ mod tests {
     #[tokio::test]
     async fn repeated_import_preserves_album_identity_without_creating_recordings() {
         let directory = tempfile::tempdir().unwrap();
-        let database = crate::open_database(&directory.path().join("albums.sqlite"))
-            .await
-            .unwrap();
+        let database =
+            crate::empty_database::create_at(&directory.path().join("albums.sqlite")).await;
         let album = DiscoveryAlbum {
             import_track_count: None,
             id: "456".into(),

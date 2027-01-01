@@ -5,7 +5,7 @@ fn creation_review_keeps_the_server_copy_and_replaces_only_the_conflicted_operat
     tauri::async_runtime::block_on(async {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("sync.sqlite");
-        let mut database = open_database(&path).await.unwrap();
+        let mut database = crate::library::profile_db::fixture::create(&path).await;
         let [playlist, operation, unrelated, pending] = std::array::from_fn(|_| Uuid::new_v4());
         sqlx::query("INSERT INTO cached_entities VALUES ('playlist', ?, 5, ?)")
             .bind(playlist.to_string())
@@ -74,7 +74,9 @@ fn creation_review_keeps_the_server_copy_and_replaces_only_the_conflicted_operat
             Err(AuthError::SyncConflict)
         );
         database.close().await.unwrap();
-        let mut database = open_database(&path).await.unwrap();
+        let mut database = crate::library::profile_db::open_database(&path)
+            .await
+            .unwrap();
         let retry: PendingEdit = sqlx::query_as(
             "SELECT local_seq, op_id, entity_id, kind, payload, base_version FROM outbox
                  WHERE kind = 'playlist_create' AND state = 'pending' AND local_seq = 1",

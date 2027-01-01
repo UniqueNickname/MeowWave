@@ -197,15 +197,14 @@ fn storage_error(_: sqlx::Error) -> AuthError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::library::profile_db::open_database;
 
     #[test]
     fn conflict_review_preserves_intent_and_retries_with_a_new_key() {
         tauri::async_runtime::block_on(async {
             let directory = tempfile::tempdir().unwrap();
-            let mut database = open_database(&directory.path().join("sync.sqlite"))
-                .await
-                .unwrap();
+            let mut database =
+                crate::library::profile_db::fixture::create(&directory.path().join("sync.sqlite"))
+                    .await;
             let recording = Uuid::new_v4();
             sqlx::query("INSERT INTO cached_entities VALUES ('recording', ?, 1, '{}')")
                 .bind(recording.to_string())

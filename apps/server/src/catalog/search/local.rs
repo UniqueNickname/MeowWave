@@ -193,9 +193,7 @@ mod tests {
     #[tokio::test]
     async fn namespaced_mbid_only_resolves_verified_recording_ids_and_redirects() {
         let root = tempfile::tempdir().unwrap();
-        let db = crate::open_database(&root.path().join("mbid.sqlite"))
-            .await
-            .unwrap();
+        let db = crate::empty_database::create_at(&root.path().join("mbid.sqlite")).await;
         let mut tx = db.begin().await.unwrap();
         let source = "11111111-1111-4111-8111-111111111111";
         let target = "22222222-2222-4222-8222-222222222222";

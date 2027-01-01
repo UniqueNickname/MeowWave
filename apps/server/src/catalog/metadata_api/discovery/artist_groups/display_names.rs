@@ -106,9 +106,8 @@ mod tests {
     #[tokio::test]
     async fn presentation_uses_confirmed_group_name_but_preserves_source_credit_ids() {
         let directory = tempfile::tempdir().unwrap();
-        let db = crate::open_database(&directory.path().join("presentation.sqlite"))
-            .await
-            .unwrap();
+        let db =
+            crate::empty_database::create_at(&directory.path().join("presentation.sqlite")).await;
         sqlx::raw_sql(
             "INSERT INTO artists (id,name,sort_key,created_at) VALUES
                 ('root','幻音','幻音',1), ('member','Sān-Z','sān-z',2),

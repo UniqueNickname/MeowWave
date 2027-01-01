@@ -3,9 +3,7 @@ use super::*;
 #[tokio::test]
 async fn forced_artist_analysis_merges_profiles_and_albums_without_import_preview() {
     let folder = tempfile::tempdir().unwrap();
-    let database = crate::open_database(&folder.path().join("force.sqlite"))
-        .await
-        .unwrap();
+    let database = crate::empty_database::create_at(&folder.path().join("force.sqlite")).await;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let proofs = Arc::new(AtomicUsize::new(0));

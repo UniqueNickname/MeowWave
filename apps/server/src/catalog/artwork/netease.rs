@@ -72,9 +72,7 @@ mod tests {
     #[tokio::test]
     async fn old_recording_cover_only_uses_exact_or_confirmed_netease_identity() {
         let temp = tempfile::tempdir().unwrap();
-        let db = crate::open_database(&temp.path().join("covers.sqlite"))
-            .await
-            .unwrap();
+        let db = crate::empty_database::create_at(&temp.path().join("covers.sqlite")).await;
         let recording = Uuid::new_v4();
         sqlx::query(
             "INSERT INTO recordings

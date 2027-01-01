@@ -12,9 +12,7 @@ fn artist(id: &str, name: &str) -> DiscoveryArtist {
 #[tokio::test]
 async fn original_rows_remain_reversible_and_subscriptions_are_owner_scoped() {
     let directory = tempfile::tempdir().unwrap();
-    let database = crate::open_database(&directory.path().join("groups.sqlite"))
-        .await
-        .unwrap();
+    let database = crate::empty_database::create_at(&directory.path().join("groups.sqlite")).await;
     let mut tx = database.begin_with("BEGIN IMMEDIATE").await.unwrap();
     for id in ["alice", "bob"] {
         sqlx::query(

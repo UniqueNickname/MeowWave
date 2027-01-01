@@ -191,9 +191,8 @@ mod tests {
     #[tokio::test]
     async fn replacing_a_failed_download_keeps_other_tracks_and_active_requests() {
         let root = tempfile::tempdir().unwrap();
-        let mut db = open_database(&root.path().join("profile.sqlite"))
-            .await
-            .unwrap();
+        let mut db =
+            crate::library::profile_db::fixture::create(&root.path().join("profile.sqlite")).await;
         let device = Uuid::new_v4();
         let recording = Uuid::new_v4().to_string();
         for (key, discovery_id, error) in [

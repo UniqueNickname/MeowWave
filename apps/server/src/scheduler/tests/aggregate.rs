@@ -10,9 +10,8 @@ use super::fixtures::{add_listening_fixture, dirty_days, job_status, mark_day_di
 #[tokio::test]
 async fn poll_recomputes_dirty_days_from_the_source_events() {
     let directory = tempfile::tempdir().unwrap();
-    let database = crate::open_database(&directory.path().join("scheduler.sqlite"))
-        .await
-        .unwrap();
+    let database =
+        crate::empty_database::create_at(&directory.path().join("scheduler.sqlite")).await;
     add_listening_fixture(&database).await;
     // Испорченный агрегат: завышенное время по rec-1 и лишняя строка по записи,
     // которой нет в источниках.
@@ -56,9 +55,8 @@ async fn poll_recomputes_dirty_days_from_the_source_events() {
 #[tokio::test]
 async fn aggregate_queue_follows_the_dirty_day_marks() {
     let directory = tempfile::tempdir().unwrap();
-    let database = crate::open_database(&directory.path().join("scheduler.sqlite"))
-        .await
-        .unwrap();
+    let database =
+        crate::empty_database::create_at(&directory.path().join("scheduler.sqlite")).await;
     add_listening_fixture(&database).await;
 
     // Пока нет грязных суток, поллер не создаёт задачу агрегата.
@@ -103,9 +101,7 @@ async fn aggregate_queue_follows_the_dirty_day_marks() {
 #[tokio::test]
 async fn scheduled_publication_follows_catalog_preparation_and_aggregate_reconciliation() {
     let directory = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&directory.path().join("order.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&directory.path().join("order.sqlite")).await;
     add_listening_fixture(&db).await;
     mark_day_dirty(&db, "bob", "2026-01-01").await;
     sqlx::query("CREATE TABLE test_catalog_ready (ready INTEGER NOT NULL)")

@@ -65,9 +65,7 @@ mod tests {
     #[tokio::test]
     async fn keyed_projection_preserves_credit_order_provider_fallback_and_redirect() {
         let dir = tempfile::tempdir().unwrap();
-        let db = crate::open_database(&dir.path().join("metadata.sqlite"))
-            .await
-            .unwrap();
+        let db = crate::empty_database::create_at(&dir.path().join("metadata.sqlite")).await;
         let mut connection = db.acquire().await.unwrap();
         sqlx::raw_sql(
             "INSERT INTO artists(id,name,sort_key,created_at) VALUES

@@ -24,9 +24,7 @@ async fn migration_registers_independent_schedules() {
 #[tokio::test]
 async fn forgotten_respects_owner_redirects_recent_plays_and_immutable_runs() {
     let dir = tempfile::tempdir().unwrap();
-    let pool = crate::open_database(&dir.path().join("fixture.sqlite"))
-        .await
-        .unwrap();
+    let pool = crate::empty_database::create_at(&dir.path().join("fixture.sqlite")).await;
     let mut db = pool.acquire().await.unwrap();
     let now = 1_767_268_800_000_i64;
     let cutoff = now - 45 * pipeline::DAY_MS;

@@ -10,9 +10,8 @@ use super::fixtures::{add_job, job_status};
 #[tokio::test]
 async fn poll_creates_a_verified_backup_snapshot() {
     let directory = tempfile::tempdir().unwrap();
-    let database = crate::open_database(&directory.path().join("scheduler.sqlite"))
-        .await
-        .unwrap();
+    let database =
+        crate::empty_database::create_at(&directory.path().join("scheduler.sqlite")).await;
     let backup_id = "11111111-1111-4111-8111-111111111111";
     let schema_version: i64 = sqlx::query_scalar("SELECT max(version) FROM _sqlx_migrations")
         .fetch_one(&database)
@@ -52,9 +51,8 @@ async fn poll_creates_a_verified_backup_snapshot() {
 #[tokio::test]
 async fn exhausted_backup_attempts_close_job_and_row_together() {
     let directory = tempfile::tempdir().unwrap();
-    let database = crate::open_database(&directory.path().join("scheduler.sqlite"))
-        .await
-        .unwrap();
+    let database =
+        crate::empty_database::create_at(&directory.path().join("scheduler.sqlite")).await;
     let backup_id = "22222222-2222-4222-8222-222222222222";
     sqlx::query(
         "INSERT INTO backups (id, created_at, state, schema_version, filename)

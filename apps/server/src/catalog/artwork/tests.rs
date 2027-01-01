@@ -148,9 +148,7 @@ async fn edition_rows_use_ids_even_for_two_same_name_artists_and_albums() {
     use crate::metadata::deezer::{DiscoveryAlbum, DiscoveryArtist};
 
     let root = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&root.path().join("artwork.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&root.path().join("artwork.sqlite")).await;
     let mut tx = db.begin_with("BEGIN IMMEDIATE").await.unwrap();
     let mut releases = Vec::new();
     for (artist, album, cover) in [("1", "101", "first"), ("2", "102", "second")] {

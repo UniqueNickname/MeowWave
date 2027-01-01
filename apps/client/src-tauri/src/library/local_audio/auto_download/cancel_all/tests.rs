@@ -4,9 +4,7 @@ use super::*;
 async fn bulk_cancel_is_scoped_and_suppresses_hidden_automatic_reasons() {
     let directory = tempfile::tempdir().unwrap();
     let mut db =
-        crate::library::profile_db::open_database(&directory.path().join("profile.sqlite"))
-            .await
-            .unwrap();
+        crate::library::profile_db::fixture::create(&directory.path().join("profile.sqlite")).await;
     let device = Uuid::new_v4();
     let other = Uuid::new_v4();
     let recording = Uuid::new_v4().to_string();

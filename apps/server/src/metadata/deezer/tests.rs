@@ -353,9 +353,7 @@ async fn disabling_deezer_preserves_projected_cache_but_stops_new_http() {
         Arc,
     };
     let root = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&root.path().join("metadata.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&root.path().join("metadata.sqlite")).await;
     let calls = Arc::new(AtomicUsize::new(0));
     let app = Router::new()
         .route("/search/track", get(|State(calls): State<Arc<AtomicUsize>>| async move {

@@ -1,6 +1,5 @@
 use super::*;
 use crate::auth::{Role, Status, User};
-use crate::library::profile_db::open_database;
 use std::{
     io::{BufRead, BufReader, Write},
     net::TcpListener,

@@ -50,9 +50,7 @@ fn release_netease(index: usize) -> Value {
 #[tokio::test]
 async fn bilingual_releases_confirm_one_stable_profile_across_three_enabled_sources() {
     let dir = tempfile::tempdir().unwrap();
-    let database = crate::open_database(&dir.path().join("three-sources.sqlite"))
-        .await
-        .unwrap();
+    let database = crate::empty_database::create_at(&dir.path().join("three-sources.sqlite")).await;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let api = Router::new()

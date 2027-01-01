@@ -76,10 +76,19 @@ jobs:
           bash .github/scripts/audit-native-client.sh "${{ env.RUST_VERSION }}"
 
   server:
+    # Avoid generating debug symbols for every integration test executable.
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025]
+        include:
+          - { os: ubuntu-24.04 }
+          - { os: ubuntu-24.04-arm }
+          - { os: windows-2025, suite: unit }
+          - { os: windows-2025, suite: admin }
+          - { os: windows-2025, suite: integration }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -91,12 +100,21 @@ jobs:
         run: bash .github/scripts/free-linux-runner-disk.sh
       - run: rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal --component rustfmt,clippy
       - run: cargo +${{ env.RUST_VERSION }} fmt --all -- --check
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.os }}-${{ env.RUST_VERSION }}
       - name: Report Linux build resources
         if: runner.os == 'Linux'
         run: |
           df -h "$GITHUB_WORKSPACE"
           free -h
-      - run: cargo +${{ env.RUST_VERSION }} test --locked --workspace --features meowwave-server/offline-fixtures
+      - if: runner.os == 'Windows'
+        env:
+          RUSTUP_TOOLCHAIN: ${{ env.RUST_VERSION }}
+        run: ./.github/scripts/test-windows-server.ps1 -Suite ${{ matrix.suite }}
+      - if: runner.os == 'Linux'
+        run: cargo +${{ env.RUST_VERSION }} test --locked --workspace --features meowwave-server/offline-fixtures
       - name: Report Linux resources after tests
         if: ${{ always() && runner.os == 'Linux' }}
         run: |
@@ -110,37 +128,19 @@ jobs:
             sudo apt-get install -y ffmpeg
           fi
           ffprobe -version
-      - name: Install FFprobe for the Storage transfer test (Windows)
-        if: runner.os == 'Windows'
-        run: |
-          if (!(Get-Command ffprobe -ErrorAction SilentlyContinue)) {
-            choco install ffmpeg --yes --no-progress
-            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed' }
-            $env:PATH += ";$env:ChocolateyInstall\bin"
-            "$env:ChocolateyInstall\bin" >> $env:GITHUB_PATH
-          }
-          ffprobe -version
-          if ($LASTEXITCODE -ne 0) { throw 'FFprobe unavailable' }
+      - if: matrix.suite == 'unit'
+        run: ./.github/scripts/install-ffmpeg.ps1
       - name: Test Worker to Storage transfer with real media probing
-        run: cargo +${{ env.RUST_VERSION }} test --locked --workspace --lib worker::external::tests::two_node_upload_remeasures_and_persists_only_verified_audio -- --ignored --exact
-      - name: Smoke test real Server, Worker and Storage processes (Linux)
+        if: runner.os == 'Linux' || matrix.suite == 'unit'
+        run: cargo +${{ env.RUST_VERSION }} test --locked --workspace --features meowwave-server/offline-fixtures --lib worker::external::tests::two_node_upload_remeasures_and_persists_only_verified_audio -- --ignored --exact
+      - name: Smoke test Server, Worker and Storage alongside Clippy and SQLite probe
         if: runner.os == 'Linux'
-        timeout-minutes: 20
-        run: |
-          cargo +${{ env.RUST_VERSION }} build --locked -p meowwave-server -p meowwave-storage --features meowwave-server/offline-fixtures
-          python3 -B scripts/storage/smoke-external-worker.py
-          python3 -B scripts/storage/smoke-external-worker.py --without-search-logs
-      - run: cargo +${{ env.RUST_VERSION }} clippy --locked --workspace --all-targets -- -D warnings
-      - name: Reclaim completed server test artifacts if disk space is low
-        if: runner.os == 'Linux'
-        run: |
-          df -h "$GITHUB_WORKSPACE"
-          available=$(df -Pk "$GITHUB_WORKSPACE" | awk 'NR == 2 {print $4}')
-          if (( available < 4 * 1024 * 1024 )); then
-            cargo +${{ env.RUST_VERSION }} clean -p meowwave-server -p meowwave-storage -p meowwave-native-music
-          fi
-          df -h "$GITHUB_WORKSPACE"
-      - run: cargo +${{ env.RUST_VERSION }} run --locked --bin sqlite-probe -- target/ci.sqlite
+        timeout-minutes: 25
+        run: bash .github/scripts/linux-server-checks.sh
+      - if: matrix.suite == 'integration'
+        run: cargo +${{ env.RUST_VERSION }} clippy --locked --workspace --all-targets -- -D warnings
+      - if: matrix.suite == 'unit'
+        run: cargo +${{ env.RUST_VERSION }} run --locked --bin sqlite-probe -- target/ci.sqlite
 
   api-contract:
     runs-on: windows-2025
@@ -247,6 +247,13 @@ jobs:
         run: npm run test:e2e
 
   client-rust:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [library, core]
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
     runs-on: windows-2025
     timeout-minutes: 60
     steps:
@@ -267,7 +274,15 @@ jobs:
       - run: rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal --component rustfmt,clippy
       - working-directory: apps/client
         run: cargo +${{ env.RUST_VERSION }} fmt --manifest-path src-tauri/Cargo.toml -- --check
+      - name: Cache native client dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        env:
+          RUSTUP_TOOLCHAIN: ${{ env.RUST_VERSION }}
+        with:
+          workspaces: apps/client/src-tauri
+          key: windows-client
       - name: Verify build-time OAuth configuration
+        if: matrix.suite == 'core'
         shell: pwsh
         run: |
           $test = Join-Path $env:RUNNER_TEMP 'meowwave-yandex-build-tests.exe'
@@ -276,27 +291,30 @@ jobs:
           & $test
           exit $LASTEXITCODE
       - if: ${{ !cancelled() }}
+        id: client-tests
         working-directory: apps/client
-        run: cargo +${{ env.RUST_VERSION }} test --locked --manifest-path src-tauri/Cargo.toml --features custom-protocol
-      - if: ${{ !cancelled() }}
+        env:
+          RUSTUP_TOOLCHAIN: ${{ env.RUST_VERSION }}
+        run: ../../.github/scripts/test-windows-client.ps1 -Suite ${{ matrix.suite }}
+      - if: ${{ !cancelled() && matrix.suite == 'core' }}
         working-directory: apps/client
         run: cargo +${{ env.RUST_VERSION }} clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets --features custom-protocol -- -D warnings
 
       - name: Build verified CLAP package
+        if: matrix.suite == 'library'
         shell: pwsh
         run: ./scripts/windows-analyzer/build-package.ps1
       - name: Verify installation and real embedding inference
+        if: matrix.suite == 'library'
+        env:
+          CLIENT_TEST_BINARY: ${{ steps.client-tests.outputs.binary }}
         shell: pwsh
         run: |
-          if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
-            choco install ffmpeg --yes --no-progress
-            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed' }
-            $env:PATH += ";$env:ChocolateyInstall\bin"
-          }
+          ./.github/scripts/install-ffmpeg.ps1
           $clientRoot = Join-Path $env:RUNNER_TEMP 'meowwave-analysis-install'
           ./scripts/windows-analyzer/install-package.ps1 -InstallOnly -ClientDataRoot $clientRoot
           ./scripts/windows-analyzer/install-package.ps1 -InstallOnly -ClientDataRoot $clientRoot
-          ./scripts/windows-analyzer/test-package.ps1
+          ./scripts/windows-analyzer/test-package.ps1 -TestBinary $env:CLIENT_TEST_BINARY
 
   client-tauri-build:
     runs-on: windows-2025
@@ -323,9 +341,15 @@ jobs:
           RUSTUP_TOOLCHAIN: ${{ env.RUST_VERSION }}
         run: npm run tauri -- build --debug --no-bundle -- --locked
 
-  client-android-apk:
+  android-build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { profile: debug, variant: debug }
+          - { profile: release, variant: aarch64 }
+          - { profile: release, variant: x86_64 }
     runs-on: ubuntu-24.04
-    # Both ABIs are built in debug and release on a two-core private runner.
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -340,36 +364,25 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle
+          cache-dependency-path: |
+            apps/client/src-tauri/gen/android/**/*.gradle.kts
+            apps/client/src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties
       - name: Reclaim unused Linux runner SDKs
         run: bash .github/scripts/free-linux-runner-disk.sh
       - name: Install Android SDK and pinned Rust targets
-        run: |
-          # Some ubuntu runner images no longer include the Android SDK or sdkmanager.
-          sdk="$RUNNER_TEMP/meowwave-android-sdk"
-          archive="$RUNNER_TEMP/android-commandline-tools.zip"
-          mkdir -p "$sdk/cmdline-tools"
-          curl --fail --location --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip --output "$archive"
-          echo "7ec965280a073311c339e571cd5de778b9975026cfcbe79f2b1cdcb1e15317ee  $archive" | sha256sum --check
-          unzip -q "$archive" -d "$sdk/cmdline-tools"
-          mv "$sdk/cmdline-tools/cmdline-tools" "$sdk/cmdline-tools/latest"
-          rm "$archive"
-          export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
-          manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
-          # sdkmanager exits after the final answer; yes may receive SIGPIPE.
-          set +o pipefail
-          yes | "$manager" --sdk_root="$sdk" --licenses
-          set -o pipefail
-          "$manager" --sdk_root="$sdk" --install "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "platform-tools"
-          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
-          echo "NDK_HOME=$sdk/ndk/28.2.13676358" >> "$GITHUB_ENV"
-          echo "$sdk/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
-          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
-          rustup toolchain install "$RUST_VERSION" --profile minimal --component rustfmt,clippy
-          rustup target add --toolchain "$RUST_VERSION" aarch64-linux-android x86_64-linux-android
+        run: bash .github/scripts/setup-android.sh build
       - working-directory: apps/client
         run: npm ci
+      - name: Cache native client dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        env:
+          RUSTUP_TOOLCHAIN: ${{ env.RUST_VERSION }}
+        with:
+          workspaces: apps/client/src-tauri
+          key: android-${{ matrix.variant }}
       - name: Build signed debug APKs for phone and emulator
+        if: matrix.profile == 'debug'
         working-directory: apps/client
         env:
           RUSTUP_TOOLCHAIN: ${{ env.RUST_VERSION }}
@@ -378,8 +391,10 @@ jobs:
           npm run tauri -- android build --ci --debug --apk --target aarch64 x86_64 --split-per-abi
           git diff --exit-code -- src-tauri/Cargo.lock
       - name: Verify APK signature and manifest
+        if: matrix.profile == 'debug'
         run: bash scripts/android-verify-apks.sh
       - name: Publish test APKs
+        if: matrix.profile == 'debug'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: meowwave-android-debug-${{ github.sha }}
@@ -387,6 +402,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Compile native Android projection tests
+        if: matrix.profile == 'debug'
         working-directory: apps/client/src-tauri/gen/android
         env:
           RUSTUP_TOOLCHAIN: ${{ env.RUST_VERSION }}
@@ -398,27 +414,49 @@ jobs:
           # assembleDebugAndroidTest is ambiguous with ABI product flavors).
           # Restrict the harness ABI and avoid a redundant native build.
           bash ./gradlew :app:assembleUniversalDebugAndroidTest :app:testUniversalDebugUnitTest -PabiList=x86_64 -ParchList=x86_64 -PtargetList=x86_64 -x :app:rustBuildUniversalDebug
-      - name: Reclaim completed debug Rust build intermediates
-        working-directory: apps/client/src-tauri
-        run: |
-          # Debug and instrumentation APKs are already assembled. The release
-          # build only needs release intermediates; keep every APK output.
-          (cd gen/android && bash ./gradlew --stop)
-          cargo +${{ env.RUST_VERSION }} clean --profile dev --target aarch64-linux-android
-          cargo +${{ env.RUST_VERSION }} clean --profile dev --target x86_64-linux-android
-          df -h "$GITHUB_WORKSPACE"
-          free -h
       - name: Build non-debug release candidates
+        if: matrix.profile == 'release'
         working-directory: apps/client
         env:
           RUSTUP_TOOLCHAIN: ${{ env.RUST_VERSION }}
-          # Bound concurrent Rust link/codegen memory beside the Gradle JVM.
-          CARGO_BUILD_JOBS: '1'
         run: |
           df -h "$GITHUB_WORKSPACE"
           free -h
-          npm run tauri -- android build --ci --apk --target aarch64 x86_64 --split-per-abi
+          # Keep the single-job fallback on memory-constrained runners.
+          export CARGO_BUILD_JOBS=1
+          if (( $(awk '/^MemAvailable:/ {print $2}' /proc/meminfo) >= 12 * 1024 * 1024 )); then
+            export CARGO_BUILD_JOBS=2
+          fi
+          cargo metadata --locked --format-version 1 --manifest-path src-tauri/Cargo.toml >/dev/null
+          npm run tauri -- android build --ci --apk --target ${{ matrix.variant }} --split-per-abi
           git diff --exit-code -- src-tauri/Cargo.lock
+      - name: Stage APKs for the upgrade test
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: android-input-${{ matrix.variant }}
+          # Preserve the ABI and build-type directories even for one APK.
+          path: apps/client/src-tauri/gen/android/app/build/outputs/apk/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  client-android-apk:
+    needs: android-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v5.0.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: bash .github/scripts/setup-android.sh emulator
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: android-input-*
+          path: apps/client/src-tauri/gen/android/app/build/outputs/apk
       - name: Verify release package and prepare same-signer upgrade
         run: bash scripts/android-prepare-release-upgrade.sh
       - name: Publish release candidates for local signing
@@ -428,15 +466,6 @@ jobs:
           path: ${{ runner.temp }}/meowwave-release/phone-candidate.apk
           if-no-files-found: error
           retention-days: 7
-      - name: Reclaim build resources before starting the emulator
-        working-directory: apps/client/src-tauri
-        run: |
-          # Upgrade preparation copied all three APKs into RUNNER_TEMP, and
-          # the release candidate is published; native build outputs are done.
-          (cd gen/android && bash ./gradlew --stop)
-          cargo +${{ env.RUST_VERSION }} clean
-          df -h "$GITHUB_WORKSPACE"
-          free -h
       - name: Verify API 29 launch and SQLite projection
         run: |
           sdkmanager --install "emulator" "system-images;android-29;google_apis;x86_64"

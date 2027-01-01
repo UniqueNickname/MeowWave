@@ -21,11 +21,11 @@ MOCK
 chmod +x "$work/cargo"
 export PATH="$work:$PATH"
 script=.github/scripts/audit-native-client.sh
-MOCK_MODE=absent bash "$script"
-grep -q -- '--ignore RUSTSEC-2026-0724' "$AUDIT_LOG"
-MOCK_MODE=reachable bash "$script"
-if grep -q -- '--ignore' "$AUDIT_LOG"; then exit 1; fi
-rm "$AUDIT_LOG"
+for mode in absent reachable; do
+  MOCK_MODE="$mode" bash "$script" stable
+  grep -Fxq -- '+stable audit --file apps/client/src-tauri/Cargo.lock' "$AUDIT_LOG"
+  rm "$AUDIT_LOG"
+done
 for mode in malformed failed; do
   if MOCK_MODE="$mode" bash "$script"; then exit 1; fi
   if [[ -e "$AUDIT_LOG" ]]; then exit 1; fi

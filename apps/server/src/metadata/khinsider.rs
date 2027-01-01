@@ -213,9 +213,7 @@ mod tests {
     #[tokio::test]
     async fn exact_album_identity_migrates_without_fabricated_credits() {
         let temp = tempfile::tempdir().unwrap();
-        let db = crate::open_database(&temp.path().join("khinsider.sqlite"))
-            .await
-            .unwrap();
+        let db = crate::empty_database::create_at(&temp.path().join("khinsider.sqlite")).await;
         let release = "01234567-0010-4100-8000-000000000001";
         let recording = "01234567-0010-4100-8000-000000000002";
         sqlx::query(

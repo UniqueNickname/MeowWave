@@ -13,9 +13,8 @@ use tower::ServiceExt;
 #[tokio::test]
 async fn authenticated_catalog_reads_do_not_consume_import_quota() {
     let directory = tempfile::tempdir().unwrap();
-    let database = crate::open_database(&directory.path().join("metadata.sqlite"))
-        .await
-        .unwrap();
+    let database =
+        crate::empty_database::create_at(&directory.path().join("metadata.sqlite")).await;
     let password = "password-for-metadata-quota-test";
     crate::auth::bootstrap_admin(&database, "Owner", password)
         .await
@@ -156,9 +155,7 @@ async fn authenticated_catalog_reads_do_not_consume_import_quota() {
 #[tokio::test]
 async fn explicit_authenticated_refresh_queues_once_without_waiting_for_the_provider() {
     let root = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&root.path().join("refresh.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&root.path().join("refresh.sqlite")).await;
     let password = "metadata request fixture password";
     crate::auth::bootstrap_admin(&db, "Owner", password)
         .await
@@ -242,9 +239,7 @@ async fn explicit_authenticated_refresh_queues_once_without_waiting_for_the_prov
 #[tokio::test]
 async fn imported_recording_and_release_do_not_require_external_providers() {
     let root = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&root.path().join("metadata.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&root.path().join("metadata.sqlite")).await;
     let password = "disabled provider lookup fixture";
     crate::auth::bootstrap_admin(&db, "Owner", password)
         .await
@@ -350,9 +345,7 @@ async fn scoped_providers_and_deezer_recordings_with_equal_numbers_stay_distinct
     use crate::catalog::recommendation_artists::{discovery_recording_id, import_recording};
     use crate::metadata::deezer::{DiscoveryArtist, DiscoveryTrack};
     let dir = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&dir.path().join("catalog.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&dir.path().join("catalog.sqlite")).await;
     let mut tx = db.begin().await.unwrap();
     for (id, artist, origin) in [
         ("42", "25", "deezer"),
@@ -390,9 +383,7 @@ async fn scoped_providers_and_deezer_recordings_with_equal_numbers_stay_distinct
 #[tokio::test]
 async fn netease_is_searchable_through_catalog_discovery_without_deezer() {
     let root = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&root.path().join("netease.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&root.path().join("netease.sqlite")).await;
     let password = "netease router fixture";
     crate::auth::bootstrap_admin(&db, "Owner", password)
         .await

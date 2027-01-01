@@ -258,9 +258,7 @@ async fn primary_model_groups_the_available_artist_profiles_without_an_unavailab
     use chacha20poly1305::{KeyInit, XChaCha20Poly1305};
     use serde_json::{json, Value};
     let folder = tempfile::tempdir().unwrap();
-    let database = crate::open_database(&folder.path().join("primary.sqlite"))
-        .await
-        .unwrap();
+    let database = crate::empty_database::create_at(&folder.path().join("primary.sqlite")).await;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/v1", listener.local_addr().unwrap());
     let app = Router::new().route(

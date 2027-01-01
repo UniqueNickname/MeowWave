@@ -6,9 +6,7 @@ use super::*;
 #[tokio::test]
 async fn verified_evidence_is_visible_in_catalog_and_incremental_sync() {
     let dir = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&dir.path().join("projection.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&dir.path().join("projection.sqlite")).await;
     let mut tx = db.begin_with("BEGIN IMMEDIATE").await.unwrap();
     let recording = Uuid::new_v4().to_string();
     let artist = Uuid::new_v4().to_string();
