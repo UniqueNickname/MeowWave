@@ -133,32 +133,13 @@ jobs:
       - name: Test Worker to Storage transfer with real media probing
         if: runner.os == 'Linux' || matrix.suite == 'unit'
         run: cargo +${{ env.RUST_VERSION }} test --locked --workspace --features meowwave-server/offline-fixtures --lib worker::external::tests::two_node_upload_remeasures_and_persists_only_verified_audio -- --ignored --exact
-      - name: Smoke test real Server, Worker and Storage processes (Linux)
+      - name: Smoke test Server, Worker and Storage alongside Clippy and SQLite probe
         if: runner.os == 'Linux'
-        timeout-minutes: 20
-        run: |
-          cargo +${{ env.RUST_VERSION }} build --locked -p meowwave-server -p meowwave-storage --features meowwave-server/offline-fixtures
-          # Each smoke owns its temporary root and loopback ports.
-          python3 -B scripts/storage/smoke-external-worker.py &
-          with_logs=$!
-          python3 -B scripts/storage/smoke-external-worker.py --without-search-logs &
-          without_logs=$!
-          status=0
-          wait "$with_logs" || status=$?
-          wait "$without_logs" || status=$?
-          exit "$status"
-      - if: runner.os == 'Linux' || matrix.suite == 'integration'
+        timeout-minutes: 25
+        run: bash .github/scripts/linux-server-checks.sh
+      - if: matrix.suite == 'integration'
         run: cargo +${{ env.RUST_VERSION }} clippy --locked --workspace --all-targets -- -D warnings
-      - name: Reclaim completed server test artifacts if disk space is low
-        if: runner.os == 'Linux'
-        run: |
-          df -h "$GITHUB_WORKSPACE"
-          available=$(df -Pk "$GITHUB_WORKSPACE" | awk 'NR == 2 {print $4}')
-          if (( available < 4 * 1024 * 1024 )); then
-            cargo +${{ env.RUST_VERSION }} clean -p meowwave-server -p meowwave-storage -p meowwave-native-music
-          fi
-          df -h "$GITHUB_WORKSPACE"
-      - if: runner.os == 'Linux' || matrix.suite == 'unit'
+      - if: matrix.suite == 'unit'
         run: cargo +${{ env.RUST_VERSION }} run --locked --bin sqlite-probe -- target/ci.sqlite
 
   api-contract:
@@ -364,7 +345,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [debug, release]
+        include:
+          - { profile: debug, variant: debug }
+          - { profile: release, variant: aarch64 }
+          - { profile: release, variant: x86_64 }
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -396,7 +380,7 @@ jobs:
           RUSTUP_TOOLCHAIN: ${{ env.RUST_VERSION }}
         with:
           workspaces: apps/client/src-tauri
-          key: android-${{ matrix.profile }}
+          key: android-${{ matrix.variant }}
       - name: Build signed debug APKs for phone and emulator
         if: matrix.profile == 'debug'
         working-directory: apps/client
@@ -444,13 +428,14 @@ jobs:
             export CARGO_BUILD_JOBS=2
           fi
           cargo metadata --locked --format-version 1 --manifest-path src-tauri/Cargo.toml >/dev/null
-          npm run tauri -- android build --ci --apk --target aarch64 x86_64 --split-per-abi
+          npm run tauri -- android build --ci --apk --target ${{ matrix.variant }} --split-per-abi
           git diff --exit-code -- src-tauri/Cargo.lock
       - name: Stage APKs for the upgrade test
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: android-input-${{ matrix.profile }}
-          path: apps/client/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          name: android-input-${{ matrix.variant }}
+          # Preserve the ABI and build-type directories even for one APK.
+          path: apps/client/src-tauri/gen/android/app/build/outputs/apk/
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
