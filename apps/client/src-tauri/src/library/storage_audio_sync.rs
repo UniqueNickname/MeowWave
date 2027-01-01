@@ -408,9 +408,8 @@ mod tests {
     #[tokio::test]
     async fn autonomous_improvement_is_a_distinct_durable_intent() {
         let temp = tempfile::tempdir().unwrap();
-        let mut db = open_database(&temp.path().join("profile.sqlite"))
-            .await
-            .unwrap();
+        let mut db =
+            crate::library::profile_db::fixture::create(&temp.path().join("profile.sqlite")).await;
         let device = Uuid::new_v4();
         let recording = Uuid::new_v4();
         let op_id = improve_quality(&mut db, device, recording).await.unwrap();
@@ -433,9 +432,8 @@ mod tests {
     #[tokio::test]
     async fn baseline_offer_is_exact_and_waitable() {
         let temp = tempfile::tempdir().unwrap();
-        let mut db = open_database(&temp.path().join("profile.sqlite"))
-            .await
-            .unwrap();
+        let mut db =
+            crate::library::profile_db::fixture::create(&temp.path().join("profile.sqlite")).await;
         let (device, recording) = (Uuid::new_v4(), Uuid::new_v4());
         let op_id = offer_quality_upgrade(&mut db, device, recording, &[0x2a; 32])
             .await
@@ -457,12 +455,9 @@ mod tests {
     #[cfg(windows)]
     #[tokio::test]
     async fn bulk_offer_is_once_per_device_recording_and_exact_bytes() {
-        use crate::library::profile_db::open_database;
-
         let temp = tempfile::tempdir().unwrap();
-        let mut db = open_database(&temp.path().join("profile.sqlite"))
-            .await
-            .unwrap();
+        let mut db =
+            crate::library::profile_db::fixture::create(&temp.path().join("profile.sqlite")).await;
         let device = Uuid::new_v4();
         let recording = Uuid::new_v4();
         let mut tx = db.begin_with("BEGIN IMMEDIATE").await.unwrap();

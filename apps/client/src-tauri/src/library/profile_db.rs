@@ -8,6 +8,8 @@ use uuid::Uuid;
 
 use crate::auth::{AuthClient, AuthError, Session};
 
+#[cfg(test)]
+pub(crate) mod fixture;
 #[cfg(windows)]
 pub(crate) mod location;
 mod migration_compat;

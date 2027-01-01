@@ -190,9 +190,7 @@ fn phases(summary: &Summary) -> Vec<(String, String)> {
 #[tokio::test]
 async fn projection_uses_owner_scope_real_status_and_current_generation() {
     let directory = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&directory.path().join("media.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&directory.path().join("media.sqlite")).await;
     seed(&db).await;
     seed_lyrics(&db).await;
     let mut connection = db.acquire().await.unwrap();
@@ -320,9 +318,7 @@ async fn get(app: &Router, path: &str, token: Option<&str>) -> (StatusCode, Valu
 #[tokio::test]
 async fn android_get_is_private_authenticated_bounded_and_read_only() {
     let directory = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&directory.path().join("media.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&directory.path().join("media.sqlite")).await;
     seed(&db).await;
     for index in 100..150 {
         let id = recording(index);

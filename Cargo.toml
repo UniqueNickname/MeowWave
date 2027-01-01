@@ -9,3 +9,7 @@ opt-level = 3
 
 [profile.test.package.blake2]
 opt-level = 3
+
+# Optimize the bundled SQLite engine for database-heavy tests.
+[profile.test.package.libsqlite3-sys]
+opt-level = 2

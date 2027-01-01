@@ -63,9 +63,8 @@ async fn discovery_request_future_keeps_a_bounded_inline_size() {
 #[tokio::test]
 async fn khinsider_only_text_search_reaches_the_catalog_and_respects_metadata_policy() {
     let root = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&root.path().join("khinsider-discovery.sqlite"))
-        .await
-        .unwrap();
+    let db =
+        crate::empty_database::create_at(&root.path().join("khinsider-discovery.sqlite")).await;
     let catalog = fixture_catalog(db.clone());
 
     let result = resolve(&catalog, query(Scope::All, 0)).await.unwrap();
@@ -95,9 +94,7 @@ async fn khinsider_only_text_search_reaches_the_catalog_and_respects_metadata_po
 #[tokio::test]
 async fn khinsider_albums_follow_the_configured_metadata_priority() {
     let root = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&root.path().join("metadata-order.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&root.path().join("metadata-order.sqlite")).await;
     let mut catalog = fixture_catalog(db.clone());
     let upstream = Router::new().route(
         "/api/search/get",
@@ -163,9 +160,7 @@ async fn search_groups_verified_releases_without_rewriting_direct_routes() {
             "releaseDate":"2024-04-24","trackCount":count,"artists":[{"artistId":"2","name":"Composer"}],"tracks":tracks})
     }
     let root = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&root.path().join("search-cards.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&root.path().join("search-cards.sqlite")).await;
     let mut catalog = fixture_catalog(db.clone());
     let server = Router::new()
         .route(

@@ -69,9 +69,7 @@ async fn preparation_waits_for_live_claim_and_restart_keeps_one_latest_job() {
 #[tokio::test]
 async fn disable_and_change_one_calendar_without_reopening_published_slots() {
     let directory = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&directory.path().join("schedules.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&directory.path().join("schedules.sqlite")).await;
     sqlx::query("UPDATE schedule_config SET timezone='UTC',version=2")
         .execute(&db)
         .await
@@ -132,9 +130,7 @@ async fn disable_and_change_one_calendar_without_reopening_published_slots() {
 #[tokio::test]
 async fn long_outage_admits_only_one_slot_per_kind_in_bounded_profile_batches() {
     let directory = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&directory.path().join("backlog.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&directory.path().join("backlog.sqlite")).await;
     for i in 0..100 {
         add_user(&db, &format!("user-{i:03}")).await;
     }
@@ -153,9 +149,7 @@ async fn long_outage_admits_only_one_slot_per_kind_in_bounded_profile_batches() 
 #[tokio::test]
 async fn automatic_recording_radio_does_not_remove_off_schedule_artist_stations() {
     let directory = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&directory.path().join("radio.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&directory.path().join("radio.sqlite")).await;
     let now = at("2026-05-22T05:31:00Z");
     super::fixtures::add_radio_seed_fixture(&db, "2026-05-22").await;
     sqlx::raw_sql(
@@ -205,9 +199,8 @@ async fn automatic_recording_radio_does_not_remove_off_schedule_artist_stations(
 #[tokio::test]
 async fn edited_calendar_waits_for_next_window_through_dst() {
     let directory = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&directory.path().join("edited-schedule.sqlite"))
-        .await
-        .unwrap();
+    let db =
+        crate::empty_database::create_at(&directory.path().join("edited-schedule.sqlite")).await;
     add_user(&db, "alice").await;
     let changed = at("2026-03-07T10:00:00Z");
     sqlx::query(

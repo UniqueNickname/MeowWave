@@ -174,9 +174,7 @@ mod tests {
     #[tokio::test]
     async fn inherits_custom_server_zone_without_changing_legacy_times() {
         let dir = tempfile::tempdir().unwrap();
-        let db = crate::open_database(&dir.path().join("cal.sqlite"))
-            .await
-            .unwrap();
+        let db = crate::empty_database::create_at(&dir.path().join("cal.sqlite")).await;
         let mut conn = db.acquire().await.unwrap();
         sqlx::query("UPDATE schedule_config SET timezone='Asia/Omsk',daily_local_time='08:17'")
             .execute(&mut *conn)
@@ -239,9 +237,7 @@ mod tests {
     #[tokio::test]
     async fn weekly_default_rolls_five_minutes_after_daily_even_over_dst() {
         let dir = tempfile::tempdir().unwrap();
-        let db = crate::open_database(&dir.path().join("slots.sqlite"))
-            .await
-            .unwrap();
+        let db = crate::empty_database::create_at(&dir.path().join("slots.sqlite")).await;
         let mut db = db.acquire().await.unwrap();
         sqlx::query("UPDATE schedule_config SET timezone='America/New_York'")
             .execute(&mut *db)

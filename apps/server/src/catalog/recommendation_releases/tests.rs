@@ -30,9 +30,7 @@ async fn followed_artist_imports_a_new_verified_release_once_without_audio_rows(
         Arc,
     };
     let root = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&root.path().join("daily.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&root.path().join("daily.sqlite")).await;
     crate::auth::bootstrap_admin(&db, "Owner", "synthetic test password")
         .await
         .unwrap();

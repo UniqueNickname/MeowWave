@@ -56,9 +56,7 @@ async fn login(app: &Router, name: &str) -> String {
 #[tokio::test]
 async fn exact_link_requires_explicit_local_admin_and_keeps_existing_artist_and_profiles() {
     let folder = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&folder.path().join("exact-links.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&folder.path().join("exact-links.sqlite")).await;
     crate::auth::bootstrap_admin(&db, "Owner", PASSWORD)
         .await
         .unwrap();

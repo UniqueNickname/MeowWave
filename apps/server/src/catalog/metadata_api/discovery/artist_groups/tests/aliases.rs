@@ -47,9 +47,7 @@ fn localized_routes(router: Router) -> Router {
 #[tokio::test]
 async fn localized_artist_extends_a_saved_group_without_absorbing_its_exact_namesake() {
     let temp = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&temp.path().join("aliases.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&temp.path().join("aliases.sqlite")).await;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let router = localized_routes(fixture_server(Arc::new(AtomicUsize::new(0))));

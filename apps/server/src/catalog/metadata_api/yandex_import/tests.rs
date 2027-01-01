@@ -20,9 +20,7 @@ fn album(id: &str, track: &str, kind: &str) -> Value {
 async fn yandex_artist_analysis_is_checkpointed_and_reused_before_model_track_selection() {
     let _gate = crate::ai::TEST_MODEL_GATE.lock().await;
     let dir = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&dir.path().join("yandex.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&dir.path().join("yandex.sqlite")).await;
     let password = "synthetic yandex password";
     crate::auth::bootstrap_admin(&db, "Owner", password)
         .await

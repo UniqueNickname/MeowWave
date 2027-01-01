@@ -3,9 +3,8 @@ use super::*;
 #[tokio::test]
 async fn provider_radio_imports_artists_absent_from_related_list() {
     let directory = tempfile::tempdir().unwrap();
-    let database = crate::open_database(&directory.path().join("direct-radio.sqlite"))
-        .await
-        .unwrap();
+    let database =
+        crate::empty_database::create_at(&directory.path().join("direct-radio.sqlite")).await;
     let app = provider_routes().route(
         "/artist/101/radio",
         get(|| async {

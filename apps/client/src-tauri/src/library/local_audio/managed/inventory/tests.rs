@@ -53,9 +53,8 @@ fn checks_real_files_but_never_trusts_wrong_size_or_modified_contents() {
 #[tokio::test]
 async fn batched_display_preserves_projection_placement_and_alias_keys() {
     let fixture = tempfile::tempdir().unwrap();
-    let mut db = profile_db::open_database(&fixture.path().join("view.sqlite3"))
-        .await
-        .unwrap();
+    let mut db =
+        crate::library::profile_db::fixture::create(&fixture.path().join("view.sqlite3")).await;
     let canonical = Uuid::new_v4().to_string();
     let alias = Uuid::new_v4().to_string();
     let device = Uuid::new_v4();
@@ -146,9 +145,8 @@ async fn batched_display_preserves_projection_placement_and_alias_keys() {
 #[tokio::test]
 async fn priority_reads_only_the_requested_recordings() {
     let fixture = tempfile::tempdir().unwrap();
-    let mut db = profile_db::open_database(&fixture.path().join("priority.sqlite3"))
-        .await
-        .unwrap();
+    let mut db =
+        crate::library::profile_db::fixture::create(&fixture.path().join("priority.sqlite3")).await;
     let first = Uuid::new_v4();
     let second = Uuid::new_v4();
     for (id, path) in [(first, "artist/first.wav"), (second, "artist/second.wav")] {

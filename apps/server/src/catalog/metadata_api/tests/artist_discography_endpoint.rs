@@ -19,9 +19,7 @@ async fn get_artist(app: &Router, id: &str, token: Option<&str>) -> (StatusCode,
 #[tokio::test]
 async fn discography_snapshot_is_canonical_authenticated_and_policy_scoped() {
     let folder = tempfile::tempdir().unwrap();
-    let database = crate::open_database(&folder.path().join("artist.sqlite"))
-        .await
-        .unwrap();
+    let database = crate::empty_database::create_at(&folder.path().join("artist.sqlite")).await;
     let password = "test passphrase for local administrators only";
     crate::auth::bootstrap_admin(&database, "Owner", password)
         .await

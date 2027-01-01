@@ -16,6 +16,9 @@ extern crate self as meowwave_server;
 #[cfg(test)]
 #[path = "../tests/support/desktop_fixture.rs"]
 mod desktop_fixture;
+#[cfg(test)]
+#[path = "../tests/support/empty_database.rs"]
+mod empty_database;
 
 mod admin;
 mod ai;
@@ -87,4 +90,27 @@ async fn readiness(State(database): State<SqlitePool>) -> Response {
         })),
     )
         .into_response()
+}
+
+#[tokio::test]
+async fn fixture_databases_have_independent_identities_and_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let first = empty_database::create(dir.path()).await;
+    let second = empty_database::create_at(&dir.path().join("other.sqlite")).await;
+    let identity = "SELECT server_id, epoch FROM server_identity CROSS JOIN sync_state";
+    let (a, b): (String, String) = sqlx::query_as(identity).fetch_one(&first).await.unwrap();
+    let (c, d): (String, String) = sqlx::query_as(identity).fetch_one(&second).await.unwrap();
+    assert_ne!(a, c);
+    assert_ne!(b, d);
+    first.close().await;
+    let reopened = open_database(&dir.path().join("server.sqlite"))
+        .await
+        .unwrap();
+    assert_eq!(
+        sqlx::query_as::<_, (String, String)>(identity)
+            .fetch_one(&reopened)
+            .await
+            .unwrap(),
+        (a, b)
+    );
 }

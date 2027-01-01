@@ -5,7 +5,7 @@ fn replay_blocks_later_edits_until_an_insertion_conflict_is_cancelled() {
     tauri::async_runtime::block_on(async {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("sync.sqlite");
-        let mut database = open_database(&path).await.unwrap();
+        let mut database = crate::library::profile_db::fixture::create(&path).await;
         let (playlist, item, account) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
         let operation = Uuid::new_v4();
         sqlx::query(
@@ -60,7 +60,9 @@ fn replay_blocks_later_edits_until_an_insertion_conflict_is_cancelled() {
             .unwrap());
         server.join().unwrap();
         drop(database);
-        let mut database = open_database(&path).await.unwrap();
+        let mut database = crate::library::profile_db::open_database(&path)
+            .await
+            .unwrap();
         assert!(replay(&state, &mut database, &origin, account)
             .await
             .unwrap());

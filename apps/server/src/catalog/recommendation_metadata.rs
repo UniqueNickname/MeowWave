@@ -203,9 +203,8 @@ mod tests {
     #[tokio::test]
     async fn imported_provider_track_still_reaches_the_mix_during_an_outage() {
         let directory = tempfile::tempdir().unwrap();
-        let database = crate::open_database(&directory.path().join("metadata.sqlite"))
-            .await
-            .unwrap();
+        let database =
+            crate::empty_database::create_at(&directory.path().join("metadata.sqlite")).await;
         crate::auth::bootstrap_admin(&database, "Owner", "password-for-metadata-test")
             .await
             .unwrap();

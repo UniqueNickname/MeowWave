@@ -90,9 +90,7 @@ async fn snapshot_directions_are_private_and_fail_closed_on_evidence_changes() {
     use crate::sync::taste::{read_inputs, read_sources, save_snapshot, Horizons};
 
     let directory = tempfile::tempdir().unwrap();
-    let pool = crate::open_database(&directory.path().join("profiles.sqlite"))
-        .await
-        .unwrap();
+    let pool = crate::empty_database::create_at(&directory.path().join("profiles.sqlite")).await;
     let mut db = pool.acquire().await.unwrap();
     sqlx::raw_sql(
         "INSERT INTO users VALUES

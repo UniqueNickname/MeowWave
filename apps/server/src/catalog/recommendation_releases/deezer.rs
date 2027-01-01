@@ -296,9 +296,8 @@ mod tests {
     #[tokio::test]
     async fn repairs_an_incomplete_edition_date_even_when_group_date_is_already_known() {
         let directory = tempfile::tempdir().unwrap();
-        let db = crate::open_database(&directory.path().join("release-date.sqlite"))
-            .await
-            .unwrap();
+        let db =
+            crate::empty_database::create_at(&directory.path().join("release-date.sqlite")).await;
         let artist = DiscoveryArtist {
             id: "12345".into(),
             name: "Synthetic artist".into(),

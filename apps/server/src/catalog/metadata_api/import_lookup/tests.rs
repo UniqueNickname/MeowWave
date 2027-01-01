@@ -29,9 +29,8 @@ async fn configure(db: &SqlitePool, mb: bool, mc: bool, mc_priority: u8) {
 #[tokio::test]
 async fn metadata_only_plan_enforces_policy_before_cache_and_after_in_flight_requests() {
     let directory = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&directory.path().join("import-metadata.sqlite"))
-        .await
-        .unwrap();
+    let db =
+        crate::empty_database::create_at(&directory.path().join("import-metadata.sqlite")).await;
     let password = "metadata-only synthetic password";
     crate::auth::bootstrap_admin(&db, "Owner", password)
         .await

@@ -216,9 +216,8 @@ mod tests {
     #[tokio::test]
     async fn canonical_and_manual_demands_are_durable_without_a_client_source_probe() {
         let dir = tempfile::tempdir().unwrap();
-        let mut db = crate::library::profile_db::open_database(&dir.path().join("profile.sqlite"))
-            .await
-            .unwrap();
+        let mut db =
+            crate::library::profile_db::fixture::create(&dir.path().join("profile.sqlite")).await;
         let device = Uuid::new_v4();
         let recording = Uuid::new_v4();
         let ordinary = enqueue_sync(&mut db, device, recording, None, false)

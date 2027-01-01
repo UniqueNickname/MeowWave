@@ -19,7 +19,7 @@ fn availability_conflict_requeues_only_the_fresh_observation_after_restart() {
     tauri::async_runtime::block_on(async {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("sync.sqlite");
-        let mut database = open_database(&path).await.unwrap();
+        let mut database = crate::library::profile_db::fixture::create(&path).await;
         let (device, recording, other_device) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
         let key = format!("{device}/{recording}");
         enqueue(&mut database, device, recording, FileState::Available)
@@ -61,7 +61,9 @@ fn availability_conflict_requeues_only_the_fresh_observation_after_restart() {
         .await
         .unwrap();
         database.close().await.unwrap();
-        let mut database = open_database(&path).await.unwrap();
+        let mut database = crate::library::profile_db::open_database(&path)
+            .await
+            .unwrap();
         sqlx::query(
             "CREATE TRIGGER reject_retry BEFORE INSERT ON outbox
                          BEGIN SELECT RAISE(ABORT, 'fixture write failure'); END",
@@ -193,9 +195,8 @@ fn recovery_payload() -> Value {
 fn rejected_optional_observation_retries_bare_availability_once_with_a_fresh_op_id() {
     tauri::async_runtime::block_on(async {
         let dir = tempfile::tempdir().unwrap();
-        let mut db = open_database(&dir.path().join("sync.sqlite"))
-            .await
-            .unwrap();
+        let mut db =
+            crate::library::profile_db::fixture::create(&dir.path().join("sync.sqlite")).await;
         let (device, recording, op_id) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
         let asset = Uuid::new_v4().to_string();
         sqlx::query("INSERT INTO managed_audio (recording_id,asset_id,title,size_bytes,sha256,duration_ms,saved_at,relative_path) VALUES (?,?,'track',1,zeroblob(32),1000,1000,'track.m4a')")
@@ -265,9 +266,8 @@ fn rejected_optional_observation_retries_bare_availability_once_with_a_fresh_op_
 fn legacy_recovery_leaves_removed_assets_and_other_devices_untouched() {
     tauri::async_runtime::block_on(async {
         let dir = tempfile::tempdir().unwrap();
-        let mut db = open_database(&dir.path().join("sync.sqlite"))
-            .await
-            .unwrap();
+        let mut db =
+            crate::library::profile_db::fixture::create(&dir.path().join("sync.sqlite")).await;
         let (device, other) = (Uuid::new_v4(), Uuid::new_v4());
         let ids = std::array::from_fn::<_, 7, _>(|_| Uuid::new_v4());
         let mut assets = std::collections::BTreeMap::new();

@@ -30,9 +30,7 @@ fn mono_track(title: &str, second: bool) -> Value {
 #[tokio::test]
 async fn two_distinct_codes_confirm_sparse_artist_using_a_guest_recording() {
     let dir = tempfile::tempdir().unwrap();
-    let database = crate::open_database(&dir.path().join("artist-codes.sqlite"))
-        .await
-        .unwrap();
+    let database = crate::empty_database::create_at(&dir.path().join("artist-codes.sqlite")).await;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let app = Router::new()

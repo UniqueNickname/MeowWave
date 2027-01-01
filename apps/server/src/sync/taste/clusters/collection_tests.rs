@@ -23,9 +23,7 @@ async fn create(conn: &mut SqliteConnection, account: &ActiveAccount, now: i64, 
 #[tokio::test]
 async fn separate_tagless_mixes_keep_labels_and_retire_without_deleting_snapshots() {
     let dir = tempfile::tempdir().unwrap();
-    let pool = crate::open_database(&dir.path().join("sound.sqlite"))
-        .await
-        .unwrap();
+    let pool = crate::empty_database::create_at(&dir.path().join("sound.sqlite")).await;
     let mut conn = pool.acquire().await.unwrap();
     let account = ActiveAccount {
         user_id: "listener".into(),

@@ -8,9 +8,7 @@ const NOW: i64 = 1_767_248_000_000; // 2026-01-01, after the refresh clocks.
 
 async fn fixture() -> (tempfile::TempDir, SqlitePool) {
     let dir = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&dir.path().join("radio.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&dir.path().join("radio.sqlite")).await;
     add_user(&db, "owner").await;
     (dir, db)
 }

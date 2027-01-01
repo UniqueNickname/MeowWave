@@ -85,14 +85,12 @@ pub(super) async fn seed(db: &mut SqliteConnection, payload: &Value) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::library::profile_db::open_database;
 
     #[tokio::test]
     async fn adds_exact_radio_recording_without_overwriting_newer_personal_state() {
         let dir = tempfile::tempdir().unwrap();
-        let mut db = open_database(&dir.path().join("radio.sqlite"))
-            .await
-            .unwrap();
+        let mut db =
+            crate::library::profile_db::fixture::create(&dir.path().join("radio.sqlite")).await;
         let id = Uuid::new_v4().to_string();
         let payload = |active, version| {
             json!({

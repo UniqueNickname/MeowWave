@@ -100,9 +100,8 @@ mod tests {
     #[tokio::test]
     async fn album_request_finds_playlist_audio_from_synced_metadata() {
         let dir = tempfile::tempdir().unwrap();
-        let mut db = crate::library::profile_db::open_database(&dir.path().join("profile.sqlite"))
-            .await
-            .unwrap();
+        let mut db =
+            crate::library::profile_db::fixture::create(&dir.path().join("profile.sqlite")).await;
         let device = Uuid::new_v4();
         let playlist = Uuid::new_v4().to_string();
         let album = Uuid::new_v4();

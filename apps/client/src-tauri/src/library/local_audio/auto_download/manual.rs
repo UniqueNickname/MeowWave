@@ -251,14 +251,13 @@ pub(super) async fn discard_row(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::library::profile_db::open_database;
 
     #[tokio::test]
     async fn canonical_storage_queue_is_device_scoped_and_can_be_discarded() {
         let directory = tempfile::tempdir().unwrap();
-        let mut db = open_database(&directory.path().join("profile.sqlite"))
-            .await
-            .unwrap();
+        let mut db =
+            crate::library::profile_db::fixture::create(&directory.path().join("profile.sqlite"))
+                .await;
         let device = Uuid::new_v4();
         let other = Uuid::new_v4();
         let recording = Uuid::new_v4();
@@ -279,9 +278,9 @@ mod tests {
     #[tokio::test]
     async fn failed_transfers_wait_for_explicit_retry_and_local_files_take_precedence() {
         let directory = tempfile::tempdir().unwrap();
-        let mut db = open_database(&directory.path().join("profile.sqlite"))
-            .await
-            .unwrap();
+        let mut db =
+            crate::library::profile_db::fixture::create(&directory.path().join("profile.sqlite"))
+                .await;
         let device = Uuid::new_v4();
         let recording = Uuid::new_v4().to_string();
         sqlx::query(
@@ -319,9 +318,9 @@ mod tests {
     #[tokio::test]
     async fn successful_download_fulfills_other_sources_for_the_same_exact_track_only() {
         let directory = tempfile::tempdir().unwrap();
-        let mut db = open_database(&directory.path().join("profile.sqlite"))
-            .await
-            .unwrap();
+        let mut db =
+            crate::library::profile_db::fixture::create(&directory.path().join("profile.sqlite"))
+                .await;
         let device = Uuid::new_v4();
         let independent = Uuid::new_v4();
         let original = Uuid::new_v4();
@@ -403,9 +402,9 @@ mod tests {
     #[tokio::test]
     async fn queue_exposes_display_metadata_even_before_catalog_registration() {
         let directory = tempfile::tempdir().unwrap();
-        let mut db = open_database(&directory.path().join("profile.sqlite"))
-            .await
-            .unwrap();
+        let mut db =
+            crate::library::profile_db::fixture::create(&directory.path().join("profile.sqlite"))
+                .await;
         let device = Uuid::new_v4();
         sqlx::query(
             "INSERT INTO provider_observations

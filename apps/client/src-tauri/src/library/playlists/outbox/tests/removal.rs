@@ -4,9 +4,9 @@ use super::*;
 fn reviews_playlist_deletion_against_the_current_cached_revision() {
     tauri::async_runtime::block_on(async {
         let directory = tempfile::tempdir().unwrap();
-        let mut database = open_database(&directory.path().join("sync.sqlite"))
-            .await
-            .unwrap();
+        let mut database =
+            crate::library::profile_db::fixture::create(&directory.path().join("sync.sqlite"))
+                .await;
         let [playlist, removed, operation, discard] = std::array::from_fn(|_| Uuid::new_v4());
         for (id, key) in [(playlist, operation), (removed, discard)] {
             sqlx::query(
@@ -76,7 +76,7 @@ fn conflict_confirmation_checks_the_reviewed_revision_and_replaces_the_key() {
     tauri::async_runtime::block_on(async {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("sync.sqlite");
-        let mut database = open_database(&path).await.unwrap();
+        let mut database = crate::library::profile_db::fixture::create(&path).await;
         let (playlist, item, operation) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
         sqlx::query(
             "INSERT INTO cached_entities VALUES
@@ -99,7 +99,9 @@ fn conflict_confirmation_checks_the_reviewed_revision_and_replaces_the_key() {
         .await
         .unwrap();
         drop(database);
-        let mut database = open_database(&path).await.unwrap();
+        let mut database = crate::library::profile_db::open_database(&path)
+            .await
+            .unwrap();
         let review = read_conflicts(&mut database).await.unwrap();
         assert_eq!(review[0].current_revision, Some(3));
         assert_eq!(

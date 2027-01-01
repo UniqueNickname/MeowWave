@@ -194,9 +194,8 @@ mod tests {
     #[tokio::test]
     async fn large_queue_is_polled_in_bounded_scoped_batches() {
         let root = tempfile::tempdir().unwrap();
-        let mut db = crate::library::profile_db::open_database(&root.path().join("sync.sqlite"))
-            .await
-            .unwrap();
+        let mut db =
+            crate::library::profile_db::fixture::create(&root.path().join("sync.sqlite")).await;
         let device = Uuid::new_v4();
         let other = Uuid::new_v4();
         let mut tx = db.begin_with("BEGIN IMMEDIATE").await.unwrap();

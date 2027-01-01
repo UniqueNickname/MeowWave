@@ -162,9 +162,7 @@ mod tests {
 
     async fn fixture() -> (tempfile::TempDir, SqlitePool, String) {
         let directory = tempfile::tempdir().unwrap();
-        let db = crate::open_database(&directory.path().join("weekly.sqlite"))
-            .await
-            .unwrap();
+        let db = crate::empty_database::create_at(&directory.path().join("weekly.sqlite")).await;
         crate::auth::bootstrap_admin(&db, "Owner", "password-for-weekly-test")
             .await
             .unwrap();

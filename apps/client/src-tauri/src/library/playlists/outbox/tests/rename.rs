@@ -5,7 +5,7 @@ fn reviews_latest_rename_and_preserves_item_edits() {
     tauri::async_runtime::block_on(async {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("sync.sqlite");
-        let mut database = open_database(&path).await.unwrap();
+        let mut database = crate::library::profile_db::fixture::create(&path).await;
         let [playlist, blocked, latest, item, cover] = std::array::from_fn(|_| Uuid::new_v4());
         let entity = playlist.to_string();
         for (op, kind, payload, state) in [
@@ -69,7 +69,9 @@ fn reviews_latest_rename_and_preserves_item_edits() {
             .await
             .unwrap();
         database.close().await.unwrap();
-        let mut database = open_database(&path).await.unwrap();
+        let mut database = crate::library::profile_db::open_database(&path)
+            .await
+            .unwrap();
         let operations: Vec<PendingEdit> = sqlx::query_as(
             "SELECT local_seq, op_id, entity_id, kind, payload, base_version FROM outbox
                  WHERE state = 'pending' ORDER BY local_seq",

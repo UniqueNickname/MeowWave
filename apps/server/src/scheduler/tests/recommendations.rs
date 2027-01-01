@@ -32,8 +32,8 @@ async fn drain(database: &sqlx::SqlitePool, config: &ServerConfig) {
 #[tokio::test]
 async fn poll_publishes_current_slots_and_supersedes_stale_ones() {
     let directory = tempfile::tempdir().unwrap();
-    let database = crate::open_database(&directory.path().join("scheduler.sqlite")).await;
-    let database = database.unwrap();
+    let database =
+        crate::empty_database::create_at(&directory.path().join("scheduler.sqlite")).await;
     add_user(&database, "alice").await;
     let now = clock().unwrap();
     let slots = {
@@ -84,9 +84,8 @@ async fn poll_publishes_current_slots_and_supersedes_stale_ones() {
 #[tokio::test]
 async fn empty_snapshots_are_not_republished_in_the_same_slot() {
     let directory = tempfile::tempdir().unwrap();
-    let database = crate::open_database(&directory.path().join("scheduler.sqlite"))
-        .await
-        .unwrap();
+    let database =
+        crate::empty_database::create_at(&directory.path().join("scheduler.sqlite")).await;
     add_user(&database, "alice").await;
     let config = ServerConfig::default();
     drain(&database, &config).await;
@@ -120,9 +119,8 @@ async fn empty_snapshots_are_not_republished_in_the_same_slot() {
 #[tokio::test]
 async fn catchup_respects_24_hours_and_independent_live_slots() {
     let directory = tempfile::tempdir().unwrap();
-    let database = crate::open_database(&directory.path().join("scheduler.sqlite"))
-        .await
-        .unwrap();
+    let database =
+        crate::empty_database::create_at(&directory.path().join("scheduler.sqlite")).await;
     add_user(&database, "alice").await;
     let now = jiff::Timestamp::from_millisecond(1_800_000_000_000)
         .unwrap()
@@ -239,9 +237,8 @@ async fn weekly_slot_migration_never_republishes_a_slot_already_served_at_five()
 #[tokio::test]
 async fn poll_keeps_weekly_snapshot_after_catalog_import_and_cleans_expired_streams() {
     let directory = tempfile::tempdir().unwrap();
-    let database = crate::open_database(&directory.path().join("scheduler.sqlite"))
-        .await
-        .unwrap();
+    let database =
+        crate::empty_database::create_at(&directory.path().join("scheduler.sqlite")).await;
     add_user(&database, "alice").await;
     let now = clock().unwrap();
     let day = {
@@ -287,9 +284,8 @@ async fn poll_keeps_weekly_snapshot_after_catalog_import_and_cleans_expired_stre
 #[tokio::test]
 async fn radio_seeds_materializes_daily_station_carousels() {
     let directory = tempfile::tempdir().unwrap();
-    let database = crate::open_database(&directory.path().join("scheduler.sqlite"))
-        .await
-        .unwrap();
+    let database =
+        crate::empty_database::create_at(&directory.path().join("scheduler.sqlite")).await;
     let now = clock().unwrap();
     let day = {
         let mut connection = database.acquire().await.unwrap();
@@ -402,9 +398,8 @@ async fn radio_seeds_materializes_daily_station_carousels() {
 #[tokio::test]
 async fn radio_seeds_without_history_and_stale_slot() {
     let directory = tempfile::tempdir().unwrap();
-    let database = crate::open_database(&directory.path().join("scheduler.sqlite"))
-        .await
-        .unwrap();
+    let database =
+        crate::empty_database::create_at(&directory.path().join("scheduler.sqlite")).await;
     add_user(&database, "carol").await;
     // Old combined work is retired; each real mechanism publishes its own
     // current slot, even when there is no seed because history is empty.
@@ -435,9 +430,7 @@ async fn radio_seeds_without_history_and_stale_slot() {
 #[tokio::test]
 async fn catalog_pass_crossing_local_five_cannot_publish_the_unprepared_slot() {
     let directory = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&directory.path().join("crossing.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&directory.path().join("crossing.sqlite")).await;
     add_user(&db, "alice").await;
     sqlx::query(
         "UPDATE schedule_config SET timezone = 'Asia/Omsk', daily_local_time = '05:00'

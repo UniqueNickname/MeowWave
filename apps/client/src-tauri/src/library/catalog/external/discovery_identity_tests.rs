@@ -3,9 +3,8 @@ use super::*;
 #[tokio::test]
 async fn discovery_lookup_uses_exact_ids_and_rejects_ambiguous_recordings() {
     let root = tempfile::tempdir().unwrap();
-    let mut db = crate::library::profile_db::open_database(&root.path().join("profile.sqlite"))
-        .await
-        .unwrap();
+    let mut db =
+        crate::library::profile_db::fixture::create(&root.path().join("profile.sqlite")).await;
     let device = Uuid::new_v4();
     let old = Uuid::new_v4().to_string();
     let canonical = Uuid::new_v4().to_string();
@@ -42,9 +41,8 @@ async fn discovery_lookup_uses_exact_ids_and_rejects_ambiguous_recordings() {
 #[tokio::test]
 async fn discovery_lookup_resolves_another_edition_from_its_recording_redirect() {
     let root = tempfile::tempdir().unwrap();
-    let mut db = crate::library::profile_db::open_database(&root.path().join("profile.sqlite"))
-        .await
-        .unwrap();
+    let mut db =
+        crate::library::profile_db::fixture::create(&root.path().join("profile.sqlite")).await;
     let device = Uuid::new_v4();
     let canonical = Uuid::new_v4().to_string();
     let single = Uuid::new_v5(
@@ -74,9 +72,8 @@ async fn batched_discovery_reuses_canonical_projection_and_preserves_uncertainty
     use super::discovery_state::{read_states, DiscoveryState};
 
     let root = tempfile::tempdir().unwrap();
-    let mut db = crate::library::profile_db::open_database(&root.path().join("profile.sqlite"))
-        .await
-        .unwrap();
+    let mut db =
+        crate::library::profile_db::fixture::create(&root.path().join("profile.sqlite")).await;
     let device = Uuid::new_v4();
     let canonical = Uuid::new_v4();
     let edition = Uuid::new_v5(
@@ -149,9 +146,8 @@ async fn batched_discovery_reuses_canonical_projection_and_preserves_uncertainty
 async fn downloaded_discovery_can_queue_explicit_like_before_snapshot_without_search() {
     use super::discovery_state::queue_like;
     let root = tempfile::tempdir().unwrap();
-    let mut db = crate::library::profile_db::open_database(&root.path().join("profile.sqlite"))
-        .await
-        .unwrap();
+    let mut db =
+        crate::library::profile_db::fixture::create(&root.path().join("profile.sqlite")).await;
     let device = Uuid::new_v4();
     let other_device = Uuid::new_v4();
     let canonical = Uuid::new_v4();
@@ -213,9 +209,8 @@ async fn discovery_likes_use_the_only_exact_downloaded_recording_without_guessin
     use super::discovery_state::{queue_like, read_states, DiscoveryState};
 
     let root = tempfile::tempdir().unwrap();
-    let mut db = crate::library::profile_db::open_database(&root.path().join("profile.sqlite"))
-        .await
-        .unwrap();
+    let mut db =
+        crate::library::profile_db::fixture::create(&root.path().join("profile.sqlite")).await;
     let device = Uuid::new_v4();
     let downloaded = Uuid::new_v4();
     let other = Uuid::new_v4();

@@ -4,9 +4,7 @@ use serde_json::json;
 #[tokio::test]
 async fn queue_is_idempotent_and_does_not_modify_recording() {
     let dir = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&dir.path().join("test.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&dir.path().join("test.sqlite")).await;
     let mut tx = db.begin().await.unwrap();
     sqlx::query(
         "INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision)
@@ -32,9 +30,7 @@ async fn queue_is_idempotent_and_does_not_modify_recording() {
 async fn catalog() -> (tempfile::TempDir, std::sync::Arc<Catalog>) {
     use chacha20poly1305::{KeyInit, XChaCha20Poly1305};
     let dir = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&dir.path().join("queue.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&dir.path().join("queue.sqlite")).await;
     sqlx::query(
         "INSERT INTO recordings(id,title,sort_key,duration_ms,version_kind,added_at,revision)
            VALUES('recording','Fixture','fixture',NULL,'unknown',0,1)",
@@ -299,9 +295,7 @@ async fn benchmark_enrichment_local_path() {
 #[tokio::test]
 async fn disabled_musicbrainz_does_not_claim_a_background_job() {
     let root = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&root.path().join("metadata.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&root.path().join("metadata.sqlite")).await;
     let id = uuid::Uuid::new_v4().to_string();
     sqlx::query("INSERT INTO recordings(id,title,sort_key,version_kind,added_at,revision) VALUES(?,'Fixture','fixture','unknown',0,1)")
         .bind(&id).execute(&db).await.unwrap();

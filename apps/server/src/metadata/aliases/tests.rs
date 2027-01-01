@@ -76,9 +76,7 @@ fn localized_release_requires_the_exact_collection_position_and_duration() {
 async fn ordered_alias_sources_respect_provider_priority_and_metadata_only() {
     use meowwave_native_music::provider_registry::central::SourceId;
     let root = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&root.path().join("metadata.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&root.path().join("metadata.sqlite")).await;
     assert_eq!(
         super::source_order(&db, true, true).await,
         [

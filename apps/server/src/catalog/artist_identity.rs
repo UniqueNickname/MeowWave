@@ -91,9 +91,7 @@ mod tests {
     #[tokio::test]
     async fn merged_name_prefers_confirmed_latin_spelling_without_mutating_identity() {
         let directory = tempfile::tempdir().unwrap();
-        let db = crate::open_database(&directory.path().join("artist.sqlite"))
-            .await
-            .unwrap();
+        let db = crate::empty_database::create_at(&directory.path().join("artist.sqlite")).await;
         let mut tx = db.begin().await.unwrap();
         let fixture = |id: &str, name: &str| DiscoveryArtist {
             id: id.to_owned(),
@@ -182,9 +180,7 @@ mod tests {
     #[tokio::test]
     async fn same_stage_name_and_alias_do_not_bind_different_deezer_artists() {
         let root = tempfile::tempdir().unwrap();
-        let database = crate::open_database(&root.path().join("catalog.sqlite"))
-            .await
-            .unwrap();
+        let database = crate::empty_database::create_at(&root.path().join("catalog.sqlite")).await;
         let mut tx = database.begin().await.unwrap();
         let fixture = |id: &str, name: &str| DiscoveryArtist {
             id: id.to_owned(),

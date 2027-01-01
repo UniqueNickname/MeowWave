@@ -331,9 +331,8 @@ mod tests {
     #[tokio::test]
     async fn refresh_rejects_lost_lease_and_changed_inputs() {
         let directory = tempfile::tempdir().unwrap();
-        let database = crate::open_database(&directory.path().join("jobs.sqlite"))
-            .await
-            .unwrap();
+        let database =
+            crate::empty_database::create_at(&directory.path().join("jobs.sqlite")).await;
         add_user(&database, "owner").await;
         let now = clock().unwrap();
         enqueue(&database, now - LEASE_MS - DEBOUNCE_MS)

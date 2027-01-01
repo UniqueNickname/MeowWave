@@ -31,9 +31,7 @@ fn the_cache_key_follows_model_task_and_canonical_request() {
 #[tokio::test]
 async fn ai_starts_disabled_and_only_a_selected_model_decides() {
     let root = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&root.path().join("ai.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&root.path().join("ai.sqlite")).await;
     let settings = Settings::read(&db).await.unwrap();
     assert!(!settings.enabled);
     assert!(!settings.usable());
@@ -58,9 +56,7 @@ async fn ai_starts_disabled_and_only_a_selected_model_decides() {
 #[tokio::test]
 async fn a_disabled_ai_returns_no_decision_and_the_caller_keeps_its_algorithm() {
     let root = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&root.path().join("ai.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&root.path().join("ai.sqlite")).await;
     let settings = Settings::read(&db).await.unwrap();
     let artist = |id: &str, name: &str| crate::metadata::deezer::DiscoveryArtist {
         id: id.to_owned(),
@@ -105,9 +101,7 @@ async fn a_disabled_ai_returns_no_decision_and_the_caller_keeps_its_algorithm() 
 #[tokio::test]
 async fn the_decision_cache_round_trips_purges_stale_rows_and_stays_bounded() {
     let root = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&root.path().join("ai.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&root.path().join("ai.sqlite")).await;
     let now = crate::auth::now_ms().unwrap();
     let value = json!({ "verdict": "match" });
     cache::put(&db, "k1", &value, now).await;
@@ -158,9 +152,7 @@ async fn invalid_votes_are_not_cached_or_promoted() {
     use uuid::Uuid;
 
     let root = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&root.path().join("votes.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&root.path().join("votes.sqlite")).await;
     let id = Uuid::new_v4();
     let live = Uuid::new_v4();
     let candidate = |id: Uuid, title: &str| -> Recording {
@@ -263,9 +255,7 @@ async fn invalid_votes_are_not_cached_or_promoted() {
 #[tokio::test]
 async fn forced_analysis_bypasses_only_its_own_ai_cache_reads() {
     let root = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&root.path().join("force-ai.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&root.path().join("force-ai.sqlite")).await;
     let now = crate::auth::now_ms().unwrap();
     let earlier = json!({"same_artist":false});
     cache::put(&db, "artist", &earlier, now).await;

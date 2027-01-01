@@ -18,9 +18,7 @@ fn album() -> Value {
 #[tokio::test]
 async fn verified_catalog_preserves_ids_order_credits_and_separate_artwork_rules() {
     let temp = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&temp.path().join("monochrome.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&temp.path().join("monochrome.sqlite")).await;
     let app = Router::new()
         .route(
             "/search/tracks",
@@ -103,9 +101,7 @@ async fn verified_catalog_preserves_ids_order_credits_and_separate_artwork_rules
 async fn artist_page_scopes_joint_release_to_exact_credited_artist_without_changing_global_credits()
 {
     let root = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&root.path().join("joint.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&root.path().join("joint.sqlite")).await;
     let mut joint = album();
     joint["artists"] =
         json!([{"artistId":"10","name":"Composer"},{"artistId":"22","name":"Studio"}]);
@@ -171,9 +167,7 @@ fn route_builder_cannot_address_audio_or_change_the_origin() {
 #[ignore = "opt-in live public Monochrome metadata; never requests audio"]
 async fn live_public_catalog_and_exact_release() {
     let temp = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&temp.path().join("mono-live.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&temp.path().join("mono-live.sqlite")).await;
     let provider = Monochrome::new(db).unwrap();
     let query = DiscoveryQuery {
         q: Some("Arijit Singh".into()),

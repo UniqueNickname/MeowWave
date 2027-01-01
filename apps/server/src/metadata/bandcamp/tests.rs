@@ -32,9 +32,7 @@ async fn exact_lookup_only_follows_observed_pages_and_rechecks_policy() {
         Json, Router,
     };
     let dir = tempfile::tempdir().unwrap();
-    let db = crate::open_database(&dir.path().join("test.sqlite"))
-        .await
-        .unwrap();
+    let db = crate::empty_database::create_at(&dir.path().join("test.sqlite")).await;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let mut bc = Bandcamp::new(db.clone()).unwrap();
     bc.fixture = Some(Url::parse(&format!("http://{}", listener.local_addr().unwrap())).unwrap());
